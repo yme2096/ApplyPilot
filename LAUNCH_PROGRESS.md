@@ -103,3 +103,10 @@ The test results above are superseded by this latest run:
 - **IMPLEMENTED:** History cards allow a limited supported status change after review confirmation. APPLIED is excluded from the ordinary selector and retains the explicit “I already submitted” gate. No employer site is contacted.
 - **PASS:** Focused chat UI suite — 20 tests. Full frontend suite — 6 files, 41 tests. Production build — 1707 modules, JS 436.67 kB before gzip.
 - **NOT TESTED:** Live API/database execution from the new status card; automated UI test verified the authenticated action request and confirmation gate, while existing backend tests cover the service.
+
+### CI and browser workflow corrections — 2026-12-03
+
+- **PASS:** GitHub run `47092171834` completed backend, frontend, extension, worker and dependency-security jobs successfully. Maven SBOM/Trivy policy step completed. CI is a code check, not a production deployment.
+- **FAIL / FIXED IN SOURCE:** Isolated Playwright run in that workflow reported 2 passed and 5 failed. Causes were stale landing/page selectors, a live Greenhouse posting yielding no import, and E2E expectations for retired interview-preparation routes/UI. The E2E helper and scenarios now align with the chat-first product, preserve truthful skip behavior for a live source that is unavailable, and verify immutable application snapshots instead of interview preparation.
+- **PASS:** `npm run test:e2e -- --list` — 7 tests enumerated successfully after the updates.
+- **NOT TESTED:** Full isolated browser, performance and recovery suites after these corrections; awaiting the subsequent GitHub Actions run.
