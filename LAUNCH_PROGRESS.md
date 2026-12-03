@@ -110,3 +110,19 @@ The test results above are superseded by this latest run:
 - **FAIL / FIXED IN SOURCE:** Isolated Playwright run in that workflow reported 2 passed and 5 failed. Causes were stale landing/page selectors, a live Greenhouse posting yielding no import, and E2E expectations for retired interview-preparation routes/UI. The E2E helper and scenarios now align with the chat-first product, preserve truthful skip behavior for a live source that is unavailable, and verify immutable application snapshots instead of interview preparation.
 - **PASS:** `npm run test:e2e -- --list` — 7 tests enumerated successfully after the updates.
 - **NOT TESTED:** Full isolated browser, performance and recovery suites after these corrections; awaiting the subsequent GitHub Actions run.
+
+### Latest hosted verification — 2026-12-03
+
+- **PASS — pushed revision:** `6e141bd3a468dd3148476beab55ec6c01be38365` (`test: assert persisted application snapshot fields`) is on `origin/main`.
+- **PASS — GitHub Actions:** run `47093286033` completed with overall conclusion `success`. Backend tests, frontend tests/build, extension tests/build, worker tests, dependency security scan, isolated browser E2E, performance checks, and recovery checks all passed. Image publishing was skipped because this was a normal push, not a version tag; the run did not deploy the app.
+- **PASS — browser E2E:** 6 passed, 0 failed, 1 skipped. Registration/login/session expiry/refresh/logout, profile editing, responsive layout at mobile/tablet/desktop, resume upload/correction, matching, bulk drafts/review/ownership, application tracking/follow-ups/preferences/notifications, and certificate metadata/private PDF integrity passed. Public Greenhouse import was skipped because its live posting was unavailable or returned no import; no live-source success is claimed.
+- **PASS — performance (isolated synthetic Compose):** 250 synthetic jobs. Login p50/p95 265.78/273.03 ms; profile retrieval 3.01/3.69 ms; resume metadata 3.08/3.70 ms; job discovery 21.08/34.57 ms; matching 8.34/12.24 ms; bulk preparation of 25 jobs 124.18 ms; dashboard at 25 records 3.38/5.49 ms. These CI measurements are not production SLAs.
+- **PASS — recovery (isolated synthetic Compose):** Redis outage caused authentication to fail closed with HTTP 503 in 2006 ms; PostgreSQL outage produced readiness HTTP 503 in 3008 ms; worker outage preserved resume metadata and readiness reported HTTP 503; resume metadata remained after API restart.
+- **PASS — dependency checks:** npm audits, Python pip-audit, complete Maven SBOM generation, checksum-verified Trivy install, and Maven vulnerability policy all completed. Previously documented Maven Critical findings remain accepted-risk exceptions; this is not a zero-vulnerability claim.
+- **NOT TESTED:** Live Gemini inference, live Ollama generation in the chat UI, manual Chrome popup/auth/ATS/attachment, primary V14 activation, and public deployment. The workflow's image-publish job was **SKIPPED**, not passed.
+- **BLOCKED — deployment:** Production hosting and persistent PostgreSQL/Redis/private document storage, domain, secrets, backups, monitoring, and release authorization are not configured. No paid resources were created.
+- **INCOMPLETE:** General keyword-based discovery from chat and parser-led onboarding are not implemented. Safe chat discovery currently supports candidate-supplied public URLs/ATS/feed imports followed by matching and chat-based preparation/history actions. The extension opens chat but does not transfer ATS page context or credentials. The product is not complete or production-ready.
+
+### Exact next task
+
+Agree on a zero-cost or explicitly approved production hosting and persistence plan; configure synthetic-only Gemini credentials through a secret store if live inference is required; then complete chat keyword discovery/onboarding and the extension context bridge before release. Real-user Gemini processing remains disabled.
