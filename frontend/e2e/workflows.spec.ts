@@ -12,7 +12,7 @@ async function register(page: Page, email = emailFor('candidate')) {
   const response = page.waitForResponse((r) => r.url().includes('/api/auth/register'));
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   expect((await response).status()).toBe(201);
-  await expect(page.getByRole('heading', { name: 'Your next opportunity starts here.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chat', level: 1 })).toBeVisible();
   return email;
 }
 
@@ -23,7 +23,7 @@ async function login(page: Page, email: string) {
   const response = page.waitForResponse((r) => r.url().includes('/api/auth/login'));
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   expect((await response).status()).toBe(200);
-  await expect(page.getByRole('heading', { name: 'Your next opportunity starts here.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chat', level: 1 })).toBeVisible();
 }
 
 async function api(page: Page, method: string, path: string, body?: unknown, file?: { name: string; mimeType: string; data: number[] }) {
