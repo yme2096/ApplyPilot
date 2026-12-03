@@ -151,3 +151,13 @@ Agree on a zero-cost or explicitly approved production hosting and persistence p
 - **PASS:** Release workflow run `47097316484` for current code commit `346ebef1ddb2b0656cb5b83dadf32f07a5a111d4` completed successfully across all jobs, including isolated E2E, performance, recovery, and dependency scanning. Image publication was skipped, and no deployment occurred.
 - **PASS:** Current Playwright run reported 6 passed, 1 skipped, 0 failed. The public Greenhouse import test was skipped after the provider returned no import; live ATS success is not claimed. Existing E2E suite does not yet exercise the new chat search endpoint end-to-end.
 - **NOT TESTED:** Production hosting, live chat keyword search through the running app, Gemini/Ollama inference, Chrome manual checks, and V14 primary-database activation.
+
+### Chat history and resume review increment — 2026-12-03
+
+- **IMPLEMENTED:** Application history cards now include owner-scoped client-side search by company/role and status filters across the returned recent records. Empty-filter results are clearly stated, and the card reports visible versus returned count.
+- **IMPLEMENTED:** After private resume upload, chat loads the exact parsed version and presents structured extracted fields and editable extracted text for candidate review. Saving calls the existing owner-scoped review endpoint to create a separate version; the original upload/version is preserved. No extracted profile facts are silently persisted and no resume text is sent to Gemini.
+- **PASS:** Focused ChatWorkspace suite — 24 tests passed, including history search/status filtering and edited parse evidence saved as a distinct version.
+- **PASS:** Frontend full suite `npm test -- --run` — 6 files, 45 tests passed. `npm run build` — passed (1707 modules; JS 447.11 kB before gzip). `git diff --check` passed.
+- **NOT TESTED:** Running API/document-worker integration for this newly surfaced review flow; live Gemini/Ollama generation; Chrome extension live session; production deployment. Client tests use mocked API responses; no claim of live parse verification is made.
+- **INCOMPLETE:** Search covers the latest 50 records returned by existing history tool; no server pagination/date filter was added. Profile onboarding still requires candidate-entered profile fields; parser facts are not automatically mapped to profile fields. Source coverage remains one public feed. No deployment occurred.
+- **Final rerun after upload-error recovery/concurrent-save handling:** ChatWorkspace suite 24/24 passed; production build passed (1707 modules, 447.46 kB JS before gzip); `git diff --check` passed. The full 45-test suite was run before this final defensive adjustment and passed; remaining suite cases were not rerun afterward.

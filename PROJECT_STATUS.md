@@ -201,3 +201,12 @@ See `PHASE_TEST_REPORT.md`, `PHASE5_READINESS_AUDIT.md`, `SECURITY.md`, and `DEP
 - **SKIPPED:** One live Greenhouse import E2E scenario returned no import and was skipped. This is not proof of ATS success.
 - **NOT TESTED:** Live ApplyPilot search against the external feed in browser E2E; Gemini/Ollama live inference; manual Chrome; V14 primary migration; deployment. Image-publish jobs were skipped on push events.
 - **INCOMPLETE / NOT PRODUCTION READY:** Single-feed discovery is not a universal job search. Skills/experience onboarding, deeper Chrome context, provider inference, primary migration and production hosting remain open. Paid services have not been enabled.
+
+## Chat history and resume review — 2026-12-03
+
+- **IMPLEMENTED:** Chat application-history cards provide search by company/role and filtering by status for the recent records returned by the existing owner-scoped history tool.
+- **IMPLEMENTED:** Resume upload now opens the exact parsed version for candidate review, shows extracted structured fields, allows correction of extracted text, and saves a separate reviewed version through the existing review API. Original files and source versions remain intact. Candidate profile data is not automatically changed.
+- **PASS:** Chat-focused frontend tests — 24 passed. Full frontend suite — 6 files, 45 passed. Production build passed (1707 modules, 447.11 kB JS before gzip). Whitespace check passed.
+- **NOT TESTED:** Live API/document-worker integration of the newly surfaced review flow, Gemini/Ollama live generation, manual Chrome compatibility, and deployed environment.
+- **INCOMPLETE:** History filters currently operate on the latest 50 returned rows; onboarding does not yet map parsed fields into candidate profile for explicit field-by-field confirmation. Public discovery remains one-feed only, and production deployment remains unconfigured.
+- **Final defensive adjustment verification:** ChatWorkspace 24/24 and production build passed after guarding resume parse-fetch errors and concurrent reviewed-version saves. The full 45-test frontend suite passed before this small adjustment; it has not been rerun after it.

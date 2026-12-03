@@ -94,6 +94,22 @@ describe('chat workspace', () => {
     expect(stream).not.toHaveBeenCalled();
   });
 
+  it('shows parsed resume evidence for candidate correction and saves a separate reviewed version', async () => {
+    post.mockImplementation(async (path: string) => path === '/resumes' ? { data: { id: 'resume-review' } } as any : { data: { version: 2 } } as any);
+    get.mockImplementation(async (path: string) => path === '/resumes/resume-review/versions' ? { data: [{ version: 1, extractedText: 'Synthetic candidate built a sample Java service.', structuredData: { skills: ['Java'] }, evidence: [{ source: 'resume', excerpt: 'Java service' }] }] } as any : { data: [] } as any);
+    const user = userEvent.setup(); render(<ChatWorkspace/>);
+    const pdf = new File(['%PDF-1.4 synthetic'], 'synthetic-resume.pdf', { type: 'application/pdf' });
+    await user.upload(screen.getByLabelText('Upload resume PDF or DOCX'), pdf);
+    const extracted = await screen.findByLabelText('Correct extracted resume text');
+    expect((extracted as HTMLTextAreaElement).value).toContain('sample Java service');
+    expect(screen.getByText(/Candidate profile facts are not automatically inferred/)).toBeTruthy();
+    await user.clear(extracted);
+    await user.type(extracted, 'Synthetic candidate built and tested a Java service.');
+    await user.click(screen.getByRole('button', { name: 'Save reviewed version' }));
+    expect(post).toHaveBeenCalledWith('/resumes/resume-review/versions/1/review', { extractedText: 'Synthetic candidate built and tested a Java service.', structuredData: { skills: ['Java'] }, evidence: [{ source: 'resume', excerpt: 'Java service' }] });
+    expect(await screen.findByText(/saved as a separate version 2/)).toBeTruthy();
+  });
+
   it('requires the candidate to enter certification metadata and uploads through the private vault endpoint', async () => {
     post.mockResolvedValue({ data: { id: 'cert-1' } } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
@@ -365,6 +381,26 @@ describe('chat workspace', () => {
     expect(screen.getByText('Recorded resume resume-exact · version 4')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Download recorded resume' }));
     expect(get).toHaveBeenCalledWith('/resumes/resume-exact/versions/4/download', { responseType: 'blob' });
+  });
+
+  it('filters application history by company or role and by status', async () => {
+    const conversation = { id: 'conv-history-filter', title: 'Applications', createdAt: '2026-12-03T00:00:00Z', updatedAt: '2026-12-03T00:00:00Z' };
+    const applicationRows = [
+      { id: 'app-a', job_title: 'Backend Developer', company: 'Example Systems', status: 'APPLIED', answer_snapshot: [], certifications_snapshot: [] },
+      { id: 'app-b', job_title: 'QA Engineer', company: 'Sample Works', status: 'PREPARING', answer_snapshot: [], certifications_snapshot: [] },
+    ];
+    get.mockImplementation(async (path: string) => path === '/conversations' ? { data: [conversation] } as any : path === '/conversations/conv-history-filter'
+      ? { data: { conversation, messages: [{ id: 'm-filter', role: 'ASSISTANT', content: 'Here is your history.' }], toolExecutions: [{ id: 't-filter', messageId: 'm-filter', toolName: 'list_applications', status: 'SUCCEEDED', result: applicationRows }] } } as any : { data: [] } as any);
+    const user = userEvent.setup(); render(<ChatWorkspace/>);
+    expect(await screen.findByText('Backend Developer · Example Systems')).toBeTruthy();
+    expect(screen.getByText('QA Engineer · Sample Works')).toBeTruthy();
+    await user.type(screen.getByLabelText('Search applications by company or role'), 'sample');
+    expect(screen.queryByText('Backend Developer · Example Systems')).toBeNull();
+    expect(screen.getByText('QA Engineer · Sample Works')).toBeTruthy();
+    await user.clear(screen.getByLabelText('Search applications by company or role'));
+    await user.selectOptions(screen.getByLabelText('Filter applications by status'), 'APPLIED');
+    expect(screen.getByText('Backend Developer · Example Systems')).toBeTruthy();
+    expect(screen.queryByText('QA Engineer · Sample Works')).toBeNull();
   });
 
   it('keeps evidence-based answer drafting editable when local Ollama is unavailable', async () => {

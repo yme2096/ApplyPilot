@@ -42,3 +42,7 @@ Playwright end-to-end, performance, and recovery scripts target only the disposa
 # Certification Vault
 
 ApplyPilot's Certification Vault extends the existing certification records with expiry tracking, candidate-provided issuer/Credly links, private PDF attachments, and configurable in-app reminders. The API, ownership checks, valid/invalid PDF handling, integrity-checked download, duplicate prevention, and UI were verified against an isolated PostgreSQL database at Flyway V12. The primary database still requires the additive Flyway V12 migration before runtime use. Certificate links are not independently verified and the default malware scanner is not configured. See the [API documentation](API_DOCUMENTATION.md) and [database notes](DATABASE.md).
+
+## Current chat-first increment
+
+After a chat resume upload, ApplyPilot displays parsed structured data and editable extracted text for candidate review. Use **Save reviewed version** to create a separate resume version; this does not overwrite the original or update profile facts. If parsing has not completed, use **Refresh parsed evidence** later. The chat application-history card now supports filtering the displayed recent records by company/role and status.

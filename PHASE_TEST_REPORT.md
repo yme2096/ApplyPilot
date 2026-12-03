@@ -403,3 +403,13 @@ The first application status integration attempt returned HTTP 500 because the H
 - **PASS:** Independent Maven dependency security workflow `47097316403` passed after the checksum filename fix. It generated the SBOM, installed Trivy from its checksum-verified archive, scanned the full dependency graph, and applied the configured high/critical policy. Existing documented Maven findings remain; no zero-vulnerability claim.
 - **PASS:** Current-code release run `47097316484` for `346ebef1ddb2b0656cb5b83dadf32f07a5a111d4` completed successfully. Playwright 6 passed and 1 skipped; performance/recovery, backend, frontend/build, extension/build, worker, and security jobs passed. The Greenhouse live import was skipped, not passed. Image publication was skipped; no deployment occurred.
 - **NOT TESTED:** Current browser E2E does not yet drive the new public search UI/endpoint; live chat search provider integration; live Gemini/Ollama; manual Chrome/ATS/attachment; primary V14 activation; hosted deployment.
+
+## Chat-history and candidate-reviewed resume changes
+
+- **PASS:** `frontend`: `npm test -- --run src/ui/ChatWorkspace.test.tsx` — 24/24 passed.
+- **PASS:** `frontend`: `npm test -- --run` — 6 files, 45/45 passed.
+- **PASS:** `frontend`: `npm run build` — passed (1707 modules; JS 447.11 kB before gzip).
+- **PASS:** `git diff --check` — no whitespace errors.
+- **IMPLEMENTED:** Search/filter controls run against owner-scoped application-history data already returned to chat. Resume parse correction saves a new resume version and retains the original.
+- **NOT TESTED:** Live API/worker exercise for the new UI path, live Gemini/Ollama inference, Chrome, and public deployment. CI has not yet run for these uncommitted changes.
+- **Final defensive adjustment verification:** Focused ChatWorkspace suite 24/24 and production build passed after separating upload success from parsed-evidence fetch errors and preventing duplicate concurrent review saves. Full frontend suite 45/45 passed immediately before that small adjustment; not rerun after it.
