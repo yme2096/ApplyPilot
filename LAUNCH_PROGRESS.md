@@ -167,3 +167,20 @@ Agree on a zero-cost or explicitly approved production hosting and persistence p
 - **IMPLEMENTED:** Parsed-resume review now offers each extracted skill as an explicit candidate-confirmation action. Confirming saves it through the existing owner-scoped profile-record API as verified, with the source resume/version and evidence excerpt. Existing matching skill records are checked first and are not duplicated.
 - **PASS:** Focused chat tests 24/24; complete frontend suite 45/45; production build passed (1707 modules; JS 448.87 kB before gzip); `git diff --check` passed.
 - **NOT TESTED:** Live database persistence from the new confirmation control. The passing GitHub run `47099457390` predates this addition and does not validate it.
+
+### Hosted CI verification after chat history/resume review changes — 2026-12-03
+
+- **PASS:** Commit `4222e6283ef6a79e6e299e78a1d9534958c590a7` is pushed to `origin/main`.
+- **PASS:** GitHub Actions release workflow `47100155587` completed successfully for that commit. Backend, frontend tests/build, extension tests/build, worker tests, security scan, isolated browser E2E, performance, and recovery jobs passed.
+- **PASS:** Browser E2E reported 6 passed and 1 skipped. The live Greenhouse posting test was skipped; this does not validate public ATS imports or the new chat resume-review controls.
+- **PASS:** Isolated performance results from this run: login p50/p95 257.19/258.88 ms; profile 3.05/4.07 ms; resume metadata 3.33/3.92 ms; discovery over 250 synthetic jobs 13.68/21.83 ms; match 8.96/18.85 ms; 25-job bulk creation 126.42 ms; dashboard at 25 records 3.90/5.16 ms. These are CI synthetic environment measurements, not production SLAs.
+- **PASS:** Isolated recovery verified auth fails closed during Redis outage (HTTP 503 in 2007 ms); PostgreSQL outage reports readiness HTTP 503 in 3006 ms; worker outage preserves resume metadata and readiness reports HTTP 503; resume metadata persisted after API restart.
+- **SKIPPED:** Image publishing did not run because this was a normal branch push and no version tag was created. No deployment occurred.
+- **NOT TESTED:** Live Gemini inference (no key configured), real-user Gemini processing, local Ollama inference in this chat UI, manual Chrome and live ATS attachment, live DB persistence for the newly exposed candidate skill-confirmation control, public ApplyPilot URL.
+- **DEPLOYMENT BLOCKED:** Connected Render inventory contains no ApplyPilot service; production database, Redis, private persistent resume storage, deployment secrets, public domain, and operational backup configuration are absent. Production Compose/Caddy files exist but no production host was provisioned. Paid billing remains disabled.
+
+### Exact next action / external dependencies
+
+1. Add a free-tier `GEMINI_API_KEY` through a protected local secret store (ignored `.env` is acceptable) and notify me. Do not send the key in chat. I will then run the synthetic-only streaming/function-call generation test; no paid quota or billing may be used.
+2. Supply a production domain and a hosting arrangement with durable PostgreSQL, Redis and private resume storage. The connected Render account has no ApplyPilot service. The existing production Compose stack requires domain/DNS, secret files, SMTP for recovery and durable host storage. No paid resources have been created; no deployment can be claimed until those are configured and the public HTTPS URL is tested.
+3. Until then continue source-only readiness tasks; keep real-user Gemini processing blocked and extension/manual Chrome checks NOT TESTED.

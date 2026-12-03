@@ -46,3 +46,7 @@ ApplyPilot's Certification Vault extends the existing certification records with
 ## Current chat-first increment
 
 After a chat resume upload, ApplyPilot displays parsed structured data and editable extracted text for candidate review. Use **Save reviewed version** to create a separate resume version; this does not overwrite the original or update profile facts. If parsing has not completed, use **Refresh parsed evidence** later. The chat application-history card now supports filtering the displayed recent records by company/role and status.
+
+### Hosted CI — latest chat-first increment
+
+Commit `4222e6283ef6a79e6e299e78a1d9534958c590a7` passed GitHub Actions backend/frontend/extension/worker/security/E2E/performance/recovery checks. The production image job was skipped because no release tag was published. No production app was deployed. Live Gemini requires a key and free-tier requests can be used to improve Google products; ApplyPilot therefore only allows synthetic test accounts and blocks candidate personal data. See Google's [current Gemini API pricing and data-use table](https://ai.google.dev/gemini-api/docs/pricing).

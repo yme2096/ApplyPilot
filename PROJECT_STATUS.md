@@ -216,3 +216,10 @@ See `PHASE_TEST_REPORT.md`, `PHASE5_READINESS_AUDIT.md`, `SECURITY.md`, and `DEP
 - **IMPLEMENTED:** Parsed skills can be added to verified profile records only after individual candidate confirmation. Each record stores source resume/version evidence, and existing skills are not duplicated.
 - **PASS:** Focused chat suite 24/24; full frontend suite 45/45; production build passed (1707 modules; JS 448.87 kB before gzip); diff check passed.
 - **NOT TESTED:** Live database persistence from the new UI action; the GitHub Actions run completed before this addition.
+
+## Latest hosted verification — 2026-12-03
+
+- **PASS:** Commit `4222e6283ef6a79e6e299e78a1d9534958c590a7`; GitHub workflow `47100155587` succeeded, covering backend, frontend, extension, worker, security, isolated E2E, performance, and recovery.
+- **PASS:** Browser E2E 6 passed / 1 skipped (live Greenhouse test skipped). Latest synthetic performance and recovery measurements are recorded in `LAUNCH_PROGRESS.md`.
+- **BLOCKED:** No public ApplyPilot deployment exists. Render inventory has no ApplyPilot service; durable production data services, storage, secrets, domain, and backup setup remain unconfigured. Image publication was skipped, not passed.
+- **NOT TESTED:** Live Gemini/Ollama chat inference, real-user Gemini eligibility, Chrome manual verification, newly surfaced skill-confirmation path against live DB, production endpoint.

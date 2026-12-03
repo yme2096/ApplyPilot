@@ -417,3 +417,11 @@ The first application status integration attempt returned HTTP 500 because the H
 - **IMPLEMENTED / PASS:** Parsed resume skills now require individual candidate confirmation before being added to verified profile records, with exact resume/version evidence and duplicate checks.
 - **PASS:** Final frontend suite 45/45, focused ChatWorkspace suite 24/24, production build (1707 modules; JS 448.87 kB before gzip), and `git diff --check`.
 - **NOT TESTED:** Live DB persistence of this newly surfaced UI action. GitHub Actions run `47099457390` completed before the latest skill-confirmation change.
+
+## Hosted verification and deployment status — 2026-12-03
+
+- **PASS:** GitHub release workflow `47100155587` succeeded for commit `4222e6283ef6a79e6e299e78a1d9534958c590a7`, including backend, frontend, extension, worker, security, isolated E2E, performance, and recovery. Playwright was 6 passed / 1 skipped; Greenhouse live posting scenario skipped.
+- **PASS:** Synthetic isolated measurements: login 257.19/258.88 ms p50/p95; profile 3.05/4.07 ms; resume metadata 3.33/3.92 ms; 250-job discovery 13.68/21.83 ms; matching 8.96/18.85 ms; 25-job bulk prep 126.42 ms; dashboard 3.90/5.16 ms. Synthetic CI only; not production SLA.
+- **PASS:** CI recovery checks verified bounded failures for Redis, PostgreSQL and worker outages and resume metadata survival through API restart.
+- **NOT TESTED:** Gemini inference, chat Ollama live inference, manual Chrome/live ATS compatibility, live database use of new skill-confirmation UI, deployed app.
+- **BLOCKED:** No ApplyPilot Render service, production DB/Redis/private durable files, domain, release secrets, or backups are configured. Image publishing was skipped for a non-tag push. No deployment or paid resources were created.
