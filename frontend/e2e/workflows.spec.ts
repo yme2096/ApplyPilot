@@ -241,9 +241,9 @@ test('resume upload and correction, job matching, bulk drafts, consolidated revi
   const applicationRows = await api(page, 'GET', '/applications');
   expect(applicationRows.status).toBe(200);
   const storedApplication = (applicationRows.data as any[]).find((row) => row.id === (tracked.data as any).id);
-  expect(storedApplication.resumeId).toBe(resume.id);
-  expect(storedApplication.resumeVersionNumber).toBe(2);
-  expect(storedApplication.answerSnapshot).toBeDefined();
+  expect(storedApplication.resume_id).toBe(resume.id);
+  expect(storedApplication.resume_version_number).toBe(2);
+  expect(storedApplication.answer_snapshot).toBeDefined();
 
   const context = await browser.newContext({ baseURL: process.env.APPLYPILOT_E2E_WEB ?? 'http://localhost:15174' });
   const other = await context.newPage();
