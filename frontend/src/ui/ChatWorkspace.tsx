@@ -53,6 +53,12 @@ export default function ChatWorkspace() {
   const [selectedBundle, setSelectedBundle] = useState('');
   const [bundleAnswers, setBundleAnswers] = useState<any[]>([]);
   const [actionJobs, setActionJobs] = useState<any[]>([]);
+  const [discoveryQuery, setDiscoveryQuery] = useState('');
+  const [discoveryResults, setDiscoveryResults] = useState<any[]>([]);
+  const [discoverySource, setDiscoverySource] = useState<{name:string;url:string;retrievedAt:string;stale:boolean}|null>(null);
+  const [discoveryBusy, setDiscoveryBusy] = useState(false);
+  const [profileWizardOpen, setProfileWizardOpen] = useState(false);
+  const [profileWizardDraft, setProfileWizardDraft] = useState({ fullName:'', location:'', graduationYear:'', preferredRoles:'', preferredLocations:'', jobType:'', salaryPreference:'' });
   const [jobMatchResults, setJobMatchResults] = useState<Record<string, any>>({});
   const [matchBusy, setMatchBusy] = useState('');
   const [tailoredResume, setTailoredResume] = useState<{resumeId:string;version:number;jobTitle:string;exported:boolean}|null>(null);
@@ -152,6 +158,53 @@ export default function ChatWorkspace() {
     try { const { data } = await api.get(`/jobs/${jobId}/match`); setJobMatchResults(current => ({ ...current, [jobId]: data })); }
     catch { setError('This job could not be matched. Only jobs saved to your account can be analyzed.'); }
     finally { setMatchBusy(''); }
+  };
+
+  const searchPublicJobs = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (discoveryBusy || discoveryQuery.trim().length < 2) return;
+    setDiscoveryBusy(true); setError(''); setDiscoveryResults([]); setDiscoverySource(null);
+    try {
+      const { data } = await api.post('/jobs/discover', { query: discoveryQuery.trim() });
+      setDiscoveryResults(data.jobs ?? []); setDiscoverySource({ name: data.source, url: data.sourceUrl, retrievedAt: data.retrievedAt, stale: Boolean(data.stale) });
+    } catch (e: any) { setError(e.response?.data?.message ?? 'Public job search is temporarily unavailable. Your search was not saved.'); }
+    finally { setDiscoveryBusy(false); }
+  };
+
+  const openProfileWizard = async () => {
+    setError('');
+    try {
+      const { data } = await api.get('/profile');
+      setProfileWizardDraft({ fullName:data.fullName ?? '', location:data.location ?? '', graduationYear:data.graduationYear ? String(data.graduationYear) : '', preferredRoles:(data.preferredRoles ?? []).join(', '), preferredLocations:(data.preferredLocations ?? []).join(', '), jobType:data.jobType ?? '', salaryPreference:data.salaryPreference ?? '' });
+      setProfileWizardOpen(true);
+    } catch { setError('Profile details could not be loaded. No information was changed.'); }
+  };
+
+  const saveProfileWizard = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setBusy(true); setError('');
+    const year = profileWizardDraft.graduationYear.trim();
+    if (year && (!/^\d{4}$/.test(year) || Number(year) < 1950 || Number(year) > 2100)) { setBusy(false); setError('Enter a graduation year between 1950 and 2100, or leave it blank.'); return; }
+    const split = (text:string) => text.split(',').map(value => value.trim()).filter(Boolean);
+    const roleValues = split(profileWizardDraft.preferredRoles), locationValues = split(profileWizardDraft.preferredLocations);
+    if (roleValues.length > 20 || locationValues.length > 20 || [...roleValues, ...locationValues].some(value => value.length > 120)) { setBusy(false); setError('Use at most 20 role and location entries, with no entry longer than 120 characters.'); return; }
+    const payload = { fullName:profileWizardDraft.fullName.trim() || null, location:profileWizardDraft.location.trim() || null, graduationYear:year ? Number(year) : null, preferredRoles:roleValues, preferredLocations:locationValues, jobType:profileWizardDraft.jobType.trim() || null, salaryPreference:profileWizardDraft.salaryPreference.trim() || null };
+    try { await api.put('/profile', payload); setProfileWizardOpen(false); setUploadMessage('Profile details saved to your account. They were not sent to an AI provider.'); }
+    catch (e:any) { setError(e.response?.data?.message ?? 'Profile details could not be saved. No resume or application records were changed.'); }
+    finally { setBusy(false); }
+  };
+
+  const analyzePublicJob = async (job: any) => {
+    setMatchBusy(job.applicationUrl); setError('');
+    try {
+      const { data } = await api.post('/jobs/analyze', { title: job.title, location: job.location, description: job.description });
+      setJobMatchResults(current => ({ ...current, [job.applicationUrl]: data }));
+    } catch { setError('This public posting could not be analyzed. No job was saved.'); }
+    finally { setMatchBusy(''); }
+  };
+
+  const confirmPublicJobImport = (job: any) => {
+    setPendingAction({ actionKey: crypto.randomUUID(), kind: 'import', importer: 'URL', url: job.applicationUrl });
+    setRetryAction(false); setActionResult('');
   };
 
   const selectResume = async (id: string) => {
@@ -459,9 +512,13 @@ export default function ChatWorkspace() {
       {actionResult && <div className="chat-action-result" role="status">{actionResult}<button className="button outline" onClick={() => setActionResult('')}>Dismiss</button></div>}
       {tailoredResume && <section className="chat-confirm-card" aria-label="Tailored resume version"><h3>{tailoredResume.jobTitle} resume</h3><p>Tailored version {tailoredResume.version} is saved separately from its source.</p>{tailoredResume.exported ? <button className="button dark" onClick={() => void downloadVersion(tailoredResume.resumeId, tailoredResume.version)}>Download tailored PDF</button> : <button className="button dark" disabled={busy} onClick={() => void exportTailoredResume()}>{busy?'Exporting…':'Export reviewed version as PDF'}</button>}</section>}
       {actionJobs.length > 0 && <div className="chat-card-list chat-imported-jobs" aria-label="Imported job postings">{actionJobs.map(job => <article className="chat-document-card chat-job-card" key={job.id}><div><b>{job.title}</b><small>{job.company ?? 'Company unavailable'} · {job.location ?? 'Location unavailable'}</small></div><button className="button outline" onClick={() => void analyzeJob(job.id)}>Match & eligibility</button><button className="button outline" onClick={() => void openBundlePicker(job.id)}>Prepare draft</button></article>)}</div>}
+      <form className="chat-public-search" aria-label="Search public job listings" onSubmit={e => void searchPublicJobs(e)}><label>Find public job listings<input aria-label="Job search keywords" value={discoveryQuery} maxLength={100} onChange={e => setDiscoveryQuery(e.target.value)} placeholder="Role, company, location or skill"/></label><button className="button outline" disabled={discoveryBusy || discoveryQuery.trim().length < 2}>{discoveryBusy?'Searching…':'Search jobs'}</button></form>
+      {discoverySource && <section className="chat-card-list" aria-label="Public job search results"><small>{discoverySource.stale?'Showing cached results. ':'Retrieved '}{new Date(discoverySource.retrievedAt).toLocaleString()} from <a href={discoverySource.url} target="_blank" rel="noreferrer">{discoverySource.name}</a>. Job search terms were matched locally.</small>{discoveryResults.length ? discoveryResults.map(job => <article className="chat-document-card chat-job-card" key={job.applicationUrl}><div><b>{job.title || 'Title unavailable'}</b><small>{job.company || 'Company unavailable'} · {job.location || 'Location unavailable'}</small>{job.postedAt && <small>Listed {job.postedAt}</small>}{jobMatchResults[job.applicationUrl] && <div className="chat-match-result"><b>Eligibility: {jobMatchResults[job.applicationUrl].eligibilityStatus ?? 'UNKNOWN'}</b><span>Matched: {(jobMatchResults[job.applicationUrl].matchingRequirements ?? []).join(', ') || 'No verified matches listed'}</span><span>Missing: {(jobMatchResults[job.applicationUrl].missingRequirements ?? []).join(', ') || 'None identified'}</span></div>}</div><div><a className="button outline" href={job.applicationUrl} target="_blank" rel="noreferrer">View source</a><button className="button outline" disabled={matchBusy === job.applicationUrl} onClick={() => void analyzePublicJob(job)}>{matchBusy === job.applicationUrl?'Checking…':'Match & eligibility'}</button><button className="button outline" onClick={() => confirmPublicJobImport(job)}>Review import</button></div></article>) : <p>No listings matched. Try a broader role or skill phrase.</p>}</section>}
+      {profileWizardOpen && <form className="chat-confirm-card chat-bundle-picker" aria-label="Guided profile setup" onSubmit={saveProfileWizard}><h3>Let’s set up your candidate profile</h3><p>Use only details you choose to share. This form saves directly to your account and does not send your profile to AI.</p><label>Name<input value={profileWizardDraft.fullName} maxLength={160} onChange={e => setProfileWizardDraft(v=>({...v,fullName:e.target.value}))}/></label><label>Location<input value={profileWizardDraft.location} maxLength={160} onChange={e => setProfileWizardDraft(v=>({...v,location:e.target.value}))}/></label><label>Graduation year (optional)<input inputMode="numeric" value={profileWizardDraft.graduationYear} onChange={e => setProfileWizardDraft(v=>({...v,graduationYear:e.target.value}))}/></label><label>Roles you prefer (comma separated)<input value={profileWizardDraft.preferredRoles} maxLength={1000} onChange={e => setProfileWizardDraft(v=>({...v,preferredRoles:e.target.value}))}/></label><label>Locations you prefer (comma separated)<input value={profileWizardDraft.preferredLocations} maxLength={1000} onChange={e => setProfileWizardDraft(v=>({...v,preferredLocations:e.target.value}))}/></label><label>Job type<input value={profileWizardDraft.jobType} maxLength={40} onChange={e => setProfileWizardDraft(v=>({...v,jobType:e.target.value}))}/></label><label>Salary preference (optional)<input value={profileWizardDraft.salaryPreference} maxLength={120} onChange={e => setProfileWizardDraft(v=>({...v,salaryPreference:e.target.value}))}/></label><div><button className="button dark" disabled={busy}>{busy?'Saving…':'Save profile details'}</button><button className="button outline" type="button" onClick={()=>setProfileWizardOpen(false)}>Cancel</button></div></form>}
       <div className="chat-safety">Gemini is restricted to explicitly allow-listed synthetic accounts. Personal identifiers are blocked. Final applications are always submitted by you.</div>
       {uploadMessage && <div className="chat-upload-status" role="status">{uploadMessage}{uploadPercent > 0 && uploadPercent < 100 ? ` ${uploadPercent}%` : ''}</div>}
       <div className="chat-attachments" aria-label="Add documents">
+        <button className="button outline chat-attach" type="button" onClick={() => void openProfileWizard()}>Set up profile</button>
         <label className="button outline chat-attach"><UploadCloud size={15}/> Add resume<input aria-label="Upload resume PDF or DOCX" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e => { void uploadResume(e.target.files?.[0]); e.currentTarget.value = ''; }}/></label>
         <button className="button outline chat-attach" type="button" onClick={() => setCertFormOpen(v => !v)}><Paperclip size={15}/> Add certificate</button>
         <button className="button outline chat-attach" type="button" onClick={() => void openBundlePicker()}>Prepare application draft</button>

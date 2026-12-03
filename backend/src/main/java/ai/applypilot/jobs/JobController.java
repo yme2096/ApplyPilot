@@ -25,13 +25,16 @@ public class JobController {
     private final JobMatchService matchService;
     private final JobIngestionService ingestionService;
     private final JobIngestionLogRepository logRepo;
+    private final PublicJobDiscoveryService publicDiscovery;
 
     public JobController(SavedJobRepository repo, JobMatchService matchService,
-                         JobIngestionService ingestionService, JobIngestionLogRepository logRepo) {
+                         JobIngestionService ingestionService, JobIngestionLogRepository logRepo,
+                         PublicJobDiscoveryService publicDiscovery) {
         this.repo = repo;
         this.matchService = matchService;
         this.ingestionService = ingestionService;
         this.logRepo = logRepo;
+        this.publicDiscovery = publicDiscovery;
     }
 
     private UUID owner(Authentication a) {
@@ -118,6 +121,13 @@ public class JobController {
             return repo.findAllByUserIdAndStatusOrderBySavedAtDesc(owner(a), status).stream().map(JobDto::from).toList();
         }
         return repo.findAllByUserIdOrderBySavedAtDesc(owner(a)).stream().map(JobDto::from).toList();
+    }
+
+    public record DiscoverRequest(@NotBlank @Size(min=2,max=100) String query) {}
+
+    @PostMapping("/discover")
+    public PublicJobDiscoveryService.SearchResult discover(@Valid @RequestBody DiscoverRequest request) {
+        return publicDiscovery.search(request.query());
     }
 
     @PostMapping

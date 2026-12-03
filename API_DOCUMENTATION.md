@@ -22,6 +22,7 @@ Base path: `/api`. JSON is UTF-8. Authenticated endpoints require `Authorization
 | POST | `/resumes/{id}/versions/{version}/export?format=pdf\|docx` | Generate and persist a document export version |
 | GET | `/resumes/{id}/versions/{version}/download` | Download the exact stored version document |
 | GET | `/jobs` | List user's saved opportunities (supports optional `?status=...` query) |
+| POST | `/jobs/discover` | Search a fixed public job feed with a 2–100 character JSON `query`; query matching occurs locally and is not sent to the source. Response includes per-job links, source attribution, retrieval time, and a stale-cache flag. Search terms containing an email or phone number are rejected. Results are not saved until the candidate uses the existing confirmed import flow. |
 | POST | `/jobs` | Save opportunity with automatic match score calculation |
 | GET | `/jobs/{id}` | Read single saved job details |
 | GET | `/jobs/{id}/match` | Retrieve detailed explainable match breakdown (matching/missing reqs, eligibility, relevant projects) |

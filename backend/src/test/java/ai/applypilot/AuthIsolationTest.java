@@ -2,6 +2,7 @@ package ai.applypilot;
 
 import ai.applypilot.identity.AuthService;
 import ai.applypilot.jobs.JobIngestionService;
+import ai.applypilot.jobs.PublicJobDiscoveryService;
 import ai.applypilot.resume.ResumeEntity;
 import ai.applypilot.resume.ResumeRepository;
 import ai.applypilot.resume.ResumeVersionEntity;
@@ -32,6 +33,7 @@ class AuthIsolationTest {
     @Autowired ResumeRepository resumes;
     @Autowired ResumeVersionRepository resumeVersions;
     @MockitoSpyBean JobIngestionService ingestion;
+    @MockitoSpyBean PublicJobDiscoveryService publicDiscovery;
 
     private String base() { return "http://localhost:" + port; }
 
@@ -48,6 +50,22 @@ class AuthIsolationTest {
         var resp = rest.postForEntity(base() + "/api/auth/register", body, AuthService.AuthResponse.class);
         assertThat(resp.getStatusCode().value()).isEqualTo(201);
         return resp.getBody().accessToken();
+    }
+
+    @Test void authenticated_public_job_discovery_returns_source_attributed_results() {
+        String token = register("jobsearch_" + System.nanoTime() + "@test.com");
+        var result = new PublicJobDiscoveryService.SearchResult("synthetic java", "Arbeitnow", "https://www.arbeitnow.com/remote-jobs",
+                java.time.Instant.parse("2026-12-03T00:00:00Z"), false,
+                java.util.List.of(new PublicJobDiscoveryService.PublicJob("Synthetic Engineer", "Example Lab", "Remote", "Build software", "2026-12-01", java.util.List.of("Java"), "https://www.arbeitnow.com/jobs/synthetic", "https://www.arbeitnow.com/remote-jobs")));
+        doReturn(result).when(publicDiscovery).search("synthetic java");
+        var headers = bearer(token); headers.setContentType(MediaType.APPLICATION_JSON);
+        var response = rest.exchange(base() + "/api/jobs/discover", HttpMethod.POST,
+                new HttpEntity<>(java.util.Map.of("query", "synthetic java"), headers), PublicJobDiscoveryService.SearchResult.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().source()).isEqualTo("Arbeitnow");
+        assertThat(response.getBody().jobs()).hasSize(1);
+        assertThat(response.getBody().jobs().getFirst().applicationUrl()).isEqualTo("https://www.arbeitnow.com/jobs/synthetic");
+        verify(publicDiscovery).search("synthetic java");
     }
 
     @Test void liveness_is_anonymous_and_does_not_depend_on_backing_services() {

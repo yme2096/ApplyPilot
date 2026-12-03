@@ -5,10 +5,11 @@ import userEvent from '@testing-library/user-event';
 import ChatWorkspace from './ChatWorkspace';
 import { api, streamChat } from '../api';
 
-vi.mock('../api', () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() }, streamChat: vi.fn() }));
+vi.mock('../api', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() }, streamChat: vi.fn() }));
 
 const get = vi.mocked(api.get);
 const post = vi.mocked(api.post);
+const put = vi.mocked(api.put);
 const stream = vi.mocked(streamChat);
 
 describe('chat workspace', () => {
@@ -41,6 +42,40 @@ describe('chat workspace', () => {
     expect(await screen.findByText('There are no resumes in your Resume Vault yet.')).toBeTruthy();
     expect(screen.getByText('You')).toBeTruthy();
     expect(screen.getByText('ApplyPilot')).toBeTruthy();
+  });
+
+  it('searches attributed public listings without putting search terms into chat or asking AI', async () => {
+    post.mockImplementation(async (path: string) => path === '/jobs/discover'
+      ? { data: { source: 'Arbeitnow', sourceUrl: 'https://www.arbeitnow.com/remote-jobs', retrievedAt: '2026-12-03T00:00:00Z', stale: false, jobs: [{ title: 'Synthetic Java Engineer', company: 'Example Lab', location: 'Remote', description: 'Build Java services', applicationUrl: 'https://www.arbeitnow.com/jobs/example' }] } } as any
+      : path === '/jobs/analyze' ? { data: { eligibilityStatus: 'UNKNOWN', matchingRequirements: ['Java'], missingRequirements: ['Kubernetes'] } } as any
+      : { data: {} } as any);
+    const user = userEvent.setup(); render(<ChatWorkspace/>);
+    await user.type(await screen.findByLabelText('Job search keywords'), 'Java engineer');
+    await user.click(screen.getByRole('button', { name: 'Search jobs' }));
+    expect(await screen.findByText('Synthetic Java Engineer')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View source' }).getAttribute('href')).toBe('https://www.arbeitnow.com/jobs/example');
+    expect(post).toHaveBeenCalledWith('/jobs/discover', { query: 'Java engineer' });
+    await user.click(screen.getByRole('button', { name: 'Match & eligibility' }));
+    expect(await screen.findByText('Eligibility: UNKNOWN')).toBeTruthy();
+    expect(post).toHaveBeenCalledWith('/jobs/analyze', { title: 'Synthetic Java Engineer', location: 'Remote', description: 'Build Java services' });
+    await user.click(screen.getByRole('button', { name: 'Review import' }));
+    expect(await screen.findByRole('region', { name: 'Confirm requested action' })).toBeTruthy();
+    expect(post.mock.calls.some(([path]) => String(path).endsWith('/actions'))).toBe(false);
+    expect(stream).not.toHaveBeenCalled();
+  });
+
+  it('collects onboarding details in a private form and saves only after candidate action', async () => {
+    get.mockImplementation(async (path: string) => path === '/profile'
+      ? { data: { fullName: '', location: '', preferredRoles: [], preferredLocations: [] } } as any
+      : { data: [] } as any);
+    const user = userEvent.setup(); render(<ChatWorkspace/>);
+    await user.click(screen.getByRole('button', { name: 'Set up profile' }));
+    await user.type(await screen.findByLabelText('Name'), 'Synthetic Candidate');
+    await user.type(screen.getByLabelText('Location'), 'Remote');
+    expect(put).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Save profile details' }));
+    expect(put).toHaveBeenCalledWith('/profile', expect.objectContaining({ fullName: 'Synthetic Candidate', location: 'Remote', preferredRoles: [], preferredLocations: [] }));
+    expect(stream).not.toHaveBeenCalled();
   });
 
   it('shows a recoverable message when chat history cannot load', async () => {

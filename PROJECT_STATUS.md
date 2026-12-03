@@ -184,3 +184,12 @@ See `PHASE_TEST_REPORT.md`, `PHASE5_READINESS_AUDIT.md`, `SECURITY.md`, and `DEP
 - **NOT TESTED:** PostgreSQL V14 migration; current test used H2. Live Gemini, live Ollama from the chat composer, Chrome popup/auth/ATS/attachment, production hosting and deployed end-to-end workflows.
 - **BLOCKED:** Public deployment is not configured. Current Render account inventory contains no ApplyPilot service. Production database, Redis, private durable document storage, secrets, and an approved hosting configuration are absent. No services or billing were created.
 - **INCOMPLETE:** General keyword job discovery, parser-driven onboarding review, broader history/search/status/follow-up chat tools, full extension context handoff, real provider inference, and production deployment remain. Product is not complete or production-ready.
+
+## Chat discovery and guided profile setup — 2026-12-03
+
+- **IMPLEMENTED:** Chat now searches one fixed, source-attributed public remote-job feed. The authenticated search query is filtered locally and is not transmitted to the source; email/phone patterns are rejected. Search results include source links and retrieval timestamps, can be matched deterministically, and remain unsaved until the candidate confirms import.
+- **IMPLEMENTED:** Added a guided profile form in the chat workspace, backed by the existing authenticated profile endpoint. Profile values bypass Gemini and Ollama.
+- **PASS:** Latest backend full suite `mvn -B test` — 97/97; frontend full suite — 43/43; frontend production build — 1707 modules, 443.09 kB JS before gzip. Authenticated discovery route and local-feed parser tests pass.
+- **PASS — public source probe:** The public feed endpoint responded successfully with 300 current listings. The integrated ApplyPilot endpoint has not yet been exercised against live provider results; browser E2E remains pending for this feature.
+- **NOT TESTED:** New revision in hosted CI, live ApplyPilot search response, Gemini/Ollama generation, manual Chrome compatibility, and deployment.
+- **INCOMPLETE:** Search is limited to one public feed, not all employer websites. Parser-led onboarding for verified skills/experience, richer application-history filters, Chrome ATS context handoff, V14 PostgreSQL activation, and production deployment remain outstanding. Product remains not complete or production-ready.

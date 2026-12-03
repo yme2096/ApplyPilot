@@ -378,3 +378,15 @@ The first application status integration attempt returned HTTP 500 because the H
 - **SKIPPED:** Image publishing job was skipped because this was a branch push rather than a version-tag event. No hosted deployment occurred.
 - **NOT TESTED:** Live Gemini/Ollama inference, manual Chrome popup/auth/live ATS/attachment, primary V14 migration/activation, production deployment, and external production workflows.
 - **BLOCKED:** Deployment requires approved hosting plus production database, Redis, durable private file storage, domain, secrets, backups, monitoring, and release authorization. No paid billing or services were enabled.
+
+## Chat public job search and profile setup — 2026-12-03
+
+- **PASS — source probe only:** `Invoke-RestMethod https://www.arbeitnow.com/api/job-board-api -Method Get -TimeoutSec 15` returned a JSON object with `data`, `links`, and `meta`, containing 300 job records. No candidate data was sent. This probe does not claim the ApplyPilot route returned live listings.
+- **PASS — provider logic:** `mvn -B -Dtest=PublicJobDiscoveryServiceTest test` — 3 passed, 0 failures/errors/skips. Tests use a local fake HTTP feed, verify local-only query filtering/source attribution and controlled malformed-feed behavior, and reject email/phone query text before making an outbound request.
+- **PASS — authenticated route:** `mvn -B "-Dtest=AuthIsolationTest#authenticated_public_job_discovery_returns_source_attributed_results,PublicJobDiscoveryServiceTest" test` — 4 passed. The authenticated route is exercised with a synthetic mocked provider result; it verifies JSON-body query dispatch and source-linked response.
+- **PASS — backend regression:** Latest `mvn -B test` after adding the authenticated route test — 97 tests passed, 0 failures/errors/skips.
+- **PASS — frontend:** `npm test -- --run` — 6 files, 43 tests passed. `npm run build` — passed, 1707 modules, JS 442.90 kB before gzip. Includes search UI attribution and profile form/save interaction.
+- **FAIL / FIXED:** An initial full backend run had 25 errors (96 tests executed) because the new discovery service had multiple constructors without an explicit autowired constructor. The production constructor is now selected explicitly; subsequent full and focused suites passed as noted above.
+- **NOT TESTED:** Live listing fetch via running ApplyPilot endpoint; public-source browser E2E; malformed-feed behavior against the external provider; new code in GitHub Actions (pending push); Gemini/Ollama live inference; Chrome; production deployment.
+- **IMPLEMENTED:** `POST /api/jobs/discover` provides attributed remote job results and local matching from a fixed feed. Query text is posted to ApplyPilot (not a URL or the external feed) and common contact details are rejected. Search result cards are not persisted until the candidate confirms an existing public job URL import. A guided profile form saves candidate-entered fields directly to their account and bypasses AI.
+- **LIMITATION:** Search is one public remote-job feed, not broad keyword coverage across all employers. Skills/experience onboarding and extension page-context transfer remain incomplete.
