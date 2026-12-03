@@ -390,3 +390,9 @@ The first application status integration attempt returned HTTP 500 because the H
 - **NOT TESTED:** Live listing fetch via running ApplyPilot endpoint; public-source browser E2E; malformed-feed behavior against the external provider; new code in GitHub Actions (pending push); Gemini/Ollama live inference; Chrome; production deployment.
 - **IMPLEMENTED:** `POST /api/jobs/discover` provides attributed remote job results and local matching from a fixed feed. Query text is posted to ApplyPilot (not a URL or the external feed) and common contact details are rejected. Search result cards are not persisted until the candidate confirms an existing public job URL import. A guided profile form saves candidate-entered fields directly to their account and bypasses AI.
 - **LIMITATION:** Search is one public remote-job feed, not broad keyword coverage across all employers. Skills/experience onboarding and extension page-context transfer remain incomplete.
+
+## Independent backend security workflow fix — 2026-12-03
+
+- **FAIL — observed:** GitHub Actions run `47097042412` passed Maven tests and generated the complete 122-component SBOM, but Trivy installation failed before vulnerability scanning: the downloaded archive was named `/tmp/trivy.tar.gz`, while the checksum file expected `trivy_0.76.1_Linux-64bit.tar.gz`.
+- **FIXED IN SOURCE:** The independent workflow now keeps the expected archive basename for checksum verification and extraction. The main release workflow's security job passed in run `47097042517`; the independent workflow's correction awaits a new run.
+- **NOT TESTED:** The fixed independent workflow has not yet completed; no scan success is claimed for run `47097042412`.

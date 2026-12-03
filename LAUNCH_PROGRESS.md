@@ -138,3 +138,8 @@ Agree on a zero-cost or explicitly approved production hosting and persistence p
 - **FAIL / FIXED:** The first full backend run after introducing the second testable service constructor failed 25 tests because Spring could not choose a constructor. Annotated the production constructor for autowiring; later full runs passed, with the latest at 97 tests.
 - **NOT TESTED:** Browser E2E against the new integrated public-search endpoint; query results with the live provider through running ApplyPilot; Gemini/Ollama live inference; Chrome live compatibility; deployed app. The previous successful GitHub run predates this search feature, so a new CI run is required after the push.
 - **INCOMPLETE:** Source search covers one attributed remote-job feed, not the entire public web. Parser-led onboarding for skills/experience and the extension's contextual ATS handoff remain incomplete. Production deployment remains blocked by hosting/persistence/secrets/release configuration; no paid service was provisioned.
+
+### Secondary dependency workflow correction — 2026-12-03
+
+- **FAIL — observed:** Independent workflow run `47097042412` completed Maven tests and generated a 122-component SBOM, then failed before scanning because its Trivy archive was saved as `/tmp/trivy.tar.gz` while the checksum manifest referenced the canonical filename. Error: `sha256sum: trivy_0.76.1_Linux-64bit.tar.gz: No such file or directory`.
+- **FIXED IN SOURCE:** `.github/workflows/backend-dependency-security.yml` now saves and extracts the archive with the exact checksum-manifest filename. This matches the already passing release workflow's safe checksum procedure. The fix has not yet been rerun in hosted CI.
