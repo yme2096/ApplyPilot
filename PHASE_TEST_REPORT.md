@@ -353,4 +353,11 @@ All tests below used the dedicated `applypilot-e2e` PostgreSQL/Redis/resume volu
 - **PASS:** Focused chat UI suite — 20 passed; full frontend suite — 6 files, 41 passed; production build — passed, 1707 modules, JS 436.67 kB before gzip. UI test verified no request occurs before confirmation and the confirmed request sets `candidateConfirmedApplied:false` for SHORTLISTED.
 - **NOT TESTED:** Live API/database mutation through the new selector. No external employer interaction or submission occurred.
 
+## CI result and dependency audit command correction — 2026-12-03
+
+- **FAIL — CI security job configuration:** GitHub Actions run `47090810099` checked out commit `619e131b4de8950f0ddb68c80c4a9867d02050d2`; its security job failed before scanning because `npm audit` ran from the repository root, which has no lockfile (`ENOLOCK`, `loadVirtual requires existing shrinkwrap file`). This was a working-directory error, not a reported vulnerability.
+- **PASS — local lockfile-scoped audit:** `npm audit --audit-level=high` run from `frontend/` — found 0 vulnerabilities. Same command from `extension/` — found 0 vulnerabilities.
+- **IMPLEMENTED:** CI audit steps now run separately from each package directory so npm uses the corresponding committed lockfile. The corrected workflow itself remains **NOT TESTED** until a new Actions run completes.
+- **PASS:** In that Actions run, backend, frontend, extension, and worker jobs completed successfully. Isolated browser E2E was still in progress at report time.
+
 The first application status integration attempt returned HTTP 500 because the H2 test fixture omitted status timestamp columns present in V10. The test fixture was aligned with the existing migration schema, and the exact workflow rerun passed. This was a test-fixture mismatch; no production database or application data was touched.
