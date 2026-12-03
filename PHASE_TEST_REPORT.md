@@ -334,4 +334,11 @@ All tests below used the dedicated `applypilot-e2e` PostgreSQL/Redis/resume volu
 - **BLOCKED:** Public production deployment is not configured. Read-only Render inventory showed no ApplyPilot service; production PostgreSQL/Redis/private persistent document storage and secrets are absent. Creating paid resources was not authorized, so none were created.
 - **IMPLEMENTED / INCOMPLETE:** V14 is source-only and un-applied. No primary database was migrated or used. Existing user data, application history, resumes, backups, and volumes were not changed by these tests.
 
+## Historical resume comparison and reuse — 2026-12-03
+
+- **IMPLEMENTED:** Application history cards display the recorded resume ID/version, download that exact version, compare it locally with the latest version, and start a new preparation draft with the historical version preselected. The label does not imply that an employer received that file.
+- **PASS:** `npm test -- --run src/ui/ChatWorkspace.test.tsx` — 17 passed. `npm test -- --run` — 6 files, 38 passed, no failures. `npm run build` — Vite transformed 1707 modules and completed successfully; JS 432.65 kB before gzip.
+- **PASS — privacy behavior:** Comparison is performed in the browser from owner-scoped authenticated version downloads; no resume content is sent to Gemini or Ollama.
+- **NOT TESTED:** Deployed browser flow, Chrome extension context handoff, and PostgreSQL V14 migration. No backend suite or provider inference was rerun in this increment.
+
 The first application status integration attempt returned HTTP 500 because the H2 test fixture omitted status timestamp columns present in V10. The test fixture was aligned with the existing migration schema, and the exact workflow rerun passed. This was a test-fixture mismatch; no production database or application data was touched.

@@ -226,6 +226,26 @@ describe('chat workspace', () => {
     expect(post).toHaveBeenCalledWith('/conversations/conv-applied/actions', expect.objectContaining({ type: 'UPDATE_APPLICATION_STATUS', applicationId: 'app-pending', status: 'APPLIED', candidateConfirmedApplied: true }));
   });
 
+  it('compares an exact historical resume locally and reuses that version for a new draft', async () => {
+    const conversation = { id: 'conv-compare', title: 'History', createdAt: '2026-12-03T00:00:00Z', updatedAt: '2026-12-03T00:00:00Z' };
+    const savedVersions = [{ version: 3, createdAt: '2026-12-03T00:00:00Z', extractedText: 'Shared experience\nLatest project' }, { version: 2, createdAt: '2026-12-02T00:00:00Z', extractedText: 'Shared experience\nHistorical project' }];
+    get.mockImplementation(async (path: string) => path === '/conversations' ? { data: [conversation] } as any
+      : path === '/conversations/ai-status' ? { data: { geminiAvailable: false } } as any
+      : path === '/resumes/resume-history/versions' ? { data: savedVersions } as any
+      : path === '/jobs' ? { data: [{ id: 'job-new', title: 'New role', company: 'New Co' }] } as any
+      : path === '/resumes' ? { data: [{ id: 'resume-history', filename: 'historical.pdf' }] } as any
+      : { data: { conversation, messages: [{ id: 'm-history', role: 'ASSISTANT', content: 'Here is the history.' }], toolExecutions: [{ id: 't-history', messageId: 'm-history', toolName: 'list_applications', status: 'SUCCEEDED', result: [{ id: 'app-history', job_title: 'Old role', company: 'Old Co', status: 'APPLIED', resume_id: 'resume-history', resume_version_number: 2, answer_snapshot: [], certifications_snapshot: [] }] }], confirmedActions: [] } } as any);
+    const user = userEvent.setup(); render(<ChatWorkspace/>);
+    await user.click(await screen.findByRole('button', { name: 'Compare with latest' }));
+    expect(await screen.findByText('Latest project')).toBeTruthy();
+    expect(screen.getByText('Historical project')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Reuse exact version in a new draft' }));
+    expect(await screen.findByLabelText('Saved job')).toBeTruthy();
+    expect((screen.getByLabelText('Resume') as HTMLSelectElement).value).toBe('resume-history');
+    expect((screen.getByLabelText('Exact version') as HTMLSelectElement).value).toBe('2');
+    expect(get).toHaveBeenCalledWith('/resumes/resume-history/versions');
+  });
+
   it('creates an exact-version DRAFT bundle only after the candidate reviews and confirms it', async () => {
     get.mockImplementation(async (path: string) => {
       if (path === '/jobs') return { data: [{ id: '00000000-0000-4000-8000-000000000001', title: 'Engineer', company: 'Example Co' }] } as any;
@@ -259,8 +279,8 @@ describe('chat workspace', () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const user = userEvent.setup(); render(<ChatWorkspace/>);
     expect(await screen.findByText('Synthetic Role · Example Co')).toBeTruthy();
-    expect(screen.getByText('Confirmed resume resume-exact · version 4')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Download submitted version' }));
+    expect(screen.getByText('Recorded resume resume-exact · version 4')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Download recorded resume' }));
     expect(get).toHaveBeenCalledWith('/resumes/resume-exact/versions/4/download', { responseType: 'blob' });
   });
 

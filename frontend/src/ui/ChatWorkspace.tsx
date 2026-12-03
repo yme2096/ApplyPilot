@@ -49,6 +49,7 @@ export default function ChatWorkspace() {
   const [evidenceSnippets, setEvidenceSnippets] = useState<string[]>([]);
   const [selectedEvidence, setSelectedEvidence] = useState<string[]>([]);
   const [candidateBundles, setCandidateBundles] = useState<any[]>([]);
+  const [resumeComparisons, setResumeComparisons] = useState<Record<string, { fromVersion: number; latestVersion: number; added: string[]; removed: string[] }>>({});
   const [selectedBundle, setSelectedBundle] = useState('');
   const [bundleAnswers, setBundleAnswers] = useState<any[]>([]);
   const [actionJobs, setActionJobs] = useState<any[]>([]);
@@ -83,10 +84,28 @@ export default function ChatWorkspace() {
     finally { setCertBusy(false); }
   };
 
-  const openBundlePicker = async (jobId = '') => {
+  const openBundlePicker = async (jobId = '', resumeId = '', version = 0) => {
     setError(''); setBundlePicker(true);
-    try { const [jobRows, resumeRows] = await Promise.all([api.get('/jobs'), api.get('/resumes')]); setJobs(jobRows.data); setResumes(resumeRows.data); setSelectedJob(jobId); setSelectedResume(''); setResumeVersions([]); setSelectedVersion(0); }
+    try {
+      const [jobRows, resumeRows, versionRows] = await Promise.all([api.get('/jobs'), api.get('/resumes'), resumeId ? api.get(`/resumes/${resumeId}/versions`) : Promise.resolve({ data: [] })]);
+      const sourceVersion = version ? versionRows.data.find((item: any) => item.version === version) : null;
+      if (resumeId && !sourceVersion) throw new Error('Historical resume version is unavailable.');
+      setJobs(jobRows.data); setResumes(resumeRows.data); setSelectedJob(jobId); setSelectedResume(resumeId); setResumeVersions(versionRows.data); setSelectedVersion(version || (versionRows.data.length ? Math.max(...versionRows.data.map((item: any) => item.version)) : 0));
+    }
     catch { setError('Jobs and resumes could not be loaded. No bundle was created.'); setBundlePicker(false); }
+  };
+
+  const compareHistoricalResume = async (applicationId: string, resumeId: string, version: number) => {
+    setError('');
+    try {
+      const { data } = await api.get(`/resumes/${resumeId}/versions`);
+      const historical = data.find((item: any) => item.version === version);
+      const latest = data.reduce((current: any, item: any) => item.version > current.version ? item : current, data[0]);
+      if (!historical || !latest) throw new Error('Resume versions unavailable.');
+      const oldLines = new Set(String(historical.extractedText ?? '').split(/\r?\n/).map((line: string) => line.trim()).filter(Boolean));
+      const newLines = new Set(String(latest.extractedText ?? '').split(/\r?\n/).map((line: string) => line.trim()).filter(Boolean));
+      setResumeComparisons(current => ({ ...current, [applicationId]: { fromVersion: version, latestVersion: latest.version, added: [...newLines].filter(line => !oldLines.has(line)), removed: [...oldLines].filter(line => !newLines.has(line)) } }));
+    } catch { setError('These resume versions could not be compared. No resume content was sent to AI.'); }
   };
 
   const openTailorPicker = async () => {
@@ -392,7 +411,7 @@ export default function ChatWorkspace() {
             if (tool.toolName === 'list_resumes' && Array.isArray(tool.result)) return tool.result.length ? <div className="chat-card-list" key={tool.id} aria-label="Resume documents">{(tool.result as any[]).map(row => <div className="chat-document-card" key={row.id}><FileText size={18}/><div><b>{row.filename}</b><small>Private Resume Vault · {row.size ? `${Math.max(1, Math.round(row.size / 1024))} KB` : 'saved resume'}</small></div><button className="button outline" onClick={async () => { try { const response = await api.get(`/resumes/${row.id}/download`, { responseType: 'blob' }); const url = URL.createObjectURL(response.data); const link = document.createElement('a'); link.href = url; link.download = row.filename || 'resume'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000); } catch { setError('This resume could not be downloaded.'); } }}>Download</button></div>)}</div> : null;
             if (tool.toolName === 'list_saved_jobs' && Array.isArray(tool.result)) return <div className="chat-card-list" key={tool.id} aria-label="Saved job opportunities">{(tool.result as any[]).map(row => <article className="chat-document-card chat-job-card" key={row.id}><div><b>{row.title}</b><small>{row.company ?? 'Company unavailable'} · {row.location ?? 'Location unavailable'}</small>{jobMatchResults[row.id] && <div className="chat-match-result"><b>Eligibility: {jobMatchResults[row.id].eligibilityStatus ?? 'UNKNOWN'}</b><span>Matched: {(jobMatchResults[row.id].matchingRequirements ?? []).join(', ') || 'No verified matches listed'}</span><span>Missing: {(jobMatchResults[row.id].missingRequirements ?? []).join(', ') || 'None identified'}</span>{(jobMatchResults[row.id].eligibilityReasons ?? []).map((reason: string, i: number) => <small key={i}>{reason}</small>)}</div>}</div><div><button className="button outline" disabled={matchBusy === row.id} onClick={() => void analyzeJob(row.id)}>{matchBusy === row.id ? 'Checking…' : 'Match & eligibility'}</button><button className="button outline" onClick={() => void openBundlePicker(row.id)}>Prepare draft</button></div></article>)}</div>;
             if (tool.toolName === 'get_resume_versions' && Array.isArray(tool.result)) return <div className="chat-card-list" key={tool.id} aria-label="Historical resume versions">{(tool.result as any[]).map(row => <div className="chat-document-card" key={`${row.resumeId}-${row.version}`}><FileText size={18}/><div><b>Resume version {row.version}</b><small>SHA-256 {String(row.sha256 ?? '').slice(0, 12)}… · saved {row.createdAt ? new Date(row.createdAt).toLocaleDateString() : 'date unavailable'}</small></div><button className="button outline" onClick={() => void downloadVersion(row.resumeId, row.version)}>Download exact version</button></div>)}</div>;
-            if (tool.toolName === 'list_applications' && Array.isArray(tool.result)) return <div className="chat-card-list" key={tool.id} aria-label="Application history">{(tool.result as any[]).map(row => <article className="chat-document-card chat-application-card" key={row.id}><div><b>{row.job_title ?? 'Application'} · {row.company ?? 'Company unavailable'}</b><small>Status: {row.status} · {row.applied_at ? `Applied ${new Date(row.applied_at).toLocaleDateString()}` : 'Not marked submitted'}</small>{row.resume_id && <small>Confirmed resume {row.resume_id} · version {row.resume_version_number ?? 'unknown'}</small>}<details><summary>Confirmed answer and certification snapshots</summary><pre>{JSON.stringify({ answers: row.answer_snapshot ?? [], certifications: row.certifications_snapshot ?? [] }, null, 2)}</pre></details></div><div>{row.resume_id && row.resume_version_number && <button className="button outline" onClick={() => void downloadVersion(row.resume_id, row.resume_version_number)}>Download submitted version</button>}{row.status !== 'APPLIED' && <button className="button outline" onClick={() => requestAppliedConfirmation(row.id)}>I already submitted this application</button>}</div></article>)}</div>;
+            if (tool.toolName === 'list_applications' && Array.isArray(tool.result)) return <div className="chat-card-list" key={tool.id} aria-label="Application history">{(tool.result as any[]).map(row => <article className="chat-document-card chat-application-card" key={row.id}><div><b>{row.job_title ?? 'Application'} · {row.company ?? 'Company unavailable'}</b><small>Status: {row.status} · {row.applied_at ? `Applied ${new Date(row.applied_at).toLocaleDateString()}` : 'Not marked submitted'}</small>{row.resume_id && <small>Recorded resume {row.resume_id} · version {row.resume_version_number ?? 'unknown'}</small>}<details><summary>Confirmed answer and certification snapshots</summary><pre>{JSON.stringify({ answers: row.answer_snapshot ?? [], certifications: row.certifications_snapshot ?? [] }, null, 2)}</pre></details>{resumeComparisons[row.id] && <details open><summary>Resume comparison · version {resumeComparisons[row.id].fromVersion} to {resumeComparisons[row.id].latestVersion}</summary><b>Added lines</b><pre>{resumeComparisons[row.id].added.join('\n') || 'No added lines.'}</pre><b>Removed lines</b><pre>{resumeComparisons[row.id].removed.join('\n') || 'No removed lines.'}</pre></details>}</div><div>{row.resume_id && row.resume_version_number && <><button className="button outline" onClick={() => void downloadVersion(row.resume_id, row.resume_version_number)}>Download recorded resume</button><button className="button outline" onClick={() => void openBundlePicker('', row.resume_id, row.resume_version_number)}>Reuse exact version in a new draft</button><button className="button outline" onClick={() => void compareHistoricalResume(row.id, row.resume_id, row.resume_version_number)}>Compare with latest</button></>}{row.status !== 'APPLIED' && <button className="button outline" onClick={() => requestAppliedConfirmation(row.id)}>I already submitted this application</button>}</div></article>)}</div>;
             return <details className="chat-tool-result" key={tool.id}><summary>Used {tool.toolName.replaceAll('_', ' ')}</summary><pre>{JSON.stringify(tool.result, null, 2)}</pre></details>;
           })}
         </article>)}
