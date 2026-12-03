@@ -111,11 +111,12 @@ jobs:
         run: |
           set -euo pipefail
           base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
-          curl --fail --silent --show-error --location "$base/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" -o /tmp/trivy.tar.gz
+          archive="/tmp/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl --fail --silent --show-error --location "$base/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" -o "$archive"
           curl --fail --silent --show-error --location "$base/trivy_${TRIVY_VERSION}_checksums.txt" -o /tmp/trivy-checksums.txt
           (cd /tmp && grep "  trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz$" trivy-checksums.txt | sha256sum --check --status)
           mkdir -p /tmp/trivy-bin
-          tar -xzf /tmp/trivy.tar.gz -C /tmp/trivy-bin trivy
+          tar -xzf "$archive" -C /tmp/trivy-bin trivy
           echo /tmp/trivy-bin >> "$GITHUB_PATH"
       - name: Scan complete Maven graph and enforce accepted-risk policy
         run: |
