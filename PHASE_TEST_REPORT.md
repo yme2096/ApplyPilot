@@ -341,4 +341,16 @@ All tests below used the dedicated `applypilot-e2e` PostgreSQL/Redis/resume volu
 - **PASS — privacy behavior:** Comparison is performed in the browser from owner-scoped authenticated version downloads; no resume content is sent to Gemini or Ollama.
 - **NOT TESTED:** Deployed browser flow, Chrome extension context handoff, and PostgreSQL V14 migration. No backend suite or provider inference was rerun in this increment.
 
+## Chat follow-up and notification actions — 2026-12-03
+
+- **IMPLEMENTED:** Application history cards expose a follow-up scheduler (date/time, optional note, reminder toggle); follow-up result cards support completion and notification cards support read state through existing owner-scoped routes.
+- **PASS:** `npm test -- --run src/ui/ChatWorkspace.test.tsx` — 19 passed. Full `npm test -- --run` — 6 files, 40 passed. `npm run build` — passed; 1707 modules, JS 435.71 kB before gzip.
+- **NOT TESTED:** Live PostgreSQL-backed clicks for these newly connected UI controls; this increment uses frontend mocks and did not rerun backend tests. Existing backend owner checks and persistence tests remain as previously reported.
+
+## Candidate-confirmed application status controls — 2026-12-03
+
+- **IMPLEMENTED:** Application history includes a status selector and review step for SAVED, PREPARING, READY_FOR_REVIEW, SHORTLISTED, INTERVIEW, REJECTED, OFFER, and WITHDRAWN. APPLIED is deliberately excluded and retains its separate explicit candidate-confirmation action.
+- **PASS:** Focused chat UI suite — 20 passed; full frontend suite — 6 files, 41 passed; production build — passed, 1707 modules, JS 436.67 kB before gzip. UI test verified no request occurs before confirmation and the confirmed request sets `candidateConfirmedApplied:false` for SHORTLISTED.
+- **NOT TESTED:** Live API/database mutation through the new selector. No external employer interaction or submission occurred.
+
 The first application status integration attempt returned HTTP 500 because the H2 test fixture omitted status timestamp columns present in V10. The test fixture was aligned with the existing migration schema, and the exact workflow rerun passed. This was a test-fixture mismatch; no production database or application data was touched.

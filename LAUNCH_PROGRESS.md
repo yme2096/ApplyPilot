@@ -56,7 +56,7 @@ Define an acceptable data-handling/provider arrangement for candidate informatio
 
 - Backend focused suite before latest tailoring/application action additions: `mvn -B "-Dtest=GeminiChatProviderTest,AuthIsolationTest" test` — 33 passed, 0 failures/errors/skips, including H2 authenticated SSE/local tools and action ownership/idempotency. The latest focused integration test for exact-version tailoring and application snapshot/status actions is running. One earlier attempt failed because a test mock disabled the existing SSRF validator; changed to a spy and subsequent runs passed.
 - Fake HTTP provider tests cover streaming text/function calls, non-allowlisted and real-domain denial, PII rejection, disabled-by-default, quota response, malformed SSE, and timeout; no live Google inference is represented by these tests.
-- **PASS:** Frontend full suite `npm test -- --run` — 6 files, 38 passed; `npm run build` — passed (1707 modules, 432.65 kB JS before gzip). Focused history comparison/reuse suite — 17 passed. Comparison and reuse are covered with synthetic version data.
+- **PASS:** Frontend full suite `npm test -- --run` — 6 files, 41 passed; `npm run build` — passed (1707 modules, 436.67 kB JS before gzip). Focused chat suite — 20 passed, covering history comparison/reuse, follow-up scheduling/completion, notification read actions, and confirmed status changes.
 - Extension suite — 21 passed; extension build passed. Popup now opens the local chat app without forwarding extension credentials. This is a navigation bridge only; manual Chrome verification remains NOT TESTED.
 - The async SSE test previously found a real authorization continuation failure and now passes with explicit `text/event-stream` response type and restricted async dispatcher access. Latest `git diff --check` remains pending after the current edits.
 - No primary PostgreSQL, Redis, resume volume, or user records were used or changed.
@@ -83,7 +83,7 @@ The test results above are superseded by this latest run:
 - **PASS (same continuation, extension sources unchanged):** 21 extension tests passed and extension build completed.
 - **IMPLEMENTED / NOT TESTED:** PostgreSQL V14 migration remains unapplied; only H2 integration was exercised. Real Gemini and chat UI Ollama inference remain NOT TESTED. Chrome manual checks remain NOT TESTED.
 - **BLOCKED:** Public deployment; connected Render inventory has no ApplyPilot service and production database/Redis/document storage/secrets are not configured. No paid hosting was provisioned.
-- **INCOMPLETE:** General public keyword job discovery, full parser-led onboarding, history filters/comparison/reuse, broad follow-up/status chat actions, full extension context handoff, and deployed end-to-end acceptance.
+- **INCOMPLETE:** General public keyword job discovery, full parser-led onboarding, application-history search/filtering, broader follow-up management from chat, full extension context handoff, and deployed end-to-end acceptance.
 
 ### Historical resume comparison and reuse — 2026-12-03
 
@@ -91,3 +91,15 @@ The test results above are superseded by this latest run:
 - **PASS:** Focused `npm test -- --run src/ui/ChatWorkspace.test.tsx` — 17 passed. Full `npm test -- --run` — 6 files, 38 passed. `npm run build` — passed, 1707 modules, 432.65 kB JS before gzip.
 - **PRIVACY:** The browser compares versions returned by authenticated owner-scoped endpoints; resume text is not sent to Gemini or another AI provider.
 - **NOT TESTED:** Deployed flow, Chrome extension handoff, PostgreSQL V14 migration, and live Gemini/Ollama inference through this chat UI.
+
+### Chat follow-up and notification actions — 2026-12-03
+
+- **IMPLEMENTED:** Application-history cards now open a follow-up form with due date/time, optional note, and reminder toggle. Follow-up cards can be marked complete; notification cards can be marked read. These use existing authenticated owner-scoped API routes and do not add duplicate storage models.
+- **PASS:** Focused chat tests 19/19; full frontend suite 40/40; production build passed (1707 modules, 435.71 kB JS before gzip).
+- **NOT TESTED:** Live database persistence for these new UI controls in a deployed session. API ownership and persistence are covered by the existing backend implementation/tests, but no backend suite was rerun in this increment.
+
+### Candidate-confirmed application status controls — 2026-12-03
+
+- **IMPLEMENTED:** History cards allow a limited supported status change after review confirmation. APPLIED is excluded from the ordinary selector and retains the explicit “I already submitted” gate. No employer site is contacted.
+- **PASS:** Focused chat UI suite — 20 tests. Full frontend suite — 6 files, 41 tests. Production build — 1707 modules, JS 436.67 kB before gzip.
+- **NOT TESTED:** Live API/database execution from the new status card; automated UI test verified the authenticated action request and confirmation gate, while existing backend tests cover the service.

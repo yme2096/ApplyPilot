@@ -246,6 +246,54 @@ describe('chat workspace', () => {
     expect(get).toHaveBeenCalledWith('/resumes/resume-history/versions');
   });
 
+  it('schedules a follow-up from an application history card', async () => {
+    const conversation = { id: 'conv-followup', title: 'History', createdAt: '2026-12-03T00:00:00Z', updatedAt: '2026-12-03T00:00:00Z' };
+    get.mockImplementation(async (path: string) => path === '/conversations' ? { data: [conversation] } as any
+      : path === '/conversations/ai-status' ? { data: { geminiAvailable: false } } as any
+      : { data: { conversation, messages: [{ id: 'm-followup', role: 'ASSISTANT', content: 'Your application history.' }], toolExecutions: [{ id: 't-followup', messageId: 'm-followup', toolName: 'list_applications', status: 'SUCCEEDED', result: [{ id: 'app-followup', job_title: 'Synthetic Engineer', company: 'Example Co', status: 'PREPARING', answer_snapshot: [], certifications_snapshot: [] }] }], confirmedActions: [] } } as any);
+    post.mockResolvedValue({ data: { id: 'followup-1' } } as any);
+    const user = userEvent.setup(); render(<ChatWorkspace/>);
+    await user.click(await screen.findByRole('button', { name: 'Schedule follow-up' }));
+    await user.type(screen.getByLabelText('Follow-up date and time'), '2026-12-10T10:00');
+    await user.type(screen.getByPlaceholderText('Optional note'), 'Check application status');
+    await user.click(screen.getByRole('button', { name: 'Save follow-up' }));
+    expect(await screen.findByText('Follow-up saved to this application.')).toBeTruthy();
+    expect(post).toHaveBeenCalledWith('/applications/app-followup/followups', expect.objectContaining({ dueAt: new Date('2026-12-10T10:00').toISOString(), reminderEnabled: true, note: 'Check application status' }));
+  });
+
+  it('requires review before changing application status and never treats it as employer submission', async () => {
+    const conversation = { id: 'conv-status', title: 'History', createdAt: '2026-12-03T00:00:00Z', updatedAt: '2026-12-03T00:00:00Z' };
+    get.mockImplementation(async (path: string) => path === '/conversations' ? { data: [conversation] } as any
+      : path === '/conversations/ai-status' ? { data: { geminiAvailable: false } } as any
+      : { data: { conversation, messages: [{ id: 'm-status', role: 'ASSISTANT', content: 'Your application history.' }], toolExecutions: [{ id: 't-status', messageId: 'm-status', toolName: 'list_applications', status: 'SUCCEEDED', result: [{ id: 'app-status', job_title: 'Synthetic Engineer', company: 'Example Co', status: 'PREPARING', answer_snapshot: [], certifications_snapshot: [] }] }], confirmedActions: [] } } as any);
+    post.mockResolvedValue({ data: { actionKey: 'status-key', type: 'UPDATE_APPLICATION_STATUS', status: 'COMPLETED', result: { status: 'SHORTLISTED' } } } as any);
+    const user = userEvent.setup(); render(<ChatWorkspace/>);
+    await user.selectOptions(await screen.findByLabelText('Status for Synthetic Engineer'), 'SHORTLISTED');
+    await user.click(screen.getByRole('button', { name: 'Review status update' }));
+    expect(screen.getByRole('region', { name: 'Confirm requested action' }).textContent).toContain('tracking update only');
+    expect(post).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByText('Application status updated to SHORTLISTED.')).toBeTruthy();
+    expect(post).toHaveBeenCalledWith('/conversations/conv-status/actions', expect.objectContaining({ type: 'UPDATE_APPLICATION_STATUS', applicationId: 'app-status', status: 'SHORTLISTED', candidateConfirmedApplied: false }));
+  });
+
+  it('completes a follow-up and marks a notification read using their owner-scoped APIs', async () => {
+    const conversation = { id: 'conv-reminders', title: 'Reminders', createdAt: '2026-12-03T00:00:00Z', updatedAt: '2026-12-03T00:00:00Z' };
+    get.mockImplementation(async (path: string) => path === '/conversations' ? { data: [conversation] } as any
+      : path === '/conversations/ai-status' ? { data: { geminiAvailable: false } } as any
+      : { data: { conversation, messages: [{ id: 'm-reminders', role: 'ASSISTANT', content: 'Here are your reminders.' }], toolExecutions: [
+        { id: 't-followups', messageId: 'm-reminders', toolName: 'list_followups', status: 'SUCCEEDED', result: [{ id: 'followup-1', note: 'Check application status', due_at: '2026-12-10T10:00:00Z', reminder_enabled: true, completed_at: null }] },
+        { id: 't-notifications', messageId: 'm-reminders', toolName: 'list_notifications', status: 'SUCCEEDED', result: [{ id: 'notification-1', title: 'Upcoming follow-up', body: 'Check application status' }] },
+      ], confirmedActions: [] } } as any);
+    const user = userEvent.setup(); render(<ChatWorkspace/>);
+    await user.click(await screen.findByRole('button', { name: 'Mark complete' }));
+    expect(await screen.findByText('Completed')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Mark read' }));
+    expect(await screen.findByText('Upcoming follow-up')).toBeTruthy();
+    expect(api.patch).toHaveBeenNthCalledWith(1, '/followups/followup-1', { completed: true });
+    expect(api.patch).toHaveBeenNthCalledWith(2, '/notifications/notification-1/read', {});
+  });
+
   it('creates an exact-version DRAFT bundle only after the candidate reviews and confirms it', async () => {
     get.mockImplementation(async (path: string) => {
       if (path === '/jobs') return { data: [{ id: '00000000-0000-4000-8000-000000000001', title: 'Engineer', company: 'Example Co' }] } as any;
