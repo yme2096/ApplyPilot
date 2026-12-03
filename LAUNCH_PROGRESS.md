@@ -161,3 +161,9 @@ Agree on a zero-cost or explicitly approved production hosting and persistence p
 - **NOT TESTED:** Running API/document-worker integration for this newly surfaced review flow; live Gemini/Ollama generation; Chrome extension live session; production deployment. Client tests use mocked API responses; no claim of live parse verification is made.
 - **INCOMPLETE:** Search covers the latest 50 records returned by existing history tool; no server pagination/date filter was added. Profile onboarding still requires candidate-entered profile fields; parser facts are not automatically mapped to profile fields. Source coverage remains one public feed. No deployment occurred.
 - **Final rerun after upload-error recovery/concurrent-save handling:** ChatWorkspace suite 24/24 passed; production build passed (1707 modules, 447.46 kB JS before gzip); `git diff --check` passed. The full 45-test suite was run before this final defensive adjustment and passed; remaining suite cases were not rerun afterward.
+
+### Candidate-confirmed resume skills — 2026-12-03
+
+- **IMPLEMENTED:** Parsed-resume review now offers each extracted skill as an explicit candidate-confirmation action. Confirming saves it through the existing owner-scoped profile-record API as verified, with the source resume/version and evidence excerpt. Existing matching skill records are checked first and are not duplicated.
+- **PASS:** Focused chat tests 24/24; complete frontend suite 45/45; production build passed (1707 modules; JS 448.87 kB before gzip); `git diff --check` passed.
+- **NOT TESTED:** Live database persistence from the new confirmation control. The passing GitHub run `47099457390` predates this addition and does not validate it.

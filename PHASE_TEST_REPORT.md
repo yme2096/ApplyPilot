@@ -413,3 +413,7 @@ The first application status integration attempt returned HTTP 500 because the H
 - **IMPLEMENTED:** Search/filter controls run against owner-scoped application-history data already returned to chat. Resume parse correction saves a new resume version and retains the original.
 - **NOT TESTED:** Live API/worker exercise for the new UI path, live Gemini/Ollama inference, Chrome, and public deployment. CI has not yet run for these uncommitted changes.
 - **Final defensive adjustment verification:** Focused ChatWorkspace suite 24/24 and production build passed after separating upload success from parsed-evidence fetch errors and preventing duplicate concurrent review saves. Full frontend suite 45/45 passed immediately before that small adjustment; not rerun after it.
+
+- **IMPLEMENTED / PASS:** Parsed resume skills now require individual candidate confirmation before being added to verified profile records, with exact resume/version evidence and duplicate checks.
+- **PASS:** Final frontend suite 45/45, focused ChatWorkspace suite 24/24, production build (1707 modules; JS 448.87 kB before gzip), and `git diff --check`.
+- **NOT TESTED:** Live DB persistence of this newly surfaced UI action. GitHub Actions run `47099457390` completed before the latest skill-confirmation change.

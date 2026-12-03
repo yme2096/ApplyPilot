@@ -210,3 +210,9 @@ See `PHASE_TEST_REPORT.md`, `PHASE5_READINESS_AUDIT.md`, `SECURITY.md`, and `DEP
 - **NOT TESTED:** Live API/document-worker integration of the newly surfaced review flow, Gemini/Ollama live generation, manual Chrome compatibility, and deployed environment.
 - **INCOMPLETE:** History filters currently operate on the latest 50 returned rows; onboarding does not yet map parsed fields into candidate profile for explicit field-by-field confirmation. Public discovery remains one-feed only, and production deployment remains unconfigured.
 - **Final defensive adjustment verification:** ChatWorkspace 24/24 and production build passed after guarding resume parse-fetch errors and concurrent reviewed-version saves. The full 45-test frontend suite passed before this small adjustment; it has not been rerun after it.
+
+## Explicit resume-skill confirmation — 2026-12-03
+
+- **IMPLEMENTED:** Parsed skills can be added to verified profile records only after individual candidate confirmation. Each record stores source resume/version evidence, and existing skills are not duplicated.
+- **PASS:** Focused chat suite 24/24; full frontend suite 45/45; production build passed (1707 modules; JS 448.87 kB before gzip); diff check passed.
+- **NOT TESTED:** Live database persistence from the new UI action; the GitHub Actions run completed before this addition.

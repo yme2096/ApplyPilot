@@ -96,17 +96,21 @@ describe('chat workspace', () => {
 
   it('shows parsed resume evidence for candidate correction and saves a separate reviewed version', async () => {
     post.mockImplementation(async (path: string) => path === '/resumes' ? { data: { id: 'resume-review' } } as any : { data: { version: 2 } } as any);
-    get.mockImplementation(async (path: string) => path === '/resumes/resume-review/versions' ? { data: [{ version: 1, extractedText: 'Synthetic candidate built a sample Java service.', structuredData: { skills: ['Java'] }, evidence: [{ source: 'resume', excerpt: 'Java service' }] }] } as any : { data: [] } as any);
+    get.mockImplementation(async (path: string) => path === '/resumes/resume-review/versions' ? { data: [{ version: 1, extractedText: 'Synthetic candidate built a sample Java service.', structuredData: { skills: ['Java'] }, evidence: [{ field: 'skill', value: 'Java', excerpt: 'built a sample Java service' }] }] } as any : { data: [] } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
     const pdf = new File(['%PDF-1.4 synthetic'], 'synthetic-resume.pdf', { type: 'application/pdf' });
     await user.upload(screen.getByLabelText('Upload resume PDF or DOCX'), pdf);
     const extracted = await screen.findByLabelText('Correct extracted resume text');
     expect((extracted as HTMLTextAreaElement).value).toContain('sample Java service');
     expect(screen.getByText(/Candidate profile facts are not automatically inferred/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Confirm skill: Java' })).toBeTruthy();
+    expect(post).not.toHaveBeenCalledWith('/profile/records/skills', expect.anything());
+    await user.click(screen.getByRole('button', { name: 'Confirm skill: Java' }));
+    expect(post).toHaveBeenCalledWith('/profile/records/skills', { name: 'Java', verified: true, evidence: { sourceType: 'resume', resumeId: 'resume-review', version: 1, excerpt: 'built a sample Java service', confirmedByCandidate: true } });
     await user.clear(extracted);
     await user.type(extracted, 'Synthetic candidate built and tested a Java service.');
     await user.click(screen.getByRole('button', { name: 'Save reviewed version' }));
-    expect(post).toHaveBeenCalledWith('/resumes/resume-review/versions/1/review', { extractedText: 'Synthetic candidate built and tested a Java service.', structuredData: { skills: ['Java'] }, evidence: [{ source: 'resume', excerpt: 'Java service' }] });
+    expect(post).toHaveBeenCalledWith('/resumes/resume-review/versions/1/review', { extractedText: 'Synthetic candidate built and tested a Java service.', structuredData: { skills: ['Java'] }, evidence: [{ field: 'skill', value: 'Java', excerpt: 'built a sample Java service' }] });
     expect(await screen.findByText(/saved as a separate version 2/)).toBeTruthy();
   });
 
