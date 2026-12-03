@@ -396,3 +396,10 @@ The first application status integration attempt returned HTTP 500 because the H
 - **FAIL — observed:** GitHub Actions run `47097042412` passed Maven tests and generated the complete 122-component SBOM, but Trivy installation failed before vulnerability scanning: the downloaded archive was named `/tmp/trivy.tar.gz`, while the checksum file expected `trivy_0.76.1_Linux-64bit.tar.gz`.
 - **FIXED IN SOURCE:** The independent workflow now keeps the expected archive basename for checksum verification and extraction. The main release workflow's security job passed in run `47097042517`; the independent workflow's correction awaits a new run.
 - **NOT TESTED:** The fixed independent workflow has not yet completed; no scan success is claimed for run `47097042412`.
+
+## Final chat search and security workflow verification — 2026-12-03
+
+- **PASS:** Release workflow `47097042517` for `05daad8024575d39ebe52d66cb3457b0c18a086a` completed successfully, including backend, frontend, extension, worker, security, isolated browser E2E, performance, and recovery. Image publishing was skipped because no version tag was pushed.
+- **PASS:** Independent Maven dependency security workflow `47097316403` passed after the checksum filename fix. It generated the SBOM, installed Trivy from its checksum-verified archive, scanned the full dependency graph, and applied the configured high/critical policy. Existing documented Maven findings remain; no zero-vulnerability claim.
+- **PASS:** Current-code release run `47097316484` for `346ebef1ddb2b0656cb5b83dadf32f07a5a111d4` completed successfully. Playwright 6 passed and 1 skipped; performance/recovery, backend, frontend/build, extension/build, worker, and security jobs passed. The Greenhouse live import was skipped, not passed. Image publication was skipped; no deployment occurred.
+- **NOT TESTED:** Current browser E2E does not yet drive the new public search UI/endpoint; live chat search provider integration; live Gemini/Ollama; manual Chrome/ATS/attachment; primary V14 activation; hosted deployment.

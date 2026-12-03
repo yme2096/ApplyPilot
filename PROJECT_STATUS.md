@@ -193,3 +193,11 @@ See `PHASE_TEST_REPORT.md`, `PHASE5_READINESS_AUDIT.md`, `SECURITY.md`, and `DEP
 - **PASS — public source probe:** The public feed endpoint responded successfully with 300 current listings. The integrated ApplyPilot endpoint has not yet been exercised against live provider results; browser E2E remains pending for this feature.
 - **NOT TESTED:** New revision in hosted CI, live ApplyPilot search response, Gemini/Ollama generation, manual Chrome compatibility, and deployment.
 - **INCOMPLETE:** Search is limited to one public feed, not all employer websites. Parser-led onboarding for verified skills/experience, richer application-history filters, Chrome ATS context handoff, V14 PostgreSQL activation, and production deployment remain outstanding. Product remains not complete or production-ready.
+
+## Latest chat search and CI status — 2026-12-03
+
+- **PASS:** Chat keyword search against one fixed public remote-job feed, with local query matching, attribution, retrieved time, deterministic match analysis and confirmed import; private profile setup form.
+- **PASS:** Backend 97 tests, frontend 43 tests, frontend build; current-code GitHub Actions run `47097316484` passed backend/frontend/build/extension/worker/security/E2E/performance/recovery. The independent dependency-security workflow `47097316403` also passed its SBOM, checksum-verified Trivy scan and severity policy.
+- **SKIPPED:** One live Greenhouse import E2E scenario returned no import and was skipped. This is not proof of ATS success.
+- **NOT TESTED:** Live ApplyPilot search against the external feed in browser E2E; Gemini/Ollama live inference; manual Chrome; V14 primary migration; deployment. Image-publish jobs were skipped on push events.
+- **INCOMPLETE / NOT PRODUCTION READY:** Single-feed discovery is not a universal job search. Skills/experience onboarding, deeper Chrome context, provider inference, primary migration and production hosting remain open. Paid services have not been enabled.

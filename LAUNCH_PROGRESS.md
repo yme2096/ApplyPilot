@@ -143,3 +143,11 @@ Agree on a zero-cost or explicitly approved production hosting and persistence p
 
 - **FAIL — observed:** Independent workflow run `47097042412` completed Maven tests and generated a 122-component SBOM, then failed before scanning because its Trivy archive was saved as `/tmp/trivy.tar.gz` while the checksum manifest referenced the canonical filename. Error: `sha256sum: trivy_0.76.1_Linux-64bit.tar.gz: No such file or directory`.
 - **FIXED IN SOURCE:** `.github/workflows/backend-dependency-security.yml` now saves and extracts the archive with the exact checksum-manifest filename. This matches the already passing release workflow's safe checksum procedure. The fix has not yet been rerun in hosted CI.
+
+### Hosted verification of chat search and security workflow — 2026-12-03
+
+- **PASS:** Release workflow run `47097042517` for feature commit `05daad8024575d39ebe52d66cb3457b0c18a086a` completed successfully, including backend/frontend/extension/worker, dependency security, E2E, performance, and recovery jobs. Publishing images was skipped because the push was not a version tag.
+- **PASS:** Independent backend dependency-security workflow rerun `47097316403` completed successfully after the Trivy archive filename correction. SBOM, checksum-verified installation, full graph scan, and high/critical policy steps completed. Previously accepted Maven findings remain documented; no zero-finding claim is made.
+- **PASS:** Release workflow run `47097316484` for current code commit `346ebef1ddb2b0656cb5b83dadf32f07a5a111d4` completed successfully across all jobs, including isolated E2E, performance, recovery, and dependency scanning. Image publication was skipped, and no deployment occurred.
+- **PASS:** Current Playwright run reported 6 passed, 1 skipped, 0 failed. The public Greenhouse import test was skipped after the provider returned no import; live ATS success is not claimed. Existing E2E suite does not yet exercise the new chat search endpoint end-to-end.
+- **NOT TESTED:** Production hosting, live chat keyword search through the running app, Gemini/Ollama inference, Chrome manual checks, and V14 primary-database activation.
