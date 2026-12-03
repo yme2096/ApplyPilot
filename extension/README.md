@@ -62,3 +62,6 @@ Prefer a local/sandbox form and synthetic data. Do not enter or upload candidate
 npm test
 npm run build
 ```
+# Chat workspace link
+
+The extension popup includes **Open ApplyPilot chat workspace**, which opens the local web app at `http://localhost:5174` in a normal browser tab. It does not pass or copy the extension token into the web session; the candidate signs into the web app separately. The button is a navigation bridge only, and the existing READY-bundle form workflow remains unchanged. Automated extension tests cover the configured local destination. Popup behavior in real Chrome and live ATS compatibility remain NOT TESTED.

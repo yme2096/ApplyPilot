@@ -2,7 +2,7 @@
 
 ## Gemini status and candidate-data privacy
 
-Gemini is not integrated or configured in the current build. Do not send resumes, profiles, application history, or other personal/confidential candidate data to the Gemini free/unpaid tier. Google's current [Gemini API terms](https://ai.google.dev/gemini-api/docs/terms) and [pricing page](https://ai.google.dev/gemini-api/docs/pricing) explain that unpaid-service prompts and responses may be used to improve Google products and may be reviewed by people. A user opt-in by itself does not remove that data-handling concern. Until a suitable provider arrangement and privacy controls are selected, ApplyPilot keeps candidate data on its local/backend workflows and chat uses deterministic read-only tools. No Gemini key or cloud model is used.
+An optional Gemini streaming integration is implemented for allowlisted synthetic accounts only. Do not send resumes, profiles, application history, or other personal/confidential candidate data to the Gemini free/unpaid tier. Google's current [Gemini API terms](https://ai.google.dev/gemini-api/docs/terms) and [pricing page](https://ai.google.dev/gemini-api/docs/pricing) explain that unpaid-service prompts and responses may be used to improve Google products and may be reviewed by people. A user opt-in by itself does not remove that data-handling concern. Real-user Gemini processing is blocked in code. Local workflows and deterministic read-only chat tools remain available without Gemini. No paid service or key is configured.
 
 ApplyPilot uses a small provider interface and supports Ollama as its first provider. AI is disabled by default. No API key, paid API, cloud model, or automatic model download is used.
 
@@ -71,3 +71,11 @@ For a direct, non-candidate-data generation smoke test after installation, run:
 $body = @{ model = 'qwen2.5:3b'; stream = $false; messages = @(@{ role = 'user'; content = 'Reply with JSON only: {"ok":true}' }); format = 'json' } | ConvertTo-Json -Depth 5
 Invoke-RestMethod -Method Post -Uri 'http://localhost:11434/api/chat' -ContentType 'application/json' -Body $body
 ```
+
+## Optional Gemini streaming for synthetic tests only
+
+ApplyPilot's chat workspace has an optional Google Gemini Flash-Lite streaming adapter with structured function calling. It is disabled by default, and ordinary candidates remain unable to use it. Google's free-tier terms state submitted prompts and responses may be used to improve Google products; therefore do not send real candidate details or resume excerpts to Gemini. Current model and free-tier conditions can change; consult [Gemini models](https://ai.google.dev/gemini-api/docs/models) and [pricing/data use](https://ai.google.dev/gemini-api/docs/pricing) before any synthetic test. No paid billing or fallback is configured or authorized by this project.
+
+The API requires `GEMINI_ENABLED=true`, a private `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), and an exact test account email in `GEMINI_SYNTHETIC_EMAIL_ALLOWLIST`. The account must use a `.test`, `.example`, or `.invalid` email domain; real domains are rejected even if listed. Use only synthetic data. The API key goes in the runtime environment or an untracked local `.env`, never source control or logs. Do not expose it in terminal output. Restart only an isolated synthetic test API after setting it. Do not enable payment or upgrade billing to bypass a quota response.
+
+Before sending any request, the server checks recent conversation text for email addresses, phone numbers and common direct identity/sensitive-ID labels. Resume content and files are never included in Gemini requests. This filtering is a secondary safeguard, not a general anonymizer; the exact synthetic-only account gate is mandatory. Gemini chat tools are read-only and owner-scoped. Public job import and DRAFT bundle creation require a separate confirmation click and are executed through existing ApplyPilot APIs, not by the model. **Live Gemini generation is NOT TESTED** until an approved synthetic API key is configured.

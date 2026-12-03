@@ -1,6 +1,12 @@
 package ai.applypilot;
 
 import ai.applypilot.identity.AuthService;
+import ai.applypilot.jobs.JobIngestionService;
+import ai.applypilot.resume.ResumeEntity;
+import ai.applypilot.resume.ResumeRepository;
+import ai.applypilot.resume.ResumeVersionEntity;
+import ai.applypilot.resume.ResumeVersionRepository;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -10,6 +16,11 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.*;
 import org.springframework.test.context.ActiveProfiles;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.doReturn;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -18,6 +29,9 @@ class AuthIsolationTest {
     @LocalServerPort int port;
     @Autowired TestRestTemplate rest;
     @Autowired JdbcTemplate jdbc;
+    @Autowired ResumeRepository resumes;
+    @Autowired ResumeVersionRepository resumeVersions;
+    @MockitoSpyBean JobIngestionService ingestion;
 
     private String base() { return "http://localhost:" + port; }
 
@@ -94,6 +108,143 @@ class AuthIsolationTest {
         assertThat(deleted.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM conversation_messages WHERE conversation_id=?", Integer.class, java.util.UUID.fromString(id))).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email=?", Integer.class, emailA)).isEqualTo(1);
+    }
+
+    @Test void confirmed_chat_actions_are_owner_scoped_persistent_and_idempotent() throws Exception {
+        String tokenA = register("chatactiona_" + System.nanoTime() + "@test.com");
+        String tokenB = register("chatactionb_" + System.nanoTime() + "@test.com");
+        var headers = bearer(tokenA); headers.setContentType(MediaType.APPLICATION_JSON);
+        var created = rest.exchange(base() + "/api/conversations", HttpMethod.POST, new HttpEntity<>(java.util.Map.of(), headers), String.class);
+        String conversationId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(created.getBody()).path("id").asText();
+        String actionKey = java.util.UUID.randomUUID().toString();
+        var payload = java.util.Map.of("type", "IMPORT_JOB_URL", "actionKey", actionKey, "url", "https://jobs.example.test/synthetic");
+        doReturn(new JobIngestionService.IngestResult("Structured URL", "https://jobs.example.test/synthetic", 0, 0, java.util.List.of(), "FAILED", "Synthetic stub result."))
+                .when(ingestion).importStructuredJobUrl(any(), anyString());
+        var first = rest.exchange(base() + "/api/conversations/" + conversationId + "/actions", HttpMethod.POST, new HttpEntity<>(payload, headers), String.class);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(first.getBody()).contains("COMPLETED").contains("Synthetic stub result").contains("false");
+        var retry = rest.exchange(base() + "/api/conversations/" + conversationId + "/actions", HttpMethod.POST, new HttpEntity<>(payload, headers), String.class);
+        assertThat(retry.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(retry.getBody()).contains("true");
+        verify(ingestion, times(1)).importStructuredJobUrl(any(), eq("https://jobs.example.test/synthetic"));
+        var changed = new java.util.HashMap<>(payload); changed.put("url", "https://jobs.example.test/other");
+        var conflict = rest.exchange(base() + "/api/conversations/" + conversationId + "/actions", HttpMethod.POST, new HttpEntity<>(changed, headers), String.class);
+        assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        var foreign = rest.exchange(base() + "/api/conversations/" + conversationId + "/actions", HttpMethod.POST,
+                new HttpEntity<>(payload, bearer(tokenB)), String.class);
+        assertThat(foreign.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        var profileAction = java.util.Map.of("type", "UPDATE_PROFILE", "actionKey", java.util.UUID.randomUUID().toString(), "profileField", "location", "profileValue", "Synthetic City");
+        var profileUpdate = rest.exchange(base() + "/api/conversations/" + conversationId + "/actions", HttpMethod.POST, new HttpEntity<>(profileAction, headers), String.class);
+        assertThat(profileUpdate.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(profileUpdate.getBody()).contains("UPDATE_PROFILE").contains("location");
+        var profile = rest.exchange(base() + "/api/profile", HttpMethod.GET, new HttpEntity<>(headers), String.class);
+        assertThat(profile.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(profile.getBody()).contains("Synthetic City");
+        var detail = rest.exchange(base() + "/api/conversations/" + conversationId, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+        assertThat(detail.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(detail.getBody()).contains("confirmedActions").contains(actionKey).contains("UPDATE_PROFILE");
+    }
+
+    @Test void confirmed_chat_tailoring_creates_a_new_version_from_exact_owned_source() throws Exception {
+        String email = "chattailor_" + System.nanoTime() + "@test.com";
+        String token = register(email);
+        var headers = bearer(token); headers.setContentType(MediaType.APPLICATION_JSON);
+        String conversationId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(rest.exchange(base() + "/api/conversations", HttpMethod.POST,
+                new HttpEntity<>(java.util.Map.of(), headers), String.class).getBody()).path("id").asText();
+        String jobId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(rest.exchange(base() + "/api/jobs", HttpMethod.POST,
+                new HttpEntity<>(java.util.Map.of("title", "Synthetic Java Engineer", "company", "Example Lab", "description", "Java Spring SQL and team collaboration", "jobUrl", "https://example.test/tailor"), headers), String.class).getBody()).path("id").asText();
+        var userId = jdbc.queryForObject("SELECT id FROM users WHERE email=?", java.util.UUID.class, email);
+        var resume = resumes.save(new ResumeEntity(userId, "synthetic-tailor.pdf", userId + "/synthetic-tailor.pdf", "a".repeat(64), "application/pdf", 18));
+        var source = new ResumeVersionEntity(resume.getId(), 1, userId + "/synthetic-tailor.pdf", "a".repeat(64));
+        source.applyParsed("Synthetic candidate built a sample Java service.\nUsed SQL in a fictional project.", java.util.Map.of("synthetic", true), java.util.List.of(java.util.Map.of("source", "synthetic-test")));
+        resumeVersions.save(source);
+
+        var action = java.util.Map.of("type", "TAILOR_RESUME", "actionKey", java.util.UUID.randomUUID().toString(), "jobId", jobId,
+                "resumeId", resume.getId().toString(), "resumeVersionNumber", 1);
+        var response = rest.exchange(base() + "/api/conversations/" + conversationId + "/actions", HttpMethod.POST, new HttpEntity<>(action, headers), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).contains("TAILOR_RESUME", "resumeVersionNumber\":2", "Synthetic Java Engineer");
+        var sourceAfter = resumeVersions.findByResumeIdAndVersionNumber(resume.getId(), 1).orElseThrow();
+        var tailored = resumeVersions.findByResumeIdAndVersionNumber(resume.getId(), 2).orElseThrow();
+        assertThat(sourceAfter.getExtractedText()).contains("sample Java service");
+        assertThat(tailored.getExtractedText()).contains("TAILORED FOR: SYNTHETIC JAVA ENGINEER", "sample Java service", "review all details");
+        assertThat(tailored.getEvidence()).containsExactly(java.util.Map.of("source", "synthetic-test"));
+        var replay = rest.exchange(base() + "/api/conversations/" + conversationId + "/actions", HttpMethod.POST, new HttpEntity<>(action, headers), String.class);
+        assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(replay.getBody()).contains("replayed\":true");
+        assertThat(resumeVersions.findAllByResumeIdOrderByVersionNumberDesc(resume.getId())).hasSize(2);
+
+        var answers = java.util.List.of(java.util.Map.of("question", "Why this role?", "answer", "Synthetic answer based on the source evidence.", "evidence", java.util.List.of(java.util.Map.of("resumeId", resume.getId(), "version", 1))));
+        var bundleBody = new java.util.HashMap<String, Object>();
+        bundleBody.put("jobId", jobId); bundleBody.put("resumeId", resume.getId()); bundleBody.put("resumeVersionNumber", 1);
+        bundleBody.put("applicationAnswers", answers); bundleBody.put("status", "READY"); bundleBody.put("resumeVersionApproved", true);
+        var bundleResponse = rest.exchange(base() + "/api/bundles", HttpMethod.POST, new HttpEntity<>(bundleBody, headers), String.class);
+        assertThat(bundleResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String bundleId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(bundleResponse.getBody()).path("id").asText();
+        var approveBundle = new java.util.HashMap<String, Object>();
+        approveBundle.put("status", "READY"); approveBundle.put("resumeId", resume.getId()); approveBundle.put("resumeVersionNumber", 1);
+        approveBundle.put("applicationAnswers", answers); approveBundle.put("resumeVersionApproved", true);
+        var readyBundle = rest.exchange(base() + "/api/bundles/" + bundleId, HttpMethod.PATCH, new HttpEntity<>(approveBundle, headers), String.class);
+        assertThat(readyBundle.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var createApplication = java.util.Map.of("type", "CREATE_APPLICATION", "actionKey", java.util.UUID.randomUUID().toString(), "jobId", jobId, "bundleId", bundleId);
+        var tracked = rest.exchange(base() + "/api/conversations/" + conversationId + "/actions", HttpMethod.POST, new HttpEntity<>(createApplication, headers), String.class);
+        assertThat(tracked.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var trackedJson = new com.fasterxml.jackson.databind.ObjectMapper().readTree(tracked.getBody()).path("result");
+        assertThat(trackedJson.path("resume_id").asText()).isEqualTo(resume.getId().toString());
+        assertThat(trackedJson.path("resume_version_number").asInt()).isEqualTo(1);
+        assertThat(trackedJson.path("answer_snapshot").toString()).contains("Synthetic answer based on the source evidence.");
+        String applicationId = trackedJson.path("id").asText();
+        var submittedWithoutConfirmation = java.util.Map.of("type", "UPDATE_APPLICATION_STATUS", "actionKey", java.util.UUID.randomUUID().toString(), "applicationId", applicationId, "status", "APPLIED");
+        var blockedApplied = rest.exchange(base() + "/api/conversations/" + conversationId + "/actions", HttpMethod.POST, new HttpEntity<>(submittedWithoutConfirmation, headers), String.class);
+        assertThat(blockedApplied.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        var confirmSubmitted = java.util.Map.of("type", "UPDATE_APPLICATION_STATUS", "actionKey", java.util.UUID.randomUUID().toString(), "applicationId", applicationId, "status", "APPLIED", "candidateConfirmedApplied", true);
+        var applied = rest.exchange(base() + "/api/conversations/" + conversationId + "/actions", HttpMethod.POST, new HttpEntity<>(confirmSubmitted, headers), String.class);
+        assertThat(applied.getStatusCode()).as(applied.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(applied.getBody()).contains("APPLIED");
+    }
+
+    @Test void streaming_chat_stays_available_when_gemini_is_disabled() throws Exception {
+        String token = register("chatstream_" + System.nanoTime() + "@test.com");
+        var headers = bearer(token); headers.setContentType(MediaType.APPLICATION_JSON);
+        var created = rest.exchange(base() + "/api/conversations", HttpMethod.POST,
+            new HttpEntity<>(java.util.Map.of(), headers), String.class);
+        String id = new com.fasterxml.jackson.databind.ObjectMapper().readTree(created.getBody()).path("id").asText();
+        var status = rest.exchange(base() + "/api/conversations/ai-status", HttpMethod.GET,
+            new HttpEntity<>(headers), String.class);
+        assertThat(status.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(status.getBody()).contains("\"geminiAvailable\":false");
+        var streamHeaders = new HttpHeaders(); streamHeaders.putAll(headers); streamHeaders.setAccept(java.util.List.of(MediaType.TEXT_EVENT_STREAM));
+        var streamed = rest.exchange(base() + "/api/conversations/" + id + "/stream", HttpMethod.POST,
+            new HttpEntity<>(java.util.Map.of("content", "List my resumes"), streamHeaders), String.class);
+        assertThat(streamed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(streamed.getHeaders().getContentType().toString()).startsWith(MediaType.TEXT_EVENT_STREAM_VALUE);
+        assertThat(streamed.getBody()).contains("event: start", "event: delta", "event: done", "no resumes");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM conversation_messages WHERE conversation_id=?", Integer.class, java.util.UUID.fromString(id))).isEqualTo(2);
+    }
+
+    @Test void disabled_ai_chat_reads_dashboard_followups_notifications_and_certifications_locally() throws Exception {
+        String token = register("chatlocaltools_" + System.nanoTime() + "@test.com");
+        var headers = bearer(token); headers.setContentType(MediaType.APPLICATION_JSON);
+        var created = rest.exchange(base() + "/api/conversations", HttpMethod.POST,
+                new HttpEntity<>(java.util.Map.of(), headers), String.class);
+        String id = new com.fasterxml.jackson.databind.ObjectMapper().readTree(created.getBody()).path("id").asText();
+        var streamHeaders = new HttpHeaders(); streamHeaders.putAll(headers); streamHeaders.setAccept(java.util.List.of(MediaType.TEXT_EVENT_STREAM));
+        for (String prompt : java.util.List.of("Show my application dashboard", "List my follow-ups", "Show my notifications", "List my certifications")) {
+            var response = rest.exchange(base() + "/api/conversations/" + id + "/stream", HttpMethod.POST,
+                    new HttpEntity<>(java.util.Map.of("content", prompt), streamHeaders), String.class);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody()).contains("event: done");
+        }
+        var job = rest.exchange(base() + "/api/jobs", HttpMethod.POST,
+                new HttpEntity<>(java.util.Map.of("title", "Synthetic Backend Engineer", "company", "Example Lab", "description", "Requires Java and SQL", "jobUrl", "https://example.test/jobs/1"), headers), String.class);
+        assertThat(job.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String jobId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(job.getBody()).path("id").asText();
+        var match = rest.exchange(base() + "/api/conversations/" + id + "/stream", HttpMethod.POST,
+                new HttpEntity<>(java.util.Map.of("content", "Analyze eligibility for job " + jobId), streamHeaders), String.class);
+        assertThat(match.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var detail = rest.exchange(base() + "/api/conversations/" + id, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+        assertThat(detail.getBody()).contains("analyze_saved_job", "eligibilityStatus", "matchingRequirements", "missingRequirements");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM conversation_tool_executions WHERE conversation_id=? AND status='SUCCEEDED'", Integer.class, java.util.UUID.fromString(id))).isEqualTo(5);
     }
 
     @Test void interview_prep_routes_are_retired_without_removing_application_records() {

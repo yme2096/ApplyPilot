@@ -99,7 +99,7 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
         if (path.equals("/api/jobs/import/url") || path.equals("/api/jobs/import/rss") || path.equals("/api/jobs/import/greenhouse")
                 || path.equals("/api/jobs/import/lever") || path.equals("/api/jobs/analyze") || path.equals("/api/jobs/company-research"))
             return new Limit("ingest", importLimit);
-        if (path.equals("/api/answer-library/draft") || path.matches("/api/conversations/[^/]+/messages"))
+        if (path.equals("/api/answer-library/draft") || path.matches("/api/conversations/[^/]+/(messages|stream)"))
             return new Limit("ai", aiLimit);
         return null;
     }

@@ -1,6 +1,6 @@
 # ApplyPilot AI — Project Status
 
-Updated: 2026-11-06
+Updated: 2026-12-03
 
 ## Verified implementation inventory
 
@@ -23,6 +23,16 @@ Updated: 2026-11-06
 | 5. Integration, security, testing and deployment | IN PROGRESS | Current isolated Playwright E2E 7/7, recovery checks 7/7, 250-job performance run, backend 77/77, frontend 24/24 + build, extension 20/20 + build, and worker 4/4 passed. Python dependency scan remediated 26 advisories to zero; Maven still has 2 documented Spring findings. Production profile and security CI are prepared but not hosted/deployed; full paired restore, ASVS audit, monitoring, and external rollout remain open. Not production-ready. |
 
 ## Changes in this continuation
+
+### Chat-first product implementation (in progress)
+
+- `ab4d9f0` is the completed chat foundation. This continuation adds the optional synthetic-only Gemini streaming/function-call adapter, owner-scoped chat reads, privacy guards, file-upload controls, exact-version history downloads, and click-to-confirm import/bundle flows. The full chat-first product is NOT COMPLETE.
+- Gemini defaults disabled and requires an exact test-domain allowlist, key, model and explicit enablement. A real-domain account remains denied even if misconfigured in the allowlist. Current environment has no `GEMINI_API_KEY`; live inference is NOT TESTED. Google free-tier use may include prompts/responses for product improvement, so real candidate information is not eligible for transmission.
+- Chat uploads route through existing resume/certification APIs; uploads are not included in Gemini prompts. Candidate can retrieve exact historical resume versions and see saved application answer/certification snapshots. Import and DRAFT bundle creation require a candidate confirmation click. Employer submission is never automated.
+- V14 now provides persistent owner-scoped idempotency results for confirmed imports, exact-version bundles, and a bounded set of profile edits. Remaining chat-first implementation includes complete profile/resume onboarding, conversational resume customization/export and broader natural-language discovery, full application tracking actions, and deeper Chrome extension context handoff. An evidence-selected, editable local-Ollama answer composer is implemented in source but its chat UI live generation is NOT TESTED. Existing product screens remain available.
+- Latest targeted backend PASS: `mvn -B "-Dtest=GeminiChatProviderTest,AuthIsolationTest" test` — 33 passed. Frontend full suite PASS: 34 tests across 6 files; chat-specific 13 passed; latest frontend production build passed (1707 modules, 424.05 kB JS before gzip). Extension suite evidence from the prior run: 21 passed and build passed. Coverage includes provider streaming/function calls, synthetic-domain gating, PII guard, timeout/malformed/quota handling, authenticated SSE, action ownership/idempotency, local account tools, import source routing, profile update confirmation, upload retry, evidence editing, exact-version history cards, and extension navigation. Full backend suite was not rerun in this continuation. No primary database or existing user data has been touched.
+
+### Historical changes in previous continuation
 
 - Fixed password-reset 403 masking: Spring Security denied the framework `/error` dispatch after the controlled SMTP-not-configured 503. The error route is now permitted, and API errors return a stable `{code,message}` response.
 - Made SMTP delivery failures non-enumerating: a transient send failure does not persist a reset token or change the public request result.
@@ -153,3 +163,21 @@ See `PHASE_TEST_REPORT.md`, `PHASE5_READINESS_AUDIT.md`, `SECURITY.md`, and `DEP
 - **BLOCKED:** Gemini integration with real candidate data. No key is configured. Google's unpaid-tier terms permit prompt/response use for product improvement and human review; do not send candidate personal data to that tier. Provider/data-use safeguards and an approved configuration are required before enablement. No paid service was enabled.
 - **NOT TESTED:** Public deployment, primary-database V13 migration, manual Chrome/ATS behavior, live Gemini. The original primary database and volumes were not used by the isolated test.
 - **NOT PRODUCTION READY:** Remaining chat scope, Gemini privacy/provider configuration, published hosting/domain, primary migration window, existing dependency findings, and manual Chrome validation remain unresolved.
+
+## Chat-first continuation update — 2026-12-03
+
+- **IMPLEMENTED:** Optional Gemini SSE/function-calling adapter, strictly synthetic-account allowlist, PII gate, owner-scoped deterministic tools, evidence-selected local-Ollama answer editor, chat file uploads, confirmation-based job import/bundle creation, and exact historical resume download cards. The extension popup links to chat; its existing shared-backend bundle flow remains.
+- **IMPLEMENTED:** V14 adds durable owner-scoped idempotency records for confirmed public job imports, exact-version DRAFT bundles, and bounded profile-field updates. The endpoint rejects changed payloads under an existing key; chat detail exposes saved outcomes. V14 has **not been applied** to PostgreSQL.
+- **PASS:** Latest focused backend run: 33 tests passed (`GeminiChatProviderTest`, `AuthIsolationTest`); focused chat UI suite: 13 passed; full frontend: 34 passed; Vite production build: 1707 modules, 424.05 kB JS before gzip.
+- **NOT TESTED:** Full backend suite after V14, disposable PostgreSQL migration V14, real Gemini inference, chat-composer Ollama inference, Chrome profile/popup/ATS/real attachment, public HTTPS deployment. No runtime service or user data was changed.
+- **INCOMPLETE:** Conversational onboarding/profile edits; natural-language source search beyond supplied public URLs/feeds; tailored resume creation and export from chat; full application history filters and candidate-confirmed status workflow; deeper extension context handoff; deployment. ApplyPilot is not complete or production-ready.
+
+## Latest chat workflow increment — 2026-12-03
+
+- **IMPLEMENTED:** Chat can create a separate tailored resume version from an exact owned source version and saved job, then export the reviewed version as a separate PDF. The original resume version remains unchanged.
+- **IMPLEMENTED:** A READY preparation bundle can be selected from chat to create an application-tracking record. Its exact resume ID/version and answer/certification snapshots are carried over. A chat action can record `APPLIED` only after the candidate explicitly confirms that submission already happened on the employer site; ApplyPilot never submits.
+- **PASS:** Latest focused backend suite `mvn -B "-Dtest=GeminiChatProviderTest,AuthIsolationTest" test` — 34 tests passed, 0 failures/errors/skips. It includes resume tailoring, exact version/evidence preservation, READY-bundle application history snapshot copying, rejection of APPLIED without explicit confirmation, and successful candidate-confirmed APPLIED update.
+- **PASS:** Frontend `npm test -- --run` — 6 files, 37 tests passed. `npm run build` passed (1707 modules; JS 431.00 kB before gzip). Extension remains at 21 passing tests/build from the same continuation; its source was not changed in this increment.
+- **NOT TESTED:** PostgreSQL V14 migration; current test used H2. Live Gemini, live Ollama from the chat composer, Chrome popup/auth/ATS/attachment, production hosting and deployed end-to-end workflows.
+- **BLOCKED:** Public deployment is not configured. Current Render account inventory contains no ApplyPilot service. Production database, Redis, private durable document storage, secrets, and an approved hosting configuration are absent. No services or billing were created.
+- **INCOMPLETE:** General keyword job discovery, parser-driven onboarding review, resume comparison, broader history/search/status/follow-up chat tools, full extension context handoff, real provider inference, and production deployment remain. Product is not complete or production-ready.

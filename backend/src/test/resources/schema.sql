@@ -118,8 +118,25 @@ CREATE TABLE IF NOT EXISTS application_tracking (
     certifications_approved BOOLEAN NOT NULL DEFAULT FALSE,
     notes TEXT,
     applied_at TIMESTAMP,
+    shortlisted_at TIMESTAMP,
+    interview_at TIMESTAMP,
+    rejected_at TIMESTAMP,
+    offer_at TIMESTAMP,
+    withdrawn_at TIMESTAMP,
+    interview_scheduled_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS application_followups (
+    id UUID DEFAULT RANDOM_UUID() PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id),
+    application_id UUID NOT NULL,
+    due_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    note TEXT,
+    completed_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS certifications (
     id UUID DEFAULT RANDOM_UUID() PRIMARY KEY,
@@ -191,4 +208,20 @@ CREATE TABLE IF NOT EXISTS conversation_tool_executions (
     result_json CLOB NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (conversation_id, user_id) REFERENCES conversations(id, user_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS conversation_confirmed_actions (
+    id UUID PRIMARY KEY,
+    conversation_id UUID NOT NULL,
+    user_id UUID NOT NULL,
+    action_key UUID NOT NULL,
+    action_type VARCHAR(32) NOT NULL,
+    request_json TEXT NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    result_json TEXT,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP WITH TIME ZONE,
+    UNIQUE (conversation_id, action_key),
+    CHECK (action_type IN ('IMPORT_JOB_URL', 'IMPORT_GREENHOUSE', 'IMPORT_LEVER', 'IMPORT_RSS', 'CREATE_BUNDLE', 'UPDATE_PROFILE', 'TAILOR_RESUME', 'CREATE_APPLICATION', 'UPDATE_APPLICATION_STATUS')),
+    FOREIGN KEY (conversation_id,user_id) REFERENCES conversations(id,user_id) ON DELETE CASCADE
 );

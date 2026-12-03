@@ -1,5 +1,7 @@
 import type { ApplicationBundleData } from '../types';
 
+export const CHAT_WORKSPACE_URL = 'http://localhost:5174';
+
 export function selectableBundles(bundles: ApplicationBundleData[]): ApplicationBundleData[] {
   const submittedJobIds = new Set(bundles
     .filter((bundle) => bundle.status === 'SUBMITTED_BY_CANDIDATE')

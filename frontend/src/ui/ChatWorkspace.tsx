@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../api';
-import { Copy, MessageSquarePlus, Pencil, Search, Send, Trash2 } from 'lucide-react';
+import { api, streamChat } from '../api';
+import { Copy, FileText, MessageSquarePlus, Pencil, Paperclip, Search, Send, Trash2, UploadCloud } from 'lucide-react';
 import './chat.css';
 
 type Conversation = { id: string; title: string; createdAt: string; updatedAt: string };
 type Message = { id: string; role: 'USER' | 'ASSISTANT'; content: string; createdAt: string };
 type ToolExecution = { id: string; messageId: string; toolName: string; status: string; result: unknown; createdAt: string };
+type ConfirmedActionView = { actionKey: string; type: string; status: string; result: any; createdAt: string; completedAt?: string };
+type PendingAction = { actionKey: string; kind: 'import'; importer: 'URL' | 'GREENHOUSE' | 'LEVER' | 'RSS'; url: string } | { actionKey: string; kind: 'bundle'; jobId: string; resumeId: string; version: number } | { actionKey: string; kind: 'tailor'; jobId: string; resumeId: string; version: number } | { actionKey: string; kind: 'profile'; field: string; value: string } | { actionKey: string; kind: 'track'; jobId: string; bundleId: string; jobTitle: string } | { actionKey: string; kind: 'applied'; applicationId: string };
 
 const suggestions = ['Show my profile', 'List my resumes', 'Show saved jobs', 'Show my applications'];
 
@@ -14,11 +16,192 @@ export default function ChatWorkspace() {
   const [conversationId, setConversationId] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [executions, setExecutions] = useState<ToolExecution[]>([]);
+  const [confirmedActions, setConfirmedActions] = useState<ConfirmedActionView[]>([]);
   const [draft, setDraft] = useState('');
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
+  const [aiAvailable, setAiAvailable] = useState(false);
+  const [streamingText, setStreamingText] = useState('');
   const [error, setError] = useState('');
+  const [uploadMessage, setUploadMessage] = useState('');
+  const [uploadPercent, setUploadPercent] = useState(0);
+  const [certFormOpen, setCertFormOpen] = useState(false);
+  const [certName, setCertName] = useState('');
+  const [certIssuer, setCertIssuer] = useState('');
+  const [certBusy, setCertBusy] = useState(false);
+  const [pendingCertUploadId, setPendingCertUploadId] = useState('');
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [retryAction, setRetryAction] = useState(false);
+  const [actionResult, setActionResult] = useState('');
+  const [bundlePicker, setBundlePicker] = useState(false);
+  const [trackPicker, setTrackPicker] = useState(false);
+  const [tailorPicker, setTailorPicker] = useState(false);
+  const [jobs, setJobs] = useState<any[]>([]);
+  const [resumes, setResumes] = useState<any[]>([]);
+  const [resumeVersions, setResumeVersions] = useState<any[]>([]);
+  const [selectedJob, setSelectedJob] = useState('');
+  const [selectedResume, setSelectedResume] = useState('');
+  const [selectedVersion, setSelectedVersion] = useState(0);
+  const [answerComposer, setAnswerComposer] = useState(false);
+  const [answerQuestion, setAnswerQuestion] = useState('');
+  const [answerDraft, setAnswerDraft] = useState('');
+  const [answerEvidence, setAnswerEvidence] = useState<any[]>([]);
+  const [evidenceSnippets, setEvidenceSnippets] = useState<string[]>([]);
+  const [selectedEvidence, setSelectedEvidence] = useState<string[]>([]);
+  const [candidateBundles, setCandidateBundles] = useState<any[]>([]);
+  const [selectedBundle, setSelectedBundle] = useState('');
+  const [bundleAnswers, setBundleAnswers] = useState<any[]>([]);
+  const [actionJobs, setActionJobs] = useState<any[]>([]);
+  const [jobMatchResults, setJobMatchResults] = useState<Record<string, any>>({});
+  const [matchBusy, setMatchBusy] = useState('');
+  const [tailoredResume, setTailoredResume] = useState<{resumeId:string;version:number;jobTitle:string;exported:boolean}|null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+
+  const uploadResume = async (file?: File) => {
+    if (!file) return;
+    const ext = file.name.toLowerCase().split('.').pop();
+    if (!['pdf', 'docx'].includes(ext ?? '') || file.size > 8 * 1024 * 1024) { setError('Choose a PDF or DOCX resume up to 8 MB.'); return; }
+    const form = new FormData(); form.append('file', file); setUploadPercent(0); setUploadMessage('Uploading resume to your private Resume Vault…'); setError('');
+    try {
+      await api.post('/resumes', form, { onUploadProgress: e => setUploadPercent(e.total ? Math.round(e.loaded * 100 / e.total) : 0) });
+      setUploadMessage('Resume uploaded. Parsing continues in the background. Its contents were not sent to Gemini.');
+    } catch (e: any) { setUploadMessage(''); setError(e.response?.data?.message ?? 'Resume upload failed. Your existing resumes were not changed.'); }
+  };
+
+  const uploadCertificate = async (file?: File) => {
+    if (!file) return;
+    if (!pendingCertUploadId && (!certName.trim() || !certIssuer.trim())) { setError('Enter the certification name and issuer before adding its PDF.'); return; }
+    if (!file.name.toLowerCase().endsWith('.pdf') || file.size > 10 * 1024 * 1024) { setError('Choose a PDF certificate up to 10 MB.'); return; }
+    setCertBusy(true); setError(''); setUploadMessage('Saving certification metadata and uploading its private PDF…');
+    let certId = pendingCertUploadId;
+    try {
+      if (!certId) { const { data } = await api.post('/certifications', { name: certName.trim(), issuer: certIssuer.trim(), candidateVerified: false, reminderDays: [90, 30, 7] }); certId = data.id; setPendingCertUploadId(certId); }
+      const form = new FormData(); form.append('file', file);
+      await api.post(`/certifications/${certId}/file`, form);
+      setUploadMessage('Certification and PDF saved in your private Certification Vault. No authenticity claim was made.'); setCertName(''); setCertIssuer(''); setPendingCertUploadId(''); setCertFormOpen(false);
+    } catch (e: any) { setUploadMessage(''); setError(certId ? (e.response?.data?.message ?? 'Certification metadata is saved, but its PDF upload failed. Retry the PDF; no duplicate record will be created.') : (e.response?.data?.message ?? 'Certificate could not be saved.')); }
+    finally { setCertBusy(false); }
+  };
+
+  const openBundlePicker = async (jobId = '') => {
+    setError(''); setBundlePicker(true);
+    try { const [jobRows, resumeRows] = await Promise.all([api.get('/jobs'), api.get('/resumes')]); setJobs(jobRows.data); setResumes(resumeRows.data); setSelectedJob(jobId); setSelectedResume(''); setResumeVersions([]); setSelectedVersion(0); }
+    catch { setError('Jobs and resumes could not be loaded. No bundle was created.'); setBundlePicker(false); }
+  };
+
+  const openTailorPicker = async () => {
+    setError(''); setTailorPicker(true);
+    try { const [jobRows, resumeRows] = await Promise.all([api.get('/jobs'), api.get('/resumes')]); setJobs(jobRows.data); setResumes(resumeRows.data); setSelectedJob(''); setSelectedResume(''); setResumeVersions([]); setSelectedVersion(0); }
+    catch { setError('Jobs and resumes could not be loaded. No resume version was created.'); setTailorPicker(false); }
+  };
+
+  const reviewTailorAction = () => {
+    if (!selectedJob || !selectedResume || !selectedVersion) { setError('Choose a saved job and exact resume version before tailoring.'); return; }
+    setPendingAction({ actionKey: crypto.randomUUID(), kind: 'tailor', jobId: selectedJob, resumeId: selectedResume, version: selectedVersion });
+    setRetryAction(false); setTailorPicker(false); setActionResult('');
+  };
+
+  const openTrackPicker = async () => {
+    setError(''); setTrackPicker(true);
+    try { const { data } = await api.get('/bundles'); setCandidateBundles(data.filter((bundle: any) => ['READY', 'IN_REVIEW', 'SUBMITTED_BY_CANDIDATE'].includes(bundle.status))); setSelectedBundle(''); }
+    catch { setError('Prepared applications could not be loaded. No tracking record was created.'); setTrackPicker(false); }
+  };
+
+  const reviewTrackAction = () => {
+    const bundle = candidateBundles.find(row => row.id === selectedBundle);
+    if (!bundle) { setError('Choose a prepared application bundle first.'); return; }
+    setPendingAction({ actionKey: crypto.randomUUID(), kind: 'track', jobId: bundle.jobId, bundleId: bundle.id, jobTitle: bundle.jobTitle ?? bundle.title ?? 'selected job' });
+    setRetryAction(false); setTrackPicker(false); setActionResult('');
+  };
+
+  const requestAppliedConfirmation = (applicationId: string) => {
+    setPendingAction({ actionKey: crypto.randomUUID(), kind: 'applied', applicationId }); setRetryAction(false); setActionResult('');
+  };
+
+  const analyzeJob = async (jobId: string) => {
+    setMatchBusy(jobId); setError('');
+    try { const { data } = await api.get(`/jobs/${jobId}/match`); setJobMatchResults(current => ({ ...current, [jobId]: data })); }
+    catch { setError('This job could not be matched. Only jobs saved to your account can be analyzed.'); }
+    finally { setMatchBusy(''); }
+  };
+
+  const selectResume = async (id: string) => {
+    setSelectedResume(id); setSelectedVersion(0); setResumeVersions([]);
+    if (!id) return;
+    try { const { data } = await api.get(`/resumes/${id}/versions`); setResumeVersions(data); if (data.length) setSelectedVersion(Math.max(...data.map((v: any) => v.version))); }
+    catch { setError('Resume versions could not be retrieved.'); }
+  };
+
+  const reviewBundleAction = () => {
+    if (!selectedJob || !selectedResume || !selectedVersion) { setError('Choose an owned job, resume, and exact resume version.'); return; }
+    setPendingAction({ actionKey: crypto.randomUUID(), kind: 'bundle', jobId: selectedJob, resumeId: selectedResume, version: selectedVersion }); setRetryAction(false); setBundlePicker(false); setActionResult('');
+  };
+
+  const selectAnswerResume = async (id: string) => {
+    setSelectedResume(id); setSelectedVersion(0); setEvidenceSnippets([]); setSelectedEvidence([]); setAnswerDraft(''); setAnswerEvidence([]);
+    if (!id) return;
+    try {
+      const { data } = await api.get(`/resumes/${id}/versions`);
+      setResumeVersions(data);
+      setSelectedVersion(0);
+    } catch { setError('Resume evidence could not be retrieved.'); }
+  };
+
+  const selectAnswerVersion = (versionNumber: number) => {
+    setSelectedVersion(versionNumber); setSelectedEvidence([]); setAnswerEvidence([]); setAnswerDraft('');
+    const version = resumeVersions.find(v => v.version === versionNumber);
+    const snippets = String(version?.extractedText ?? '').split(/(?<=[.!?])\s+|\n+/).map((x: string) => x.trim()).filter((x: string) => x.length >= 20 && x.length <= 1000).slice(0, 30);
+    setEvidenceSnippets(snippets);
+  };
+
+  const selectAnswerJob = async (id: string) => {
+    setSelectedJob(id); setSelectedBundle(''); setCandidateBundles([]); setBundleAnswers([]);
+    if (!id) return;
+    try { const { data } = await api.get('/bundles', { params: { jobId: id } }); setCandidateBundles(data.filter((b: any) => b.status === 'DRAFT')); }
+    catch { setError('Draft bundles could not be loaded.'); }
+  };
+
+  const selectAnswerBundle = async (id: string) => {
+    setSelectedBundle(id); setBundleAnswers([]);
+    if (!id) return;
+    try { const { data } = await api.get(`/bundles/${id}`); setBundleAnswers(data.applicationAnswers ?? []); }
+    catch { setError('The selected draft bundle could not be retrieved.'); setSelectedBundle(''); }
+  };
+
+  const draftEvidenceAnswer = async () => {
+    const job = jobs.find(j => j.id === selectedJob);
+    if (!answerQuestion.trim() || !job || !selectedResume || !selectedVersion || !selectedEvidence.length) { setError('Choose a job, exact resume version, question, and at least one evidence excerpt.'); return; }
+    const evidence = selectedEvidence.map(excerpt => ({ sourceType: 'resume', sourceId: selectedResume, version: selectedVersion, excerpt }));
+    setBusy(true); setError(''); setAnswerDraft(''); setAnswerEvidence([]);
+    try {
+      const { data } = await api.post('/answer-library/draft', { question: answerQuestion.trim(), jobTitle: job.title, company: job.company, evidence });
+      setAnswerDraft(data.answer ?? ''); setAnswerEvidence(data.evidenceUsed ?? []);
+    } catch (e: any) { setError(e.response?.data?.message ?? 'Local Ollama could not draft an answer. You can still write an answer yourself using the selected evidence.'); setAnswerEvidence(evidence); }
+    finally { setBusy(false); }
+  };
+
+  const saveEvidenceAnswer = async () => {
+    if (!answerDraft.trim() || !answerQuestion.trim() || !answerEvidence.length) { setError('A written answer and selected evidence are required before saving.'); return; }
+    setBusy(true); setError(''); let librarySaved = false;
+    try {
+      await api.post('/answer-library', { question: answerQuestion.trim(), answer: answerDraft.trim(), category: 'application', evidence: answerEvidence });
+      librarySaved = true;
+      if (selectedBundle) {
+        const savedAnswer = { question: answerQuestion.trim(), answer: answerDraft.trim(), category: 'Application', evidence: answerEvidence };
+        try {
+          const latest = await api.get(`/bundles/${selectedBundle}`);
+          const current = latest.data.applicationAnswers ?? bundleAnswers;
+          const next = [...current.filter((a: any) => String(a.question).toLowerCase() !== savedAnswer.question.toLowerCase()), savedAnswer];
+          await api.patch(`/bundles/${selectedBundle}`, { applicationAnswers: next });
+        }
+        catch { setUploadMessage('Answer and evidence were saved to your Answer Library. Bundle attachment failed; the saved draft answer is still available for recovery.'); setAnswerComposer(false); return; }
+        setUploadMessage('Answer saved with evidence in your Answer Library and selected DRAFT bundle. Review before marking the bundle ready.');
+      } else setUploadMessage('Your editable application answer was saved with its resume evidence references.');
+      setAnswerComposer(false); setAnswerDraft('');
+    }
+    catch (e: any) { setError(librarySaved ? 'The answer was saved in your Answer Library, but the remaining action failed. Review the saved record before retrying.' : (e.response?.data?.message ?? 'The answer was not saved.')); }
+    finally { setBusy(false); }
+  };
 
   const loadConversations = async (selectLatest = false) => {
     try {
@@ -31,13 +214,13 @@ export default function ChatWorkspace() {
     }
   };
 
-  useEffect(() => { void loadConversations(true); }, []);
+  useEffect(() => { void loadConversations(true); void api.get('/conversations/ai-status').then(({data})=>setAiAvailable(Boolean(data.geminiAvailable))).catch(()=>setAiAvailable(false)); }, []);
   useEffect(() => {
-    if (!conversationId) { setMessages([]); setExecutions([]); return; }
+    if (!conversationId) { setMessages([]); setExecutions([]); setConfirmedActions([]); return; }
     let active = true;
     setBusy(true); setError('');
     api.get(`/conversations/${conversationId}`).then(({ data }) => {
-      if (active) { setMessages(data.messages ?? []); setExecutions(data.toolExecutions ?? []); }
+      if (active) { setMessages(data.messages ?? []); setExecutions(data.toolExecutions ?? []); setConfirmedActions(data.confirmedActions ?? []); }
     }).catch(() => { if (active) setError('This conversation is unavailable. It may have been removed.'); })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
@@ -48,13 +231,34 @@ export default function ChatWorkspace() {
   const newChat = async () => {
     try {
       const { data } = await api.post('/conversations', {});
-      setConversations(current => [data, ...current]); setConversationId(data.id); setMessages([]); setExecutions([]); setError('');
+      setConversations(current => [data, ...current]); setConversationId(data.id); setMessages([]); setExecutions([]); setConfirmedActions([]); setError('');
     } catch { setError('Could not start a new conversation.'); }
   };
 
   const send = async (text = draft) => {
     const content = text.trim();
     if (!content || busy) return;
+    const profileMatch = content.match(/^update my (full name|name|location|graduation year|job type|salary preference) to\s+(.+)$/i);
+    const importMatch = content.match(/https?:\/\/[^\s<>"']+/i);
+    const bundleMatch = content.match(/^prepare bundle:\s*job=([\da-f-]{36});\s*resume=([\da-f-]{36});\s*version=(\d+)$/i);
+    if (profileMatch) {
+      const field = ({'full name':'fullName',name:'fullName',location:'location','graduation year':'graduationYear','job type':'jobType','salary preference':'salaryPreference'} as Record<string,string>)[profileMatch[1].toLowerCase()];
+      setPendingAction({ actionKey: crypto.randomUUID(), kind: 'profile', field, value: profileMatch[2].trim() }); setRetryAction(false); setActionResult(''); setDraft(''); setError(''); return;
+    }
+    if (importMatch && /\b(import|analy[sz]e|fetch|retrieve|job|posting|vacancy|feed|greenhouse|lever|rss)\b/i.test(content)) {
+      try {
+        const url = new URL(importMatch[0].replace(/[),.;]+$/, ''));
+        if (!['http:', 'https:'].includes(url.protocol)) throw new Error();
+        const intent = content.toLowerCase();
+        const importer: 'URL' | 'GREENHOUSE' | 'LEVER' | 'RSS' =
+          intent.includes('greenhouse') || url.hostname.includes('greenhouse.io') ? 'GREENHOUSE'
+          : intent.includes('lever') || url.hostname.includes('lever.co') ? 'LEVER'
+          : intent.includes('rss') || intent.includes('atom') || intent.includes('feed') ? 'RSS' : 'URL';
+        setPendingAction({ actionKey: crypto.randomUUID(), kind: 'import', importer, url: url.toString() }); setRetryAction(false); setActionResult(''); setDraft(''); setError(''); return;
+      }
+      catch { setError('Enter a valid public HTTP or HTTPS job URL. Nothing was imported.'); return; }
+    }
+    if (bundleMatch) { setPendingAction({ actionKey: crypto.randomUUID(), kind: 'bundle', jobId: bundleMatch[1], resumeId: bundleMatch[2], version: Number(bundleMatch[3]) }); setRetryAction(false); setActionResult(''); setDraft(''); setError(''); return; }
     setDraft(''); setError(''); setBusy(true);
     try {
       let id = conversationId;
@@ -62,15 +266,73 @@ export default function ChatWorkspace() {
         const created = await api.post('/conversations', {});
         id = created.data.id;
       }
-      const { data } = await api.post(`/conversations/${id}/messages`, { content });
+      setStreamingText('');
+      const data = await streamChat(`/conversations/${id}/stream`, { content }, event => {
+        if (event.userMessage) setMessages(current => [...current, event.userMessage]);
+      }, text => setStreamingText(current => current + text));
       setConversationId(id);
-      setMessages(current => [...current, data.userMessage, data.assistantMessage]);
+      setMessages(current => [...current, data.assistantMessage]);
       setExecutions(current => [...current, ...(data.toolExecutions ?? [])]);
+      setStreamingText('');
       await loadConversations();
     } catch (e: any) {
       setDraft(content);
-      setError(e.response?.data?.message ?? 'The message was not saved. You can retry safely.');
+      setError(e.message ?? e.response?.data?.message ?? 'The response stopped. If the message was sent, it may already be saved.');
     } finally { setBusy(false); }
+  };
+
+  const confirmAction = async () => {
+    if (!pendingAction || busy) return;
+    setBusy(true); setError(''); setActionResult('');
+    try {
+      let threadId = conversationId;
+      if (!threadId) { const created = await api.post('/conversations', {}); threadId = created.data.id; setConversationId(threadId); }
+      const actionRequest = pendingAction.kind === 'import'
+        ? { type: pendingAction.importer === 'URL' ? 'IMPORT_JOB_URL' : `IMPORT_${pendingAction.importer}`, actionKey: pendingAction.actionKey, url: pendingAction.url }
+        : pendingAction.kind === 'bundle'
+          ? { type: 'CREATE_BUNDLE', actionKey: pendingAction.actionKey, jobId: pendingAction.jobId, resumeId: pendingAction.resumeId, resumeVersionNumber: pendingAction.version }
+          : pendingAction.kind === 'profile'
+            ? { type: 'UPDATE_PROFILE', actionKey: pendingAction.actionKey, profileField: pendingAction.field, profileValue: pendingAction.value }
+            : pendingAction.kind === 'tailor'
+              ? { type: 'TAILOR_RESUME', actionKey: pendingAction.actionKey, jobId: pendingAction.jobId, resumeId: pendingAction.resumeId, resumeVersionNumber: pendingAction.version }
+              : pendingAction.kind === 'track'
+                ? { type: 'CREATE_APPLICATION', actionKey: pendingAction.actionKey, jobId: pendingAction.jobId, bundleId: pendingAction.bundleId }
+                : { type: 'UPDATE_APPLICATION_STATUS', actionKey: pendingAction.actionKey, applicationId: pendingAction.applicationId, status: 'APPLIED', candidateConfirmedApplied: true };
+      const { data } = await api.post(`/conversations/${threadId}/actions`, actionRequest);
+      const savedAction: ConfirmedActionView = {
+        ...data,
+        actionKey: data.actionKey ?? pendingAction.actionKey,
+        type: data.type ?? actionRequest.type,
+        status: data.status ?? 'COMPLETED',
+      };
+      setConfirmedActions(current => [savedAction, ...current.filter(item => item.actionKey !== savedAction.actionKey)]);
+      if (pendingAction.kind === 'import') {
+        const result = data.result;
+        setActionJobs(result.importedJobs ?? []);
+        setActionResult(result.status === 'SUCCESS' ? `Imported ${result.importedCount} job${result.importedCount === 1 ? '' : 's'}; ${result.skippedCount} duplicate or unsupported entries were skipped.` : `Import ${result.status?.toLowerCase() ?? 'finished'}: ${result.message ?? 'No jobs were added.'}`);
+        if (result.status === 'FAILED') { setPendingAction({ ...pendingAction, actionKey: crypto.randomUUID() }); setRetryAction(true); }
+        else { setPendingAction(null); setRetryAction(false); }
+      } else if (pendingAction.kind === 'bundle') {
+        const result = data.result;
+        setActionResult(`Draft bundle created for ${result.jobTitle ?? 'the selected job'} using resume version ${result.resumeVersionNumber}. No application was submitted.`);
+        setPendingAction(null); setRetryAction(false);
+      } else if (pendingAction.kind === 'tailor') {
+        const result = data.result;
+        setTailoredResume({ resumeId: result.resumeId, version: result.resumeVersionNumber, jobTitle: result.jobTitle, exported: false });
+        setActionResult(`Created tailored resume version ${result.resumeVersionNumber} for ${result.jobTitle}. The source version was preserved; review the tailored content before using it.`);
+        setPendingAction(null); setRetryAction(false);
+      } else if (pendingAction.kind === 'track') {
+        const result = data.result;
+        setActionResult(`Application tracking started for ${result.job_title ?? pendingAction.jobTitle}. The saved bundle's exact resume and answer snapshots were recorded.`);
+        setPendingAction(null); setRetryAction(false);
+      } else if (pendingAction.kind === 'applied') {
+        setActionResult('Your candidate-confirmed submission is recorded as APPLIED. ApplyPilot did not submit anything to the employer.');
+        setPendingAction(null); setRetryAction(false);
+      } else {
+        setActionResult(`Your ${pendingAction.field} profile field was updated after confirmation.`); setPendingAction(null); setRetryAction(false);
+      }
+    } catch (e: any) { setRetryAction(true); setError(e.response?.data?.message ?? 'The confirmed action could not be completed. No application was submitted.'); }
+    finally { setBusy(false); }
   };
 
   const rename = async (conversation: Conversation) => {
@@ -82,12 +344,27 @@ export default function ChatWorkspace() {
 
   const remove = async (conversation: Conversation) => {
     if (!window.confirm(`Delete chat “${conversation.title}”? This removes only conversation messages. Application and resume records are retained.`)) return;
-    try { await api.delete(`/conversations/${conversation.id}`); setConversations(rows => rows.filter(row => row.id !== conversation.id)); if (conversationId === conversation.id) { setConversationId(''); setMessages([]); setExecutions([]); } }
+    try { await api.delete(`/conversations/${conversation.id}`); setConversations(rows => rows.filter(row => row.id !== conversation.id)); if (conversationId === conversation.id) { setConversationId(''); setMessages([]); setExecutions([]); setConfirmedActions([]); } }
     catch { setError('Conversation could not be deleted.'); }
   };
 
   const executionFor = (message: Message) => executions.filter(x => x.messageId === message.id && x.status === 'SUCCEEDED');
   const copy = async (text: string) => { try { await navigator.clipboard.writeText(text); } catch { setError('Clipboard access is unavailable in this browser.'); } };
+  const downloadVersion = async (resumeId: string, version: number) => {
+    try { const response = await api.get(`/resumes/${resumeId}/versions/${version}/download`, { responseType: 'blob' }); const url = URL.createObjectURL(response.data); const link = document.createElement('a'); link.href = url; link.download = `resume-v${version}`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000); }
+    catch { setError('That exact resume version could not be retrieved.'); }
+  };
+
+  const exportTailoredResume = async () => {
+    if (!tailoredResume) return;
+    setBusy(true); setError('');
+    try {
+      const { data } = await api.post(`/resumes/${tailoredResume.resumeId}/versions/${tailoredResume.version}/export?format=pdf`);
+      setTailoredResume({ ...tailoredResume, version: data.version, exported: true });
+      setActionResult(`PDF export created as resume version ${data.version}. Review and download it before preparing an application.`);
+    } catch (e: any) { setError(e.response?.data?.message ?? 'Resume PDF export failed. The original and tailored source versions remain available.'); }
+    finally { setBusy(false); }
+  };
 
   return <div className="chat-workspace">
     <aside className="chat-history" aria-label="Chat history">
@@ -103,20 +380,46 @@ export default function ChatWorkspace() {
       <p className="chat-privacy-note">Private to your account. Deleting a chat does not delete applications or resumes.</p>
     </aside>
     <section className="chat-main" aria-labelledby="chat-title">
-      <header className="chat-heading"><div><div className="eyebrow">YOUR JOB SEARCH ASSISTANT</div><h2 id="chat-title">ApplyPilot chat</h2></div><span className="chat-mode"><i/> Connected · account tools</span></header>
+      <header className="chat-heading"><div><div className="eyebrow">YOUR JOB SEARCH ASSISTANT</div><h2 id="chat-title">ApplyPilot chat</h2></div><span className="chat-mode"><i/>{aiAvailable?'Gemini available for synthetic test account':'AI disabled · account tools available'}</span></header>
       {error && <div role="alert" className="chat-error">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
       <div className="chat-transcript" aria-live="polite" aria-relevant="additions text">
-        {!messages.length && <div className="chat-welcome"><span className="chat-welcome-mark">✦</span><h3>What would you like to work on?</h3><p>Ask about saved information. Chat currently runs account-scoped read tools; AI drafting and write actions are not enabled here yet.</p><div className="chat-suggestions">{suggestions.map(item => <button key={item} className="chat-suggestion" onClick={() => void send(item)} disabled={busy}>{item}</button>)}</div></div>}
+        {!messages.length && <div className="chat-welcome"><span className="chat-welcome-mark">✦</span><h3>What would you like to work on?</h3><p>{aiAvailable?'Use the synthetic test workspace to try Gemini. Candidate profile and resume data is kept out of Gemini requests.':'AI is off for this account. You can still retrieve your saved profile, resumes, opportunities, and applications.'}</p><div className="chat-suggestions">{suggestions.map(item => <button key={item} className="chat-suggestion" onClick={() => void send(item)} disabled={busy}>{item}</button>)}</div></div>}
         {messages.map(message => <article className={`chat-message ${message.role.toLowerCase()}`} key={message.id}>
           <div className="chat-message-label">{message.role === 'USER' ? 'You' : 'ApplyPilot'}</div>
           <p>{message.content}</p>
           {message.role === 'ASSISTANT' && <div className="chat-message-actions"><button onClick={() => void copy(message.content)} aria-label="Copy response"><Copy size={13}/> Copy</button></div>}
-          {message.role === 'ASSISTANT' && executionFor(message).map(tool => <details className="chat-tool-result" key={tool.id}><summary>Used {tool.toolName.replaceAll('_', ' ')}</summary><pre>{JSON.stringify(tool.result, null, 2)}</pre></details>)}
+          {message.role === 'ASSISTANT' && executionFor(message).map(tool => {
+            if (tool.toolName === 'list_resumes' && Array.isArray(tool.result)) return tool.result.length ? <div className="chat-card-list" key={tool.id} aria-label="Resume documents">{(tool.result as any[]).map(row => <div className="chat-document-card" key={row.id}><FileText size={18}/><div><b>{row.filename}</b><small>Private Resume Vault · {row.size ? `${Math.max(1, Math.round(row.size / 1024))} KB` : 'saved resume'}</small></div><button className="button outline" onClick={async () => { try { const response = await api.get(`/resumes/${row.id}/download`, { responseType: 'blob' }); const url = URL.createObjectURL(response.data); const link = document.createElement('a'); link.href = url; link.download = row.filename || 'resume'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000); } catch { setError('This resume could not be downloaded.'); } }}>Download</button></div>)}</div> : null;
+            if (tool.toolName === 'list_saved_jobs' && Array.isArray(tool.result)) return <div className="chat-card-list" key={tool.id} aria-label="Saved job opportunities">{(tool.result as any[]).map(row => <article className="chat-document-card chat-job-card" key={row.id}><div><b>{row.title}</b><small>{row.company ?? 'Company unavailable'} · {row.location ?? 'Location unavailable'}</small>{jobMatchResults[row.id] && <div className="chat-match-result"><b>Eligibility: {jobMatchResults[row.id].eligibilityStatus ?? 'UNKNOWN'}</b><span>Matched: {(jobMatchResults[row.id].matchingRequirements ?? []).join(', ') || 'No verified matches listed'}</span><span>Missing: {(jobMatchResults[row.id].missingRequirements ?? []).join(', ') || 'None identified'}</span>{(jobMatchResults[row.id].eligibilityReasons ?? []).map((reason: string, i: number) => <small key={i}>{reason}</small>)}</div>}</div><div><button className="button outline" disabled={matchBusy === row.id} onClick={() => void analyzeJob(row.id)}>{matchBusy === row.id ? 'Checking…' : 'Match & eligibility'}</button><button className="button outline" onClick={() => void openBundlePicker(row.id)}>Prepare draft</button></div></article>)}</div>;
+            if (tool.toolName === 'get_resume_versions' && Array.isArray(tool.result)) return <div className="chat-card-list" key={tool.id} aria-label="Historical resume versions">{(tool.result as any[]).map(row => <div className="chat-document-card" key={`${row.resumeId}-${row.version}`}><FileText size={18}/><div><b>Resume version {row.version}</b><small>SHA-256 {String(row.sha256 ?? '').slice(0, 12)}… · saved {row.createdAt ? new Date(row.createdAt).toLocaleDateString() : 'date unavailable'}</small></div><button className="button outline" onClick={() => void downloadVersion(row.resumeId, row.version)}>Download exact version</button></div>)}</div>;
+            if (tool.toolName === 'list_applications' && Array.isArray(tool.result)) return <div className="chat-card-list" key={tool.id} aria-label="Application history">{(tool.result as any[]).map(row => <article className="chat-document-card chat-application-card" key={row.id}><div><b>{row.job_title ?? 'Application'} · {row.company ?? 'Company unavailable'}</b><small>Status: {row.status} · {row.applied_at ? `Applied ${new Date(row.applied_at).toLocaleDateString()}` : 'Not marked submitted'}</small>{row.resume_id && <small>Confirmed resume {row.resume_id} · version {row.resume_version_number ?? 'unknown'}</small>}<details><summary>Confirmed answer and certification snapshots</summary><pre>{JSON.stringify({ answers: row.answer_snapshot ?? [], certifications: row.certifications_snapshot ?? [] }, null, 2)}</pre></details></div><div>{row.resume_id && row.resume_version_number && <button className="button outline" onClick={() => void downloadVersion(row.resume_id, row.resume_version_number)}>Download submitted version</button>}{row.status !== 'APPLIED' && <button className="button outline" onClick={() => requestAppliedConfirmation(row.id)}>I already submitted this application</button>}</div></article>)}</div>;
+            return <details className="chat-tool-result" key={tool.id}><summary>Used {tool.toolName.replaceAll('_', ' ')}</summary><pre>{JSON.stringify(tool.result, null, 2)}</pre></details>;
+          })}
         </article>)}
-        {busy && <div className="chat-thinking" role="status"><span/> Checking your account data…</div>}
+        {streamingText && <article className="chat-message assistant streaming"><div className="chat-message-label">ApplyPilot</div><p>{streamingText}</p></article>}
+        {busy && !streamingText && <div className="chat-thinking" role="status"><span/> {aiAvailable?'Preparing a response…':'Checking your account data…'}</div>}
         <div ref={endRef}/>
       </div>
-      {!messages.length && <div className="chat-safety">Resume and profile information is not sent to an external AI provider. Final applications are always submitted by you.</div>}
+      {confirmedActions.length > 0 && <section className="chat-confirmed-actions" aria-label="Confirmed actions"><h3>Confirmed actions</h3>{confirmedActions.map(action => <article key={action.actionKey}><b>{action.type.startsWith('IMPORT_') ? 'Public job import' : action.type === 'CREATE_BUNDLE' ? 'Application draft preparation' : action.type === 'UPDATE_PROFILE' ? 'Confirmed profile edit' : 'Resume tailoring'}</b><small>{action.status} · {action.completedAt ? new Date(action.completedAt).toLocaleString() : action.createdAt ? new Date(action.createdAt).toLocaleString() : 'Saved confirmation'}</small><p>{action.type.startsWith('IMPORT_') ? (action.result?.message ?? `Import ${action.result?.status ?? 'completed'}.`) : action.type === 'CREATE_BUNDLE' ? `Draft for ${action.result?.jobTitle ?? 'selected job'} · resume version ${action.result?.resumeVersionNumber ?? 'unknown'}` : action.type === 'UPDATE_PROFILE' ? `Updated profile field ${action.result?.field ?? ''}.` : `Tailored resume for ${action.result?.jobTitle ?? 'selected job'} · version ${action.result?.resumeVersionNumber ?? 'unknown'}`}</p></article>)}</section>}
+      {pendingAction && <section className="chat-confirm-card" aria-label="Confirm requested action"><h3>Review before continuing</h3>{pendingAction.kind === 'import' ? <p>ApplyPilot will retrieve this public {pendingAction.importer === 'URL' ? 'job page' : `${pendingAction.importer} source`} at <b>{pendingAction.url}</b> and save extracted job details to your account. The site will not be accessed until you confirm.</p> : pendingAction.kind === 'bundle' ? <p>Create a separate DRAFT application bundle for job <code>{pendingAction.jobId}</code> using resume <code>{pendingAction.resumeId}</code>, version {pendingAction.version}. Review it before any use. Nothing will be submitted to an employer.</p> : pendingAction.kind === 'tailor' ? <p>Create a new evidence-preserving tailored version of resume <code>{pendingAction.resumeId}</code>, version {pendingAction.version}, for saved job <code>{pendingAction.jobId}</code>. The original version remains unchanged; no employer submission occurs.</p> : pendingAction.kind === 'profile' ? <p>Update your profile field <b>{pendingAction.field}</b> to <b>{pendingAction.value}</b>. This value will be saved only after you confirm.</p> : pendingAction.kind === 'track' ? <p>Create an application history record for <b>{pendingAction.jobTitle}</b> from the selected preparation bundle, preserving its exact resume version and answer snapshots. This does not submit to an employer.</p> : <p>Only if you already submitted this application on the employer's site, confirm that fact to record its status as APPLIED. ApplyPilot will not submit the application.</p>}<div><button className="button dark" disabled={busy} onClick={() => void confirmAction()}>{busy?'Working…':retryAction?'Retry action':'Confirm'}</button><button className="button outline" disabled={busy} onClick={() => {setPendingAction(null);setRetryAction(false);}}>Cancel</button></div></section>}
+      {bundlePicker && <section className="chat-confirm-card chat-bundle-picker" aria-label="Prepare application draft"><h3>Choose the exact materials</h3><label>Saved job<select value={selectedJob} onChange={e => setSelectedJob(e.target.value)}><option value="">Select a saved job</option>{jobs.map(j => <option key={j.id} value={j.id}>{j.title} · {j.company}</option>)}</select></label><label>Resume<select value={selectedResume} onChange={e => void selectResume(e.target.value)}><option value="">Select a resume</option>{resumes.map(r => <option key={r.id} value={r.id}>{r.filename}</option>)}</select></label><label>Exact version<select value={selectedVersion || ''} onChange={e => setSelectedVersion(Number(e.target.value))}><option value="">Select a resume version</option>{resumeVersions.map(v => <option key={v.version} value={v.version}>Version {v.version} · {new Date(v.createdAt).toLocaleDateString()}</option>)}</select></label><div><button className="button dark" disabled={!selectedJob || !selectedResume || !selectedVersion} onClick={reviewBundleAction}>Review draft details</button><button className="button outline" onClick={() => setBundlePicker(false)}>Cancel</button></div></section>}
+      {trackPicker && <section className="chat-confirm-card chat-bundle-picker" aria-label="Track prepared application"><h3>Choose a prepared application</h3>{candidateBundles.length ? <label>Prepared application<select value={selectedBundle} onChange={e => setSelectedBundle(e.target.value)}><option value="">Select a ready bundle</option>{candidateBundles.map(b => <option key={b.id} value={b.id}>{b.jobTitle ?? b.title} · {b.status} · resume version {b.resumeVersionNumber}</option>)}</select></label> : <p>No ready preparation bundles are available yet. Prepare and approve a bundle first.</p>}<div><button className="button dark" disabled={!selectedBundle} onClick={reviewTrackAction}>Review tracking record</button><button className="button outline" onClick={() => setTrackPicker(false)}>Cancel</button></div></section>}
+      {tailorPicker && <section className="chat-confirm-card chat-bundle-picker" aria-label="Tailor resume for saved job"><h3>Select source evidence and target job</h3><label>Saved job<select value={selectedJob} onChange={e => setSelectedJob(e.target.value)}><option value="">Select a saved job</option>{jobs.map(j => <option key={j.id} value={j.id}>{j.title} · {j.company}</option>)}</select></label><label>Resume<select value={selectedResume} onChange={e => void selectResume(e.target.value)}><option value="">Select a resume</option>{resumes.map(r => <option key={r.id} value={r.id}>{r.filename}</option>)}</select></label><label>Exact source version<select value={selectedVersion || ''} onChange={e => setSelectedVersion(Number(e.target.value))}><option value="">Select a resume version</option>{resumeVersions.map(v => <option key={v.version} value={v.version}>Version {v.version} · {new Date(v.createdAt).toLocaleDateString()}</option>)}</select></label><p>Tailoring uses only the saved job description and exact resume version. No unsupported qualifications are added.</p><div><button className="button dark" disabled={!selectedJob || !selectedResume || !selectedVersion} onClick={reviewTailorAction}>Review tailoring</button><button className="button outline" onClick={() => setTailorPicker(false)}>Cancel</button></div></section>}
+      {answerComposer && <section className="chat-confirm-card chat-bundle-picker" aria-label="Draft an evidence-based answer"><h3>Draft from verified resume evidence</h3><label>Saved job<select value={selectedJob} onChange={e => void selectAnswerJob(e.target.value)}><option value="">Select a saved job</option>{jobs.map(j => <option key={j.id} value={j.id}>{j.title} · {j.company}</option>)}</select></label>{candidateBundles.length > 0 && <label>Optional DRAFT bundle<select value={selectedBundle} onChange={e => void selectAnswerBundle(e.target.value)}><option value="">Save to Answer Library only</option>{candidateBundles.map(b => <option key={b.id} value={b.id}>{b.jobTitle} · exact resume version {b.resumeVersionNumber}</option>)}</select></label>}<label>Resume<select value={selectedResume} onChange={e => void selectAnswerResume(e.target.value)}><option value="">Select a resume</option>{resumes.map(r => <option key={r.id} value={r.id}>{r.filename}</option>)}</select></label>{selectedResume && <label>Exact resume version<select value={selectedVersion || ''} onChange={e => selectAnswerVersion(Number(e.target.value))}><option value="">Select an exact version</option>{resumeVersions.map(v => <option key={v.version} value={v.version}>Version {v.version} · {new Date(v.createdAt).toLocaleDateString()}</option>)}</select></label>}<label>Application question<input value={answerQuestion} onChange={e => setAnswerQuestion(e.target.value)} maxLength={800}/></label><div className="chat-evidence-picker" aria-label="Choose supporting resume excerpts">{evidenceSnippets.map((excerpt, index) => <label key={index}><input type="checkbox" checked={selectedEvidence.includes(excerpt)} onChange={e => setSelectedEvidence(current => e.target.checked ? [...current, excerpt] : current.filter(x => x !== excerpt))}/><span>{excerpt}</span></label>)}{selectedResume && selectedVersion && !evidenceSnippets.length && <p>This resume version has no extracted text. Review or correct it in Resume Studio first.</p>}</div><div><button className="button dark" disabled={busy || !selectedEvidence.length || !answerQuestion.trim()} onClick={() => void draftEvidenceAnswer()}>{busy?'Drafting with local AI…':'Draft with local Ollama'}</button><button className="button outline" disabled={!selectedEvidence.length} onClick={() => { setAnswerEvidence(selectedEvidence.map(excerpt => ({ sourceType: 'resume', sourceId: selectedResume, version: selectedVersion, excerpt }))); setAnswerDraft(''); }}>Write answer yourself</button><button className="button outline" onClick={() => setAnswerComposer(false)}>Cancel</button></div>{answerEvidence.length > 0 && <div className="chat-answer-editor"><label>Edit your answer before saving<textarea aria-label="Edit answer draft" value={answerDraft} onChange={e => setAnswerDraft(e.target.value)} maxLength={10000}/></label><small>Drafts are editable and remain unverified until you review every claim.</small><button className="button dark" disabled={!answerDraft.trim() || busy} onClick={() => void saveEvidenceAnswer()}>Save answer and evidence</button></div>}</section>}
+      {actionResult && <div className="chat-action-result" role="status">{actionResult}<button className="button outline" onClick={() => setActionResult('')}>Dismiss</button></div>}
+      {tailoredResume && <section className="chat-confirm-card" aria-label="Tailored resume version"><h3>{tailoredResume.jobTitle} resume</h3><p>Tailored version {tailoredResume.version} is saved separately from its source.</p>{tailoredResume.exported ? <button className="button dark" onClick={() => void downloadVersion(tailoredResume.resumeId, tailoredResume.version)}>Download tailored PDF</button> : <button className="button dark" disabled={busy} onClick={() => void exportTailoredResume()}>{busy?'Exporting…':'Export reviewed version as PDF'}</button>}</section>}
+      {actionJobs.length > 0 && <div className="chat-card-list chat-imported-jobs" aria-label="Imported job postings">{actionJobs.map(job => <article className="chat-document-card chat-job-card" key={job.id}><div><b>{job.title}</b><small>{job.company ?? 'Company unavailable'} · {job.location ?? 'Location unavailable'}</small></div><button className="button outline" onClick={() => void analyzeJob(job.id)}>Match & eligibility</button><button className="button outline" onClick={() => void openBundlePicker(job.id)}>Prepare draft</button></article>)}</div>}
+      <div className="chat-safety">Gemini is restricted to explicitly allow-listed synthetic accounts. Personal identifiers are blocked. Final applications are always submitted by you.</div>
+      {uploadMessage && <div className="chat-upload-status" role="status">{uploadMessage}{uploadPercent > 0 && uploadPercent < 100 ? ` ${uploadPercent}%` : ''}</div>}
+      <div className="chat-attachments" aria-label="Add documents">
+        <label className="button outline chat-attach"><UploadCloud size={15}/> Add resume<input aria-label="Upload resume PDF or DOCX" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e => { void uploadResume(e.target.files?.[0]); e.currentTarget.value = ''; }}/></label>
+        <button className="button outline chat-attach" type="button" onClick={() => setCertFormOpen(v => !v)}><Paperclip size={15}/> Add certificate</button>
+        <button className="button outline chat-attach" type="button" onClick={() => void openBundlePicker()}>Prepare application draft</button>
+        <button className="button outline chat-attach" type="button" onClick={() => void openTrackPicker()}>Track prepared application</button>
+        <button className="button outline chat-attach" type="button" onClick={() => void openTailorPicker()}>Tailor resume for job</button>
+        <button className="button outline chat-attach" type="button" onClick={async () => { setError(''); try { const [jobRows,resumeRows] = await Promise.all([api.get('/jobs'),api.get('/resumes')]); setJobs(jobRows.data); setResumes(resumeRows.data); setSelectedJob(''); setSelectedResume(''); setAnswerComposer(true); } catch { setError('Jobs and resumes could not be loaded.'); } }}>Draft answer with evidence</button>
+      </div>
+      {certFormOpen && <div className="chat-certificate-form" aria-label="Certificate upload details"><label>Certification name<input value={certName} onChange={e => setCertName(e.target.value)} maxLength={200} disabled={certBusy || Boolean(pendingCertUploadId)}/></label><label>Issuing organization<input value={certIssuer} onChange={e => setCertIssuer(e.target.value)} maxLength={200} disabled={certBusy || Boolean(pendingCertUploadId)}/></label>{pendingCertUploadId && <small>Certification record is saved. Choose its PDF again to retry attachment.</small>}<label className="button outline chat-attach"><UploadCloud size={15}/>{certBusy?'Saving…':pendingCertUploadId?'Retry certificate PDF':'Choose certificate PDF'}<input aria-label="Upload certificate PDF" type="file" accept=".pdf,application/pdf" disabled={certBusy} onChange={e => { void uploadCertificate(e.target.files?.[0]); e.currentTarget.value = ''; }}/></label></div>}
       <form className="chat-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
         <label className="sr-only" htmlFor="chat-message">Message ApplyPilot</label>
         <textarea id="chat-message" value={draft} maxLength={4000} rows={2} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} placeholder="Ask about your saved profile, resumes, jobs, or applications…" />

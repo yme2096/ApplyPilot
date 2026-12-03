@@ -57,6 +57,11 @@ class ApiRateLimitFilterTest {
         assertTrue(key.get().startsWith("applypilot:rate:v1:ai:"));
 
         key.set(null);
+        filter.doFilter(request("/api/conversations/55b9e5c9-78b8-4a17-943d-8c3d6f8fa987/stream"), new MockHttpServletResponse(), new MockFilterChain());
+        assertNotNull(key.get());
+        assertTrue(key.get().startsWith("applypilot:rate:v1:ai:"));
+
+        key.set(null);
         filter.doFilter(request("/api/answer-library/draft"), new MockHttpServletResponse(), new MockFilterChain());
         assertNotNull(key.get());
         assertTrue(key.get().startsWith("applypilot:rate:v1:ai:"));

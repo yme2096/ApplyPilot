@@ -4,7 +4,7 @@ import { detectAtsForm, catalogFields } from './detector';
 import { mapCandidateFieldsToForm } from './field-mapper';
 import { applyValueToElement, executeAutofill, attachApprovedResume } from './autofill';
 import type { ApplicationBundleData, CandidateProfile, DetectedFieldInfo } from '../types';
-import { matchesBundleResume, selectableBundles } from '../popup/workflow';
+import { CHAT_WORKSPACE_URL, matchesBundleResume, selectableBundles } from '../popup/workflow';
 import { hasExactResumeDownloadPath } from '../resume-version';
 
 const profile: CandidateProfile = {
@@ -19,6 +19,10 @@ function fields(markup: string): Record<string, DetectedFieldInfo> {
 }
 
 describe('portal detection and safe field preparation', () => {
+  it('opens the local chat workspace without passing extension credentials in the URL', () => {
+    expect(CHAT_WORKSPACE_URL).toBe('http://localhost:5174');
+  });
+
   it('detects common Greenhouse application forms and resume inputs', () => {
     document.body.innerHTML = '<form id="application_form"><label for="email">Email</label><input id="email" type="email"><input type="file" name="resume"></form>';
     const detected = detectAtsForm(document);

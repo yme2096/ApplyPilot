@@ -1,6 +1,6 @@
 # Phase Test Report
 
-Updated: 2026-11-03
+Updated: 2026-12-03
 
 | Area | Result | Evidence |
 |---|---|---|
@@ -292,3 +292,46 @@ All tests below used the dedicated `applypilot-e2e` PostgreSQL/Redis/resume volu
 - **PASS — source/test hygiene:** `git diff --check` passes after removing the identified trailing whitespace.
 - **NOT TESTED:** Gemini inference/streaming, public HTTPS deployment, primary V13 activation, manual Chrome/ATS extension, full mission 30-step end-to-end acceptance. These were not inferred from unit tests.
 - **BLOCKED:** Gemini candidate-data generation pending an acceptable data-handling basis and secure key configuration; public deployment pending host/domain/secrets/approval.
+# Chat-first implementation continuation — 2026-12-03
+
+## Focused results
+
+- **PASS — Gemini adapter / privacy tests:** `mvn -B "-Dtest=GeminiChatProviderTest,AuthIsolationTest" test` — latest run 33 tests passed, 0 failures/errors/skips. Includes synthetic-domain enforcement, common sensitive-label detection, provider quota/malformed/timeout handling, recent-context screening, authenticated SSE, action idempotency/ownership, and local tool coverage.
+- **PASS — frontend focused suite:** `npm test -- --run src/ui/ChatWorkspace.test.tsx` — latest run 13 tests passed. Covers persistent chat read flow, error recovery, private resume/certificate upload and retry, confirmation-gated Greenhouse routing, profile edit confirmation, explicit import/bundle confirmation, explainable match/eligibility, exact-version history download, and evidence-based answer editing with local-AI-unavailable fallback.
+- **PASS — full frontend suite:** `npm test -- --run` — latest run 6 test files, 34 passed, 0 failures.
+- **PASS — frontend build:** `npm run build` — latest TypeScript and Vite production build passed (1707 modules; JS bundle 424.05 kB before gzip).
+- **PASS — extension regression:** `npm test -- --run` — 21 passed; `npm run build` compiled background, popup, and content scripts. Includes test for local chat navigation URL.
+- **PASS — key presence check:** process environment check returned `GEMINI_API_KEY configured: False`; the value was never printed. No live Google request was made.
+- **NOT TESTED — live Gemini:** no API key is configured, and no production/paid billing was enabled. Fake HTTP server tests are not live model tests.
+- **NOT TESTED — Render/public deployment:** read-only account inventory showed no ApplyPilot Render service. No service was created; public deployment, production database, domain, and private secrets are not configured.
+- **IMPLEMENTED / NOT TESTED — Chrome extension conversational link:** popup now opens the local chat site in a normal tab without transferring extension credentials; 21 automated tests and build pass. Real Chrome/profile, popup, ATS, and file-input behavior remain unverified.
+- **SAFETY PASS:** no primary PostgreSQL/Redis/document volume, user record, existing resume, backup, or external employer application was touched.
+
+## Implemented source changes
+
+- Optional Gemini Flash-Lite SSE/function-calling adapter; disabled by default, exact test-domain allowlist, server-side PII gate, no resume bytes/extracted resume content, controlled provider errors and bounded timeout.
+- Authenticated chat SSE endpoint, async dispatch authorization correction, resumable persistence on browser disconnect, recent message context validation, and expanded owner-scoped local reads (dashboard, follow-ups, notifications, certifications, saved-job matching, application answer/certification snapshots, and resume history).
+- Chat workspace controls for private resume and certificate uploads; candidate-confirmed public URL import and exact owned resume-version DRAFT bundle creation; historical resume version download and application snapshot cards.
+- **LIMITATION:** confirmed actions are now persisted with idempotency outcomes via V14; pending confirmation cards are still browser-session state until candidate confirmation. The evidence-selected local-Ollama composer is implemented, but live generation through that new UI was NOT TESTED. Full chat onboarding, conversational resume customization/export, complete discovery/tracking actions, extension workflow handoff beyond shared backend bundles, and deployment are not complete.
+
+## Chat action durability follow-up — 2026-12-03
+
+- **IMPLEMENTED:** Forward-only V14 creates an owner-linked action ledger for candidate-confirmed public job imports, exact-version DRAFT bundle creation, and bounded profile-field updates. Unique `(conversation_id, action_key)` supports retries; changed requests under an existing key conflict. Conversation detail and the chat UI expose saved action outcomes. Pending cards are client-side until confirmed.
+- **IMPLEMENTED:** Chat action routing now uses existing structured URL, Greenhouse, Lever, and RSS/Atom ingestion services when a candidate provides a corresponding public URL/feed and confirms it. Exact `Update my <field> to <value>` commands support a bounded set of profile fields and require confirmation before saving; this request stays client-side and does not enter Gemini conversation context. This is source import, not broad keyword search over the public web.
+- **PASS:** The latest backend focused run above includes H2 HTTP tests for action replay, changed-payload HTTP 409, cross-user HTTP 404, and saved action records in conversation detail. The suite also confirms existing SSRF validation still runs. One initial run failed because a mock bypassed the validator; switched to a spy and the subsequent focused reruns passed.
+- **IMPLEMENTED / NOT TESTED:** V14 SQL has not been parsed/applied by PostgreSQL. It has not been applied to any running or primary database. Verify in disposable PostgreSQL by normal Flyway startup before any primary activation.
+- **NOT TESTED:** Full backend suite after V14, live Gemini, local Ollama through chat, Chrome popup/ATS/attachment, public HTTPS deployment, or the full mission acceptance workflow. No running service or primary data was changed.
+
+## Confirmed chat resume and application history actions — 2026-12-03
+
+- **PASS — focused backend integration:** `mvn -B "-Dtest=AuthIsolationTest#confirmed_chat_tailoring_creates_a_new_version_from_exact_owned_source" test` — 1 test passed. Authenticated synthetic test created a saved job and exact resume source version, confirmed tailoring, verified a separate tailored version and unchanged source/evidence, approved a preparation bundle, created application tracking from that bundle, and checked the stored exact resume ID/version and answer snapshot. APPLIED without `candidateConfirmedApplied:true` returned HTTP 400; with explicit candidate confirmation it returned HTTP 200. This is H2-backed integration, not PostgreSQL migration verification.
+- **PASS — frontend regression:** `npm test -- --run` — 6 files, 37 tests passed. Includes exact-source tailoring/PDF-export action flow, confirmed READY-bundle tracking, and a separate confirmation gate for APPLIED. No employer submit action is exposed.
+- **PASS — web production build:** `npm run build` — Vite transformed 1707 modules and built successfully; JavaScript bundle 431.00 kB before gzip.
+- **PASS — extension regression/build (unchanged source in this increment):** 21 extension tests passed and the MV3 build completed in the same continuation.
+- **PASS — focused AI/action suite prior to final tracking addition:** `mvn -B "-Dtest=GeminiChatProviderTest,AuthIsolationTest" test` — 33 tests passed. The latest targeted integration above additionally covers the final tailoring and application-tracking path.
+- **PASS — latest focused backend regression:** `mvn -B "-Dtest=GeminiChatProviderTest,AuthIsolationTest" test` — 34 tests passed, 0 failures/errors/skips, including all existing AuthIsolation tests plus the new exact-version and application-tracking workflow and 10 Gemini provider tests.
+- **NOT TESTED:** Full backend suite after the latest action additions, V14 migration against PostgreSQL, Gemini inference (no key configured), Ollama via this new chat UI, Chrome manual verification, deployed workflows, resume comparison, public-source keyword search, and full acceptance sequence.
+- **BLOCKED:** Public production deployment is not configured. Read-only Render inventory showed no ApplyPilot service; production PostgreSQL/Redis/private persistent document storage and secrets are absent. Creating paid resources was not authorized, so none were created.
+- **IMPLEMENTED / INCOMPLETE:** V14 is source-only and un-applied. No primary database was migrated or used. Existing user data, application history, resumes, backups, and volumes were not changed by these tests.
+
+The first application status integration attempt returned HTTP 500 because the H2 test fixture omitted status timestamp columns present in V10. The test fixture was aligned with the existing migration schema, and the exact workflow rerun passed. This was a test-fixture mismatch; no production database or application data was touched.

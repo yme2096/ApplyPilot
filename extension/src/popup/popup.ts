@@ -1,10 +1,11 @@
 import { ApplicationBundleData, CandidateProfile } from '../types';
-import { matchesBundleResume, selectableBundles } from './workflow';
+import { CHAT_WORKSPACE_URL, matchesBundleResume, selectableBundles } from './workflow';
 
 document.addEventListener('DOMContentLoaded', () => { void initialize(); });
 
 async function initialize(): Promise<void> {
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  el<HTMLButtonElement>('open-chat-btn')?.addEventListener('click', () => { void chrome.tabs.create({ url: CHAT_WORKSPACE_URL }); });
   const authSection = el<HTMLDivElement>('auth-section');
   const mainSection = el<HTMLDivElement>('main-section');
   const feedback = el<HTMLDivElement>('feedback');

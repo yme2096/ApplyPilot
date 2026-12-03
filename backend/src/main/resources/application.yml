@@ -54,3 +54,9 @@ app:
     base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
     model: ${OLLAMA_MODEL:qwen2.5:3b}
     timeout-ms: ${LLM_TIMEOUT_MS:30000}
+    gemini:
+      enabled: ${GEMINI_ENABLED:false}
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+      synthetic-email-allowlist: ${GEMINI_SYNTHETIC_EMAIL_ALLOWLIST:}
+      timeout-ms: ${GEMINI_TIMEOUT_MS:30000}
