@@ -47,11 +47,11 @@ class ApiRateLimitFilterTest {
         assertNotNull(chain.getRequest());
     }
 
-    @Test void limitsEvidenceBasedAiDraftRoutesSeparately() throws Exception {
+    @Test void limitsChatMessagesSeparatelyFromOrdinaryRequests() throws Exception {
         var key = new AtomicReference<String>();
         var filter = new ApiRateLimitFilter((value, seconds) -> { key.set(value); return 1L; }, 5, 5, 10, 60);
         var response = new MockHttpServletResponse();
-        filter.doFilter(request("/api/applications/55b9e5c9-78b8-4a17-943d-8c3d6f8fa987/interview-prep/draft"), response, new MockFilterChain());
+        filter.doFilter(request("/api/conversations/55b9e5c9-78b8-4a17-943d-8c3d6f8fa987/messages"), response, new MockFilterChain());
         assertEquals(200, response.getStatus());
         assertNotNull(key.get());
         assertTrue(key.get().startsWith("applypilot:rate:v1:ai:"));

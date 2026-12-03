@@ -8,7 +8,6 @@ import { api } from '../api';
 vi.mock('../api', () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn() } }));
 
 const app = { id:'app-1', job_id:'job-1', job_title:'Backend Engineer', company:'Northwind', status:'SAVED', notes:null, applied_at:null, resume_version_number:2, interview_scheduled_at:null };
-const question = { id:'q-1', category:'PROJECT', question:'Describe a related project.', evidenceRequirement:'Use confirmed evidence.' };
 const metrics = { total:1, interviews:0, offers:0, responseRate:0, interviewRate:0, byStatus:{SAVED:1}, weeklyActivity:[], monthlyActivity:[] };
 const preferenceState = { followupReminders:true, interviewReminders:true, statusChanges:true, preparationReminders:true };
 
@@ -17,7 +16,6 @@ function response(path:string) {
     '/applications':[app], '/applications/dashboard':metrics,
     '/jobs':[{id:'job-1',title:'Backend Engineer',company:'Northwind',location:'Remote'},{id:'job-2',title:'QA Engineer',company:'Contoso',location:'Remote'}],
     '/followups':{overdue:[],upcoming:[],completed:[]}, '/notifications':[], '/notification-preferences':preferenceState,
-    '/applications/app-1/interview-prep':{id:'prep-1',questions:[question],progress:{}},
   };
   return { data: values[path] ?? {} };
 }
@@ -61,14 +59,6 @@ describe('Applications dashboard integration', () => {
     expect(confirm).toHaveBeenCalledOnce(); expect(patch).not.toHaveBeenCalled();
   });
 
-  it('schedules interview reminders only after the candidate saves the selected time', async () => {
-    const user=userEvent.setup(); render(<ApplicationsDashboard/>);
-    const date=await screen.findByLabelText('Interview date for Backend Engineer');
-    fireEvent.change(date,{target:{value:'2030-01-05T11:00'}});
-    expect(patch).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button',{name:'Save interview date'}));
-    expect(patch).toHaveBeenCalledWith('/applications/app-1',{interviewScheduledAt:new Date('2030-01-05T11:00').toISOString()});
-  });
 
   it('allows editing a follow-up note through an accessible form', async () => {
     get.mockImplementation(async (path:string) => path==='/followups'
@@ -85,40 +75,7 @@ describe('Applications dashboard integration', () => {
     expect(patch).toHaveBeenCalledWith('/followups/f-1',{dueAt:new Date('2026-11-11T12:30').toISOString(),reminderEnabled:false,note:'Send a concise follow-up'});
   });
 
-  it('keeps local AI evidence visible and answer editable until explicit save; Escape closes the dialog', async () => {
-    post.mockResolvedValueOnce({data:{answer:'I built a small API.',evidenceUsed:[{sourceId:'resume-1',version:2,excerpt:'Built a small API'}]}} as any);
-    patch.mockResolvedValueOnce({data:{id:'prep-1',questions:[question],progress:{'q-1':{answer:'Edited and verified by candidate.',editedByCandidate:true}}}} as any);
-    const user=userEvent.setup(); render(<ApplicationsDashboard/>);
-    const opener=await screen.findByRole('button',{name:/Interview prep/}); await user.click(opener);
-    const dialog=await screen.findByRole('dialog',{name:'Interview preparation · Backend Engineer'});
-    const close=within(dialog).getByRole('button',{name:'Close'});
-    expect(document.activeElement).toBe(close);
-    await user.tab({shift:true}); expect(document.activeElement).toBe(within(dialog).getByRole('button',{name:'Save answer'}));
-    await user.tab(); expect(document.activeElement).toBe(close);
-    await user.click(within(dialog).getByRole('button',{name:'Draft with local AI'}));
-    const answer=within(dialog).getByRole('textbox',{name:'Your answer'});
-    await waitFor(()=>expect((answer as HTMLTextAreaElement).value).toBe('I built a small API.'));
-    expect(within(dialog).getByLabelText('Evidence supporting this draft').textContent).toContain('Built a small API');
-    expect(patch).not.toHaveBeenCalled();
-    await user.clear(answer); await user.type(answer,'Edited and verified by candidate.');
-    await user.click(within(dialog).getByRole('button',{name:'Save answer'}));
-    expect(patch).toHaveBeenCalledWith('/applications/app-1/interview-prep',{questionId:'q-1',answer:'Edited and verified by candidate.'});
-    await user.keyboard('{Escape}');
-    await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
-    expect(document.activeElement).toBe(opener);
-  });
 
-  it('keeps answer editing available when local AI is disabled or unavailable', async () => {
-    post.mockRejectedValueOnce({response:{status:503,data:{message:'Local AI is disabled or unavailable.'}}});
-    const user=userEvent.setup(); render(<ApplicationsDashboard/>);
-    await user.click(await screen.findByRole('button',{name:/Interview prep/}));
-    const dialog=await screen.findByRole('dialog',{name:'Interview preparation · Backend Engineer'});
-    const answer=within(dialog).getByRole('textbox',{name:'Your answer'});
-    await user.click(within(dialog).getByRole('button',{name:'Draft with local AI'}));
-    expect(await screen.findByText('Local AI is disabled or unavailable.')).toBeTruthy();
-    await user.type(answer,'Candidate-authored answer remains available.');
-    expect((answer as HTMLTextAreaElement).value).toContain('Candidate-authored answer');
-  });
 
   it('persists notification preferences and reports partial API failures without showing a false empty state', async () => {
     get.mockImplementation(async (path:string) => path==='/notifications'?Promise.reject({response:{data:{message:'Notifications are offline'}}}):response(path) as any);
@@ -126,8 +83,8 @@ describe('Applications dashboard integration', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('notifications');
     expect(screen.getByText('Backend Engineer')).toBeTruthy();
     get.mockImplementation(async (path:string)=>response(path) as any);
-    await user.click(screen.getByRole('checkbox',{name:'Interview reminders'}));
-    await waitFor(()=>expect(put).toHaveBeenCalledWith('/notification-preferences',{...preferenceState,interviewReminders:false}));
+    await user.click(screen.getByRole('checkbox',{name:'Follow-up reminders'}));
+    await waitFor(()=>expect(put).toHaveBeenCalledWith('/notification-preferences',{...preferenceState,followupReminders:false}));
   });
 
   it('retries failed dashboard requests when requested', async () => {
@@ -151,7 +108,7 @@ describe('Applications dashboard integration', () => {
   it('rolls back notification preferences when the save request fails', async () => {
     put.mockRejectedValueOnce({response:{data:{message:'Save failed'}}});
     const user=userEvent.setup(); render(<ApplicationsDashboard/>);
-    const toggle=await screen.findByRole('checkbox',{name:'Interview reminders'}) as HTMLInputElement;
+    const toggle=await screen.findByRole('checkbox',{name:'Follow-up reminders'}) as HTMLInputElement;
     expect(toggle.checked).toBe(true);
     await user.click(toggle);
     await waitFor(()=>expect(toggle.checked).toBe(true));

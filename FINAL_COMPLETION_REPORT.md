@@ -66,3 +66,13 @@ No certificate records or candidate files were created, altered, or uploaded in 
 - Phase 3 real Chrome popup/auth, ATS compatibility, and actual attachment remain NOT TESTED. Actual-device and screen-reader evaluation remains NOT TESTED. SMTP delivery remains unconfigured.
 
 **Final assessment:** the local software and isolated test gates are materially more complete, but ApplyPilot is **NOT production-ready** and Phase 5 remains **IN PROGRESS**. The next safe milestone is an approved deployment target and operations/security plan, followed by a verified paired backup/restore and authorized V12 migration; do not deploy against the existing primary volumes.
+
+## Chat-first completion checkpoint — 2026-12-03
+
+**Implemented:** Persistent chat UI and V13 API/schema; owner-scoped read-only profile/resume/saved-job/application tools; interview-preparation generation UI/routes retired without deleting historical records. Existing manual product screens are retained.
+
+**Verified:** Backend 79 tests, frontend 23 tests and production build passed. Isolated PostgreSQL 16.15 applied V13 normally; synthetic chat create/send/read worked, `list_resumes` execution persisted, other-account access returned 404, API health returned 200, and synthetic rows remained after an API container restart.
+
+**Not complete:** Chat does not yet use Gemini or provide streaming, file attachments, onboarding, or write operations. Gemini is intentionally not configured: free/unpaid Gemini data terms are unsuitable for candidate personal information in the absence of a provider/privacy arrangement. Primary V13 activation and public hosting were not tested. Chrome checks remain NOT TESTED. ApplyPilot is not production ready.
+
+**Next task:** Agree on a provider/data-handling approach that protects candidate personal data; then implement a guarded provider abstraction and chat tool/action orchestration with confirmation, add end-to-end tests for the complete discovery-to-history workflow, validate against isolated infrastructure, and configure authorized hosting before claiming deployment.

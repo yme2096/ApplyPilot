@@ -26,7 +26,7 @@ Base path: `/api`. JSON is UTF-8. Authenticated endpoints require `Authorization
 | GET | `/jobs/{id}` | Read single saved job details |
 | GET | `/jobs/{id}/match` | Retrieve detailed explainable match breakdown (matching/missing reqs, eligibility, relevant projects) |
 | POST | `/jobs/analyze` | On-the-fly match score analysis for a role before saving |
-| GET | `/jobs/{id}/questions` | Return Ollama-generated role questions when configured; otherwise return deterministic prompts from saved role, skills, and eligibility terms |
+| GET | `/jobs/{id}/questions` | Retired with HTTP 410 Gone; interview question generation is outside the active product scope. |
 | PATCH | `/jobs/{id}` | Update job details, notes, or status (`saved`, `applied`, `interviewing`, `offered`, `rejected`, `withdrawn`) |
 | DELETE | `/jobs/{id}` | Remove saved job opportunity |
 | POST | `/jobs/import/greenhouse` | Ingest jobs from public Greenhouse board token or posting URL |
@@ -48,8 +48,8 @@ Base path: `/api`. JSON is UTF-8. Authenticated endpoints require `Authorization
 | GET/POST | `/applications/{id}/followups` | List or create per-application follow-up reminders with due date, reminder toggle and note |
 | GET | `/followups` | List overdue, upcoming and completed follow-ups |
 | PATCH | `/followups/{id}` | Edit an owned follow-up or mark it complete/reopen it |
-| GET/PATCH | `/applications/{id}/interview-prep` | Get deterministic job-specific interview question prompts or save candidate-edited answers |
-| POST | `/applications/{id}/interview-prep/draft` | Request an optional Ollama evidence-grounded answer draft; returns controlled unavailable/unsupported errors, with evidence references; draft is not saved automatically |
+| GET/PATCH | `/applications/{id}/interview-prep` | Retired with HTTP 410 Gone; historical interview-preparation data is preserved. |
+| POST | `/applications/{id}/interview-prep/draft` | Retired with HTTP 410 Gone; interview answer generation is outside the active product scope. |
 | GET | `/jobs/{jobId}/skill-gaps` | Compare saved role requirements with verified candidate skills and retrieve learning progress |
 | PUT | `/jobs/{jobId}/skill-gaps/{skill}` | Update candidate learning progress (NOT_STARTED, IN_PROGRESS, PRACTICED, ADDRESSED) |
 | GET | `/notifications` | List due and unscheduled in-app notifications for the signed-in candidate |
@@ -58,7 +58,7 @@ Base path: `/api`. JSON is UTF-8. Authenticated endpoints require `Authorization
 
 ## Abuse protection and runtime security
 
-Public `POST /auth/register`, `/auth/login`, and `/auth/password-reset/request` use a Redis fixed-window counter. Public job import/analyze/company-research POST routes use a separate ingestion limit; `POST /answer-library/draft` and `/applications/{id}/interview-prep/draft` use an AI limit. Defaults are 20 auth, 30 ingestion, and 10 AI requests per 60 seconds per direct peer address. Configure with `APP_RATE_LIMIT_AUTH_MAX`, `APP_RATE_LIMIT_IMPORT_MAX`, `APP_RATE_LIMIT_AI_MAX`, and `APP_RATE_LIMIT_WINDOW_SECONDS`. Exceeding a limit returns HTTP `429`, JSON code `RATE_LIMITED`, and `Retry-After`. Forwarded IP headers are ignored. Redis connect and command timeouts default to 2 seconds (`REDIS_CONNECT_TIMEOUT`, `REDIS_COMMAND_TIMEOUT`); missing/unavailable Redis fails closed with HTTP `503`, code `RATE_LIMITER_UNAVAILABLE`, and `Retry-After: 5`.
+Public `POST /auth/register`, `/auth/login`, and `/auth/password-reset/request` use a Redis fixed-window counter. Public job import/analyze/company-research POST routes use a separate ingestion limit; `POST /answer-library/draft` and `/conversations/{id}/messages` use an AI limit. Retired interview-preparation routes return HTTP 410. Defaults are 20 auth, 30 ingestion, and 10 AI requests per 60 seconds per direct peer address. Configure with `APP_RATE_LIMIT_AUTH_MAX`, `APP_RATE_LIMIT_IMPORT_MAX`, `APP_RATE_LIMIT_AI_MAX`, and `APP_RATE_LIMIT_WINDOW_SECONDS`. Exceeding a limit returns HTTP `429`, JSON code `RATE_LIMITED`, and `Retry-After`. Forwarded IP headers are ignored. Redis connect and command timeouts default to 2 seconds (`REDIS_CONNECT_TIMEOUT`, `REDIS_COMMAND_TIMEOUT`); missing/unavailable Redis fails closed with HTTP `503`, code `RATE_LIMITER_UNAVAILABLE`, and `Retry-After: 5`.
 
 The local Nginx frontend supplies a Content Security Policy and standard browser security headers. The web client uses same-origin `/api` proxying. `GET /api/health` checks PostgreSQL, Redis, and worker readiness and returns no service details. Checks run concurrently with a bounded 4-second deadline; the database pool connection timeout defaults to 3 seconds (`DB_CONNECTION_TIMEOUT_MS`). `GET /api/live` is an anonymous process-liveness probe and does not depend on those external services. The resume parser uses a 3-second worker connect timeout and 45-second request timeout, configurable as `APP_WORKER_CONNECT_TIMEOUT_SECONDS` and `APP_WORKER_REQUEST_TIMEOUT_SECONDS` in Compose.
 | GET/POST | `/answer-library` | List or save candidate-authored reusable answers; save requires an exact excerpt from the candidate's own resume version or profile record |
@@ -71,9 +71,9 @@ Job match responses include `eligibilityStatus` (`ELIGIBLE`, `NOT_ELIGIBLE`, or 
 
 Further contracts are documented alongside domain implementation.
 
-Phase 4 tracking schema is introduced by forward-only V10/V11 (**APPLIED / PASS**, Flyway version 11). Application records are unique per user and saved job. Creation from a preparation bundle takes an immutable copy of its exact resume ID/version and answer JSON; later bundle edits do not rewrite the snapshot. `APPLIED` requires explicit candidate confirmation. Dashboard metrics are calculated from stored records/statuses. Interview prompts are deterministic; optional answer drafts use the existing local Ollama abstraction, cite supplied resume evidence, and remain editable and unsaved until the candidate saves them. Reminder preferences and interview scheduling are configurable; notifications remain local. Live Ollama generation is **BLOCKED / NOT TESTED** while the local provider/model is unavailable.
+Phase 4 tracking schema is introduced by forward-only V10/V11 (**APPLIED / PASS**, Flyway version 11). Application records are unique per user and saved job. Creation from a preparation bundle takes an immutable copy of its exact resume ID/version and answer JSON; later bundle edits do not rewrite the snapshot. `APPLIED` requires explicit candidate confirmation. Dashboard metrics are calculated from stored records/statuses. Active interview-preparation screens and question/answer generation routes have been retired; historical interview data and the `INTERVIEW` application status are preserved. Live Ollama generation is historical evidence from an earlier workflow and is not the provider for the current chat workspace.
 
-Dashboard clients request applications, summary metrics, saved jobs, follow-ups, notifications, and notification preferences independently. A failure in one section should be shown as unavailable with retry instead of being displayed as an empty result or zero metric. Interview answer updates are candidate-authored `PATCH /applications/{id}/interview-prep` writes; generated drafts from `POST /applications/{id}/interview-prep/draft` are not persisted until the candidate explicitly saves the edited answer. Follow-up and interview notifications honor the signed-in user's preferences.
+Dashboard clients request applications, summary metrics, saved jobs, follow-ups, notifications, and notification preferences independently. A failure in one section should be shown as unavailable with retry instead of being displayed as an empty result or zero metric. The retired interview-preparation routes return 410 Gone. Follow-up and application interview-status notifications remain separate from interview-preparation features.
 
 Security review notes: API authentication remains bearer-token based and CORS uses the configured exact origin. Web tokens are tab-scoped in `sessionStorage`; reset tokens use a URL fragment. Public/expensive route limits fail closed when Redis is unavailable. `/api/health` checks DB, Redis, and worker. Authenticated browser journeys and failure-recovery checks passed in the isolated synthetic stack; see `PHASE_TEST_REPORT.md`. A local Ollama answer draft was live-tested against a synthetic resume excerpt and returned evidence provenance; AI remains disabled by default. These checks do not establish production readiness.
 
@@ -98,3 +98,17 @@ All routes below require an authenticated candidate session and scope records to
 - `GET /api/certifications/{id}/file` returns the private PDF with an integrity header. No public storage URL is exposed.
 
 Verification links are candidate-provided; ApplyPilot does not verify issuers or query/scrape Credly. Certification data selected for resume exports or preparation bundles is copied into an evidence-referenced snapshot and requires explicit candidate approval before a bundle advances to ready/submission-prepared status. Certificate PDFs are never attached to an employer submission automatically. Expiration reminder days are configurable per record, deduplicated by certification and interval, and can be disabled through the existing `PUT /api/notifications/preferences` `certificationReminders` setting.
+# Chat conversations (V13)
+
+All routes below require a valid bearer token and scope conversations to the authenticated account. V13 has been verified in an isolated PostgreSQL environment; primary-database activation is separate and must follow the guarded backup/startup process.
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET | `/api/conversations` | List the current user's latest 100 conversations. |
+| POST | `/api/conversations` | Create a conversation. Optional body: `{"title":"Job search"}`. Returns 201. |
+| GET | `/api/conversations/{id}` | Retrieve conversation, messages, and recorded tool executions. Another user's or unknown ID returns 404. |
+| PATCH | `/api/conversations/{id}` | Rename with `{"title":"..."}`. |
+| DELETE | `/api/conversations/{id}` | Delete only this user's chat, messages, and tool executions; returns 204. Career records/files remain. |
+| POST | `/api/conversations/{id}/messages` | Persist a user message and assistant response. Body: `{"content":"List my resumes"}`; content limit 4000 chars. |
+
+Current chat is deterministic and read-only. It recognizes profile, resumes, saved jobs/opportunities, and applications and stores the account-scoped tool result. Unsupported requests receive an explanatory response and make no changes. The message endpoint is in the AI rate-limit category. There is no Gemini inference, streaming, upload, or chat mutation support in this milestone.

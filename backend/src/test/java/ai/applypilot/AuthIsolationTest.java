@@ -66,6 +66,48 @@ class AuthIsolationTest {
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
+    @Test void persistent_conversations_execute_only_owned_read_tools_and_delete_history_only() throws Exception {
+        String emailA = "chatusera_" + System.nanoTime() + "@test.com";
+        String tokenA = register(emailA);
+        String tokenB = register("chatuserB_" + System.nanoTime() + "@test.com");
+        var created = rest.exchange(base() + "/api/conversations", HttpMethod.POST,
+            new HttpEntity<>(java.util.Map.of(), bearer(tokenA)), String.class);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(created.getBody());
+        String id = json.path("id").asText();
+
+        var send = rest.exchange(base() + "/api/conversations/" + id + "/messages", HttpMethod.POST,
+            new HttpEntity<>(java.util.Map.of("content", "List my resumes"), bearer(tokenA)), String.class);
+        assertThat(send.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(send.getBody()).contains("list_resumes").contains("no resumes");
+
+        var ownThread = rest.exchange(base() + "/api/conversations/" + id, HttpMethod.GET,
+            new HttpEntity<>(bearer(tokenA)), String.class);
+        assertThat(ownThread.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(ownThread.getBody()).contains("USER").contains("ASSISTANT").contains("List my resumes");
+        var otherThread = rest.exchange(base() + "/api/conversations/" + id, HttpMethod.GET,
+            new HttpEntity<>(bearer(tokenB)), String.class);
+        assertThat(otherThread.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+        var deleted = rest.exchange(base() + "/api/conversations/" + id, HttpMethod.DELETE,
+            new HttpEntity<>(bearer(tokenA)), String.class);
+        assertThat(deleted.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM conversation_messages WHERE conversation_id=?", Integer.class, java.util.UUID.fromString(id))).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email=?", Integer.class, emailA)).isEqualTo(1);
+    }
+
+    @Test void interview_prep_routes_are_retired_without_removing_application_records() {
+        String token = register("retiredfeature_" + System.nanoTime() + "@test.com");
+        String id = java.util.UUID.randomUUID().toString();
+        var prep = rest.exchange(base() + "/api/applications/" + id + "/interview-prep", HttpMethod.GET,
+            new HttpEntity<>(bearer(token)), String.class);
+        assertThat(prep.getStatusCode()).isEqualTo(HttpStatus.GONE);
+        assertThat(prep.getBody()).contains("outside the active ApplyPilot product scope");
+        var questions = rest.exchange(base() + "/api/jobs/" + id + "/questions", HttpMethod.GET,
+            new HttpEntity<>(bearer(token)), String.class);
+        assertThat(questions.getStatusCode()).isEqualTo(HttpStatus.GONE);
+    }
+
     @Test void authenticated_user_can_save_profile() {
         String token = register("bob_" + System.nanoTime() + "@test.com");
         var body = new java.util.HashMap<String, Object>();
@@ -164,8 +206,7 @@ class AuthIsolationTest {
 
         var questions = rest.exchange(base() + "/api/jobs/" + postResp.getBody().id() + "/questions", HttpMethod.GET,
             new HttpEntity<>(bearer(tokenA)), String.class);
-        assertThat(questions.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(questions.getBody()).contains("Java", "motivation");
+        assertThat(questions.getStatusCode()).isEqualTo(HttpStatus.GONE);
 
         // User A lists jobs and sees it
         var listA = rest.exchange(base() + "/api/jobs", HttpMethod.GET,

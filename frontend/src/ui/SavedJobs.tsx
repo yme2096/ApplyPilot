@@ -52,7 +52,6 @@ type MatchResult = {
   disclaimer: string;
 };
 
-type QuestionSuggestion = { question: string; category: string; jobRequirement: string | null; aiGenerated: boolean };
 type CompanyResearch = { companyName: string; status: string; sourceUrl: string; retrievedAt: string; facts: { label: string; value: string; sourceUrl: string; retrievedAt: string }[] };
 
 export default function SavedJobs({
@@ -70,8 +69,6 @@ export default function SavedJobs({
   const [showAddForm, setShowAddForm] = useState(false);
   const [showImportForm, setShowImportForm] = useState(false);
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
-  const [questionSuggestions, setQuestionSuggestions] = useState<Record<string, QuestionSuggestion[]>>({});
-  const [loadingQuestionsFor, setLoadingQuestionsFor] = useState<string | null>(null);
 
   // Ingestion Mode State
   const [importType, setImportType] = useState<'url' | 'greenhouse' | 'lever' | 'rss' | 'company'>('url');
@@ -137,18 +134,6 @@ export default function SavedJobs({
     }
   };
 
-  const handleDraftQuestions = async (job: Job) => {
-    setLoadingQuestionsFor(job.id);
-    setMessage('');
-    try {
-      const { data } = await api.get(`/jobs/${job.id}/questions`);
-      setQuestionSuggestions((current) => ({ ...current, [job.id]: data }));
-    } catch {
-      setMessage('Could not prepare role-specific question prompts.');
-    } finally {
-      setLoadingQuestionsFor(null);
-    }
-  };
 
   const handleSaveJob = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -716,34 +701,12 @@ export default function SavedJobs({
                         {j.description}
                       </div>
                     )}
-                    {questionSuggestions[j.id] && (
-                      <div style={{ marginTop: '10px', padding: '10px', background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: '6px' }}>
-                        <strong style={{ fontSize: '11px', color: '#5b21b6' }}>{questionSuggestions[j.id][0]?.aiGenerated ? 'Ollama-generated draft prompts' : 'Role-specific draft prompts'}</strong>
-                        <div style={{ display: 'grid', gap: '6px', marginTop: '6px' }}>
-                          {questionSuggestions[j.id].map((suggestion, index) => (
-                            <div key={`${suggestion.category}-${index}`} style={{ fontSize: '11px', color: '#334155' }}>
-                              <span style={{ textTransform: 'capitalize', color: '#7c3aed', fontWeight: 600 }}>{suggestion.category}: </span>
-                              {suggestion.question}
-                            </div>
-                          ))}
-                        </div>
-                        <small style={{ display: 'block', marginTop: '6px', color: '#64748b' }}>Draft prompts only. Review and personalize your answers before using them.</small>
-                      </div>
-                    )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px', flexWrap: 'wrap', gap: '8px' }}>
                       <small style={{ color: '#94a3b8', fontSize: '10px' }}>
                         Saved: {new Date(j.savedAt).toLocaleDateString()}
                       </small>
                       <div style={{ display: 'flex', gap: '6px' }}>
-                        <button
-                          className="button outline"
-                          style={{ minHeight: '26px', fontSize: '10px', padding: '0 8px' }}
-                          disabled={loadingQuestionsFor === j.id}
-                          onClick={() => void handleDraftQuestions(j)}
-                        >
-                          {loadingQuestionsFor === j.id ? <LoaderCircle size={12} className="spin" /> : <Sparkles size={12} />}
-                          Draft Questions
-                        </button>
+
                         {onTailorJob && (
                           <button
                             className="button outline"

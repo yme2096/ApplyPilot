@@ -282,3 +282,13 @@ All tests below used the dedicated `applypilot-e2e` PostgreSQL/Redis/resume volu
 - **BLOCKED:** Primary PostgreSQL remains V11. V12 passed only in the isolated E2E database; apply to primary only after a fresh validated paired backup and authorized maintenance window.
 - **NOT TESTED:** Control-by-control OWASP ASVS 5.0 review, independent penetration test, full paired restore, malware scanner integration, production load, hosted CI artifacts, real Chrome popup/auth/ATS/attachment, screen-reader evaluation, and external SMTP delivery.
 - Phase 3 remains **IN PROGRESS** with real Chrome/ATS checks **NOT TESTED**. Phase 5 remains **IN PROGRESS**; ApplyPilot is **NOT production-ready**.
+
+## Chat-first workspace and V13 isolated integration — 2026-12-03
+
+- **PASS — automated regressions:** `mvn -B test`: 79 tests passed, no failures/errors/skips. `npm test -- --run`: 6 files, 23 tests passed. `npm run build`: passed. `npm ci`: 0 reported vulnerabilities. `extension npm test -- --run`: 20 passed; `extension npm run build`: passed.
+- **PASS — isolated database migration:** Built API/worker from current source and started a separately named Compose project on API port 28081 with uniquely named `applypilot-chat-validation-*` volumes. All service health checks passed; API health endpoint HTTP 200; Flyway validated 13 migrations and current version was 13. Primary `applypilot_*` volumes were not mounted or modified.
+- **PASS — live API:** Synthetic account registration HTTP 201; authenticated `POST /api/conversations` HTTP 201; `POST /api/conversations/{id}/messages` HTTP 200. Asking `List my resumes` executed and recorded `list_resumes` with SUCCEEDED status. Owner GET detail HTTP 200 returned 2 messages and 1 tool execution. A second synthetic account's GET of that conversation returned 404. `/api/health` HTTP 200.
+- **PASS — restart persistence evidence:** API container restarted successfully. Database query afterward returned Flyway V13 and persisted synthetic chat/user/message/tool rows. This disposable validation DB contains synthetic accounts and is separate from primary data.
+- **PASS — source/test hygiene:** `git diff --check` passes after removing the identified trailing whitespace.
+- **NOT TESTED:** Gemini inference/streaming, public HTTPS deployment, primary V13 activation, manual Chrome/ATS extension, full mission 30-step end-to-end acceptance. These were not inferred from unit tests.
+- **BLOCKED:** Gemini candidate-data generation pending an acceptable data-handling basis and secure key configuration; public deployment pending host/domain/secrets/approval.

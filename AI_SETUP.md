@@ -1,5 +1,9 @@
 # Optional local AI with Ollama
 
+## Gemini status and candidate-data privacy
+
+Gemini is not integrated or configured in the current build. Do not send resumes, profiles, application history, or other personal/confidential candidate data to the Gemini free/unpaid tier. Google's current [Gemini API terms](https://ai.google.dev/gemini-api/docs/terms) and [pricing page](https://ai.google.dev/gemini-api/docs/pricing) explain that unpaid-service prompts and responses may be used to improve Google products and may be reviewed by people. A user opt-in by itself does not remove that data-handling concern. Until a suitable provider arrangement and privacy controls are selected, ApplyPilot keeps candidate data on its local/backend workflows and chat uses deterministic read-only tools. No Gemini key or cloud model is used.
+
 ApplyPilot uses a small provider interface and supports Ollama as its first provider. AI is disabled by default. No API key, paid API, cloud model, or automatic model download is used.
 
 ## Install and select a local model

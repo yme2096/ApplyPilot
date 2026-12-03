@@ -80,3 +80,11 @@ Ollama remains optional and disabled by default. Follow `AI_SETUP.md` only if yo
 The Certification Vault source requires Flyway V12 before its API or UI can run against PostgreSQL. Before applying the migration, follow the existing backup procedure and run the normal API startup path; do not alter Flyway history or reset volumes. The PDF files use the existing private uploads volume. Uploads are limited to 10 MiB and `.pdf`; malware scanning reports `NOT_CONFIGURED` unless an operator wires a scanner implementation. Issuer/Credly URLs are candidate-provided and are not independently checked.
 
 After V12 is activated, open **Certification Vault**, create one record per certification, enter the issuer/name and issue date, leave expiration blank only for a non-expiring credential, optionally add the credential ID, result, and HTTPS issuer/Credly links, and attach the matching PDF. Confirm each status badge and candidate review state. When using certifications in a resume export or application bundle, select only the relevant credentials and review/approve the captured metadata. ApplyPilot does not submit certificate files to employers automatically.
+
+## Chat-first continuation (2026-12-03)
+
+**Source status:** Chat is persistent and account-scoped, with deterministic read-only tools for profile, resume metadata, saved jobs, and application history. API routes are documented in the Chat conversations (V13) section. Existing workflow screens remain available. No AI model currently powers chat.
+
+**Isolation result:** Current source and API were run in a dedicated Compose project with separate `applypilot-chat-validation-*` volumes and port 28081. V13 applied through normal Flyway startup; 13 migrations validated, current version 13. Synthetic owner CRUD/read and cross-account 404 checks passed. API health returned 200. An API restart did not remove conversation/message/tool records. The primary database and named volumes were not mounted.
+
+**Limits:** This does not validate V13 against the primary database or represent a public deployment. The disposable stack was created for this verification and its synthetic data is not candidate data. Do not use `docker compose down -v` or remove its volumes as part of cleanup. Full deployment and model integration remain blocked/not tested as recorded in the test report.
