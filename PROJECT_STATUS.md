@@ -10,7 +10,7 @@ Updated: 2026-12-03
 - Resume APIs support PDF/DOCX upload, worker parsing/evidence, original file download, review/version creation, tailoring, and PDF/DOCX exports.
 - Public job import/matching, saved jobs, application bundles, optional Ollama-backed question/answer drafting with template/manual fallback, and an evidence-backed reusable answer library exist. Job/match/bundle and answer-library flows were exercised against Compose. The MV3 extension now has a tested local preparation milestone; browser installation and live portal behavior remain unverified.
 - Database history was inspected before migration changes. Existing versions 1–5 were preserved; duplicate migration versions were resolved with forward-only V6 and V7 migrations, which applied successfully to the existing database.
-- The guarded primary local stack has previously run at `http://localhost:5174` (web), `http://localhost:8081` (API), `http://localhost:5433` (PostgreSQL), `http://localhost:6379` (Redis), and `http://localhost:8000` (document worker). This continuation used a distinct `applypilot-e2e` stack and ports 15174/18081 with dedicated test volumes; primary data volumes were not mounted or changed. SMTP remains unconfigured.
+- The primary local stack is configured for `http://localhost:5174` (web), `http://localhost:8081` (API), `http://localhost:5434` (PostgreSQL), `http://localhost:6379` (Redis), and `http://localhost:8000` (document worker). Port 5433 is occupied by a Windows PostgreSQL process and is left untouched. The 5434 remapping has not yet been runtime-verified in this continuation. Earlier E2E runs used a distinct `applypilot-e2e` stack and ports 15174/18081 with dedicated test volumes. SMTP remains unconfigured.
 
 ## Phase status
 
@@ -223,3 +223,11 @@ See `PHASE_TEST_REPORT.md`, `PHASE5_READINESS_AUDIT.md`, `SECURITY.md`, and `DEP
 - **PASS:** Browser E2E 6 passed / 1 skipped (live Greenhouse test skipped). Latest synthetic performance and recovery measurements are recorded in `LAUNCH_PROGRESS.md`.
 - **BLOCKED:** No public ApplyPilot deployment exists. Render inventory has no ApplyPilot service; durable production data services, storage, secrets, domain, and backup setup remain unconfigured. Image publication was skipped, not passed.
 - **NOT TESTED:** Live Gemini/Ollama chat inference, real-user Gemini eligibility, Chrome manual verification, newly surfaced skill-confirmation path against live DB, production endpoint.
+
+## Local personal-use runtime — 2026-12-09
+
+**PASS:** Original named volumes were confirmed present; existing PostgreSQL, Redis, and document worker are running. PostgreSQL reports 16.15 and Flyway V11 with 42 users, 111 jobs, 23 resumes, and 7 applications. A new paired database/resume backup and manifest passed archive, content-listing, JSON, and checksum validation. See `LAUNCH_PROGRESS.md` for manifest location and test evidence.
+
+**BLOCKED:** Routine startup correctly refuses to start stale API/web images. The API image was created 2026-11-04 and web image 2026-11-03, both before current source changes. API and web remain unavailable. No rebuild, migration, volume replacement, or data reset was performed. A targeted build of only API and web or current images supplied by the user is needed to continue.
+
+**NOT TESTED:** Current-source runtime workflows, live Gemini inference (billing state unverified), and manual Chrome/ATS workflows. Phase 2 live inference and Phase 3 manual Chrome checks remain not tested. ApplyPilot is not production-ready and no public deployment was made.

@@ -19,7 +19,9 @@ pwsh -NoProfile -File .\scripts\Get-ApplyPilotStatus.ps1
 pwsh -NoProfile -File .\scripts\Stop-ApplyPilot.ps1
 ```
 
-The startup script validates Compose, checks the existing named volumes, validates the latest `.dump` archive with `pg_restore`, starts PostgreSQL/Redis/document worker, waits for readiness, reads Flyway version and aggregate record counts, creates a fresh database plus resume-volume backup, and then builds/starts only the API and web services. It waits for `/api/health` and the web root to return HTTP 200. It does not run `down`, remove volumes, or run API startup unless the database is already at V11.
+Before startup, create a paired backup with `Backup-ApplyPilot.ps1` when the current database/files need a new recovery point. `Start-ApplyPilot.ps1` validates the newest paired manifest, archive checksums/listings, existing named volumes, Flyway V11, and database counts. It starts services with `docker compose up -d --no-build`; it never rebuilds, runs `down`, removes volumes, or applies migrations. It also refuses to start if the existing API or web image predates the latest source change. It waits for `/api/health` and the web root to return HTTP 200 when those checks are reachable.
+
+The current local images are stale relative to source, so the guarded startup currently stops before starting any service. A current-source image must be supplied or the candidate must explicitly authorize a targeted API/web image build before local application use can resume. Existing PostgreSQL, Redis, and resume volumes are preserved.
 
 Services and URLs:
 
@@ -27,7 +29,7 @@ Services and URLs:
 |---|---|
 | Web | [http://localhost:5174](http://localhost:5174) |
 | API readiness | [http://localhost:8081/api/health](http://localhost:8081/api/health) |
-| PostgreSQL | `localhost:5433` |
+| PostgreSQL | `localhost:5434` |
 | Redis | `localhost:6379` |
 | Document worker | Internal Compose network, port 8000 |
 

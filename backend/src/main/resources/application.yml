@@ -12,7 +12,7 @@ spring:
   application:
     name: applypilot-api
   datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/applypilot}
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5434/applypilot}
     username: ${POSTGRES_USER:applypilot}
     password: ${POSTGRES_PASSWORD:}
     hikari:

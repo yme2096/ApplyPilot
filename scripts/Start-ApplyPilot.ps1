@@ -22,7 +22,9 @@ try {
 
     # Require and revalidate the paired database + document backup before starting any service.
     $backupDir = Join-Path $env:LOCALAPPDATA 'ApplyPilot\backups'
-    $manifestPath = Join-Path $backupDir 'applypilot-pair-20261104-213400.manifest.json'
+    $latestManifest = Get-ChildItem -LiteralPath $backupDir -Filter 'applypilot-*.manifest.json' -File -ErrorAction SilentlyContinue |
+        Sort-Object -Property LastWriteTimeUtc -Descending | Select-Object -First 1
+    if ($latestManifest) { $manifestPath = $latestManifest.FullName } else { $manifestPath = Join-Path $backupDir 'applypilot-pair-20261104-213400.manifest.json' }
     if (-not (Test-Path -LiteralPath $manifestPath)) { throw "Verified paired backup manifest missing: $manifestPath" }
     try { $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -ErrorAction Stop } catch { throw "Paired backup manifest is invalid JSON: $manifestPath" }
     foreach ($field in @('databaseDump','resumeArchive','postgresVersion','flywayVersion','recordCounts')) { if ($null -eq $manifest.$field) { throw "Paired backup manifest is missing '$field'." } }
@@ -50,6 +52,22 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'The paired resume archive failed tar listing; no Compose service was started.' }
     } finally { docker rm -f $checkName *> $null }
     Write-Host "PASS: verified paired backup manifest, database dump, and resume archive ($($manifest.databaseDump.file), $($manifest.resumeArchive.file))." -ForegroundColor Green
+
+    # Do not silently serve an old image when the checked-out source has newer
+    # application changes. Routine startup never builds images.
+    foreach ($imageCheck in @(
+        @{ Service='API'; Image='applypilot-api:latest'; SourcePath='backend/src/main' },
+        @{ Service='Web'; Image='applypilot-web:latest'; SourcePath='frontend/src' }
+    )) {
+        $sourceCommitText = (& git log -1 --format=%cI -- $imageCheck.SourcePath 2>$null)
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace([string]$sourceCommitText)) { throw "Could not verify the latest $($imageCheck.Service) source revision; no Compose services were started." }
+        $imageData = @(& docker image inspect $imageCheck.Image 2>$null | ConvertFrom-Json)
+        if ($LASTEXITCODE -ne 0 -or $imageData.Count -eq 0) { throw "The existing $($imageCheck.Service) image is missing; routine startup will not build it." }
+        $sourceCommitTime = [DateTimeOffset]::Parse(([string]$sourceCommitText).Trim()).UtcDateTime
+        $imageCreatedTime = [DateTimeOffset]::Parse([string]$imageData[0].Created).UtcDateTime
+        if ($imageCreatedTime -lt $sourceCommitTime) { throw "The existing $($imageCheck.Service) image predates the latest source change. Refusing to start outdated code; routine startup will not rebuild it." }
+    }
+    Write-Host 'PASS: existing API and web images are not older than their current source.' -ForegroundColor Green
 
     # Normal startup starts dependencies. CheckOnly verifies the existing containers
     # without changing service state, so it is safe to run during local diagnostics.
@@ -116,7 +134,7 @@ try {
     Write-Host 'ApplyPilot is ready.' -ForegroundColor Green
     Write-Host 'Web:       http://localhost:5174'
     Write-Host 'API health http://localhost:8081/api/health'
-    Write-Host 'PostgreSQL localhost:5433 | Redis localhost:6379 | worker internal port 8000'
+    Write-Host 'PostgreSQL localhost:5434 | Redis localhost:6379 | worker internal port 8000'
     Write-Host "Flyway before API startup: V$flyway | Counts before startup: $counts"
 } finally {
     Pop-Location

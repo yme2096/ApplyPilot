@@ -76,3 +76,9 @@ No certificate records or candidate files were created, altered, or uploaded in 
 **Not complete:** Chat does not yet use Gemini or provide streaming, file attachments, onboarding, or write operations. Gemini is intentionally not configured: free/unpaid Gemini data terms are unsuitable for candidate personal information in the absence of a provider/privacy arrangement. Primary V13 activation and public hosting were not tested. Chrome checks remain NOT TESTED. ApplyPilot is not production ready.
 
 **Next task:** Agree on a provider/data-handling approach that protects candidate personal data; then implement a guarded provider abstraction and chat tool/action orchestration with confirmation, add end-to-end tests for the complete discovery-to-history workflow, validate against isolated infrastructure, and configure authorized hosting before claiming deployment.
+
+## Local personal-use checkpoint — 2026-12-09
+
+The local PostgreSQL/Redis/document-worker services and original volumes remain intact. A current paired backup was verified: PostgreSQL 16.15, Flyway V11, 42 users, 111 jobs, 23 resumes, 7 applications; the paired resume archive lists 15 files. The startup script checks this backup successfully but refuses stale application images. `applypilot-api:latest` is dated 2026-11-04 and `applypilot-web:latest` 2026-11-03; neither was started. Docker Compose is configured to start without building, consistent with the user's no-rebuild instruction.
+
+**Verdict:** Local database/document services are preserved and backed up; the complete application is not currently available because current-source API/web images are missing. No cloud resources or paid services were created. Next action: provide current API/web images or explicitly authorize building only those two images. Gemini inference remains disabled/not tested; Chrome manual integration remains not tested.

@@ -425,3 +425,12 @@ The first application status integration attempt returned HTTP 500 because the H
 - **PASS:** CI recovery checks verified bounded failures for Redis, PostgreSQL and worker outages and resume metadata survival through API restart.
 - **NOT TESTED:** Gemini inference, chat Ollama live inference, manual Chrome/live ATS compatibility, live database use of new skill-confirmation UI, deployed app.
 - **BLOCKED:** No ApplyPilot Render service, production DB/Redis/private durable files, domain, release secrets, or backups are configured. Image publishing was skipped for a non-tag push. No deployment or paid resources were created.
+
+## Latest local startup attempt — 2026-12-09
+
+- **PASS:** PowerShell parsed `scripts/Start-ApplyPilot.ps1` without syntax errors.
+- **PASS:** Startup validated the latest paired backup manifest and both archives/checksums.
+- **PASS:** Docker reported existing PostgreSQL, Redis, and document-worker services running; named PostgreSQL/Redis/resume volumes remained present. PostgreSQL version 16.15, Flyway V11, and current counts (42 users, 111 jobs, 23 resumes, 7 applications) were verified during backup and startup checks.
+- **BLOCKED:** The script stopped before starting API/web because the existing API image (`2026-11-04`) predates backend source; the web image (`2026-11-03`) is stale too. No build or migration was run. Exact output: `The existing API image predates the latest source change. Refusing to start outdated code; routine startup will not rebuild it.`
+- **NOT TESTED:** Current API/web readiness and authenticated app workflows; live Gemini inference; manual Chrome/ATS tests. No app request was possible while API/web were stopped.
+- **Safety:** No named volume or backup was removed; no database reset/migration occurred. To continue, supply images built from current source or explicitly revise the no-rebuild instruction for a targeted API/web build.

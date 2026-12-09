@@ -24,6 +24,25 @@ try {
     if ($LASTEXITCODE -ne 0 -or -not $dbName) { throw 'Could not read the configured database name from the running container.' }
     if ($dbUser -notmatch '^[A-Za-z0-9_.-]+$' -or $dbName -notmatch '^[A-Za-z0-9_.-]+$') { throw 'Database role/name uses characters this Windows-safe backup command does not accept; no backup was started.' }
 
+    $versionQuery = 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SHOW server_version"'
+    $versionOutput = @(& docker compose exec -T postgres sh -c $versionQuery 2>$null)
+    $versionExitCode = $LASTEXITCODE
+    $postgresVersionText = (($versionOutput -join "`n")).Trim()
+    if ($versionExitCode -ne 0 -or $postgresVersionText -notmatch '^(\d+\.\d+)') { throw 'Could not determine the running PostgreSQL version; no backup was started.' }
+    $postgresVersion = $Matches[1]
+    $flywayQuery = 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT max(version::integer) FROM flyway_schema_history WHERE success"'
+    $flywayOutput = @(& docker compose exec -T postgres sh -c $flywayQuery 2>$null)
+    $flywayExitCode = $LASTEXITCODE
+    $flywayVersion = (($flywayOutput -join "`n")).Trim()
+    if ($flywayExitCode -ne 0 -or $flywayVersion -notmatch '^\d+$') { throw 'Could not determine the current Flyway version; no backup was started.' }
+    $countsQuery = 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT ''users=''||(SELECT count(*) FROM users)||'',jobs=''||(SELECT count(*) FROM saved_jobs)||'',resumes=''||(SELECT count(*) FROM resumes)||'',applications=''||(SELECT count(*) FROM application_tracking)"'
+    $countsOutput = @(& docker compose exec -T postgres sh -c $countsQuery 2>$null)
+    $countsExitCode = $LASTEXITCODE
+    $countsText = (($countsOutput -join "`n")).Trim()
+    if ($countsExitCode -ne 0 -or $countsText -notmatch '^users=\d+,jobs=\d+,resumes=\d+,applications=\d+$') { throw 'Could not query database record counts; no backup was started.' }
+    $counts = @{}
+    foreach ($part in $countsText.Split(',')) { $key,$value = $part.Split('='); $counts[$key] = [int]$value }
+
     [System.IO.Directory]::CreateDirectory($BackupDirectory) | Out-Null
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
     $dbPath = Join-Path $BackupDirectory "applypilot-$stamp.dump"
@@ -51,18 +70,25 @@ try {
     $stderr = $stderrTask.GetAwaiter().GetResult()
     if ($process.ExitCode -ne 0) { throw "pg_dump failed with exit code $($process.ExitCode). $($stderr.Trim())" }
 
-    $workerImage = (& docker compose images -q document-worker | Select-Object -First 1).Trim()
-    if ($LASTEXITCODE -ne 0 -or -not $workerImage) { throw 'The existing document-worker image is unavailable; PostgreSQL archive was kept, but a complete backup was not produced.' }
+    # Use a locally present Python image, not the worker container's image ID: Docker may
+    # retain an exited/running container after its original image tag/object is removed.
+    $helperImage = 'python:3.12-slim'
+    docker image inspect $helperImage *> $null
+    if ($LASTEXITCODE -ne 0) { throw 'The existing python:3.12-slim helper image is unavailable; no image was pulled and the database archive was retained.' }
     $tempName = 'applypilot-backup-' + [guid]::NewGuid().ToString('N').Substring(0,12)
-    # The worker image has no ENTRYPOINT and its CMD is uvicorn; override the CMD
-    # explicitly so the archiver stays alive for docker exec/cp instead of launching uvicorn.
-    docker run -d --pull never --name $tempName --entrypoint sleep --mount 'type=volume,source=applypilot_resume_data,target=/data,readonly' $workerImage 900 *> $null
-    if ($LASTEXITCODE -ne 0) { throw 'Could not start the temporary read-only resume-volume archiver.' }
+    # Override the Python image's default command with a harmless sleep loop. The data
+    # volume is read-only; only the temporary container filesystem receives the archive.
+    docker run -d --pull never --name $tempName --entrypoint python --mount 'type=volume,source=applypilot_resume_data,target=/data,readonly' $helperImage -c 'import time; time.sleep(900)'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not start the temporary read-only resume-volume archiver. Inspect Docker output and retain the database archive.' }
     try {
         $archiveCode = "import tarfile; t=tarfile.open('/tmp/resumes.tar.gz','w:gz'); t.add('/data',arcname='.'); t.close()"
         docker exec $tempName python -c $archiveCode *> $null
         if ($LASTEXITCODE -ne 0) { throw 'Could not archive the resume volume; the database dump was retained.' }
-        docker exec $tempName python -c "import tarfile; t=tarfile.open('/tmp/resumes.tar.gz','r:gz'); list(t); t.close()" *> $null
+        $fileCountOutput = @(& docker exec $tempName python -c "import tarfile; t=tarfile.open('/tmp/resumes.tar.gz','r:gz'); members=t.getmembers(); print(sum(1 for m in members if m.isfile())); t.close()" 2>$null)
+        $fileCountExitCode = $LASTEXITCODE
+        $resumeFileCountText = (($fileCountOutput -join "`n")).Trim()
+        if ($fileCountExitCode -ne 0 -or $resumeFileCountText -notmatch '^\d+$') { throw 'Resume archive validation failed; the database dump was retained.' }
+        $resumeFileCount = [int]$resumeFileCountText
         if ($LASTEXITCODE -ne 0) { throw 'Resume archive validation failed; the database dump was retained.' }
         $stagedResumePath = Join-Path $env:TEMP ('applypilot-resumes-' + [guid]::NewGuid().ToString('N') + '.tar.gz')
         docker cp "${tempName}:/tmp/resumes.tar.gz" $stagedResumePath *> $null
@@ -96,8 +122,11 @@ try {
     $resumeHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $resumePath).Hash.ToLowerInvariant()
     $manifest = [ordered]@{
         createdAtUtc = [DateTime]::UtcNow.ToString('o')
-        databaseArchive = [ordered]@{ file = [IO.Path]::GetFileName($dbPath); bytes = (Get-Item $dbPath).Length; sha256 = $dbHash; pgRestoreList = 'PASS' }
-        resumeVolumeArchive = [ordered]@{ file = [IO.Path]::GetFileName($resumePath); bytes = (Get-Item $resumePath).Length; sha256 = $resumeHash; tarRead = 'PASS' }
+        databaseDump = [ordered]@{ file = [IO.Path]::GetFileName($dbPath); bytes = (Get-Item $dbPath).Length; sha256 = $dbHash; pgRestoreList = 'PASS' }
+        resumeArchive = [ordered]@{ file = [IO.Path]::GetFileName($resumePath); bytes = (Get-Item $resumePath).Length; sha256 = $resumeHash; tarRead = 'PASS'; fileCount = $resumeFileCount }
+        postgresVersion = $postgresVersion
+        flywayVersion = $flywayVersion
+        recordCounts = [ordered]@{ users = $counts.users; jobs = $counts.jobs; resumes = $counts.resumes; applications = $counts.applications }
         database = $dbName
         volume = 'applypilot_resume_data'
     }

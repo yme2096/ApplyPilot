@@ -14,7 +14,7 @@ pwsh -NoProfile -File .\scripts\Get-ApplyPilotStatus.ps1
 pwsh -NoProfile -File .\scripts\Stop-ApplyPilot.ps1
 ```
 
-The web UI is served on port 5174 and the API on port 8081; PostgreSQL uses host port 5433. Published Compose ports bind only to `127.0.0.1`. The startup script checks existing named volumes and a verified database backup, confirms Flyway V11 before API startup, creates a paired database/resume backup, and waits for service readiness. Routine shutdown retains all volumes. This Compose stack is for local development, not production.
+The web UI is served on port 5174 and the API on port 8081; PostgreSQL uses host port 5434 (set `APPLYPILOT_POSTGRES_PORT` if a different free local port is required). Published Compose ports bind only to `127.0.0.1`. The startup script validates existing named volumes and the verified database/resume backup before starting services, then checks Flyway and record counts. Routine shutdown retains all volumes. This Compose stack is for local development, not production.
 
 The backend uses Flyway migrations and does not rely on Hibernate schema update. The web app calls the backend API. See [ARCHITECTURE.md](ARCHITECTURE.md), [DATABASE.md](DATABASE.md), [API_DOCUMENTATION.md](API_DOCUMENTATION.md), [SECURITY.md](SECURITY.md), and [DEPLOYMENT.md](DEPLOYMENT.md).
 

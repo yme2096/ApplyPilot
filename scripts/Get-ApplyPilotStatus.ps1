@@ -59,5 +59,5 @@ try {
         if($countsExitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace($data)){Write-Host "Database aggregate counts (read-only): $data"}else{Write-Host 'Database aggregate counts: UNAVAILABLE (query returned no value)'}
     }
     Write-Host ''
-    Write-Host 'URLs: web http://localhost:5174 | API http://localhost:8081 | PostgreSQL localhost:5433 | Redis localhost:6379'
+    Write-Host 'URLs: web http://localhost:5174 | API http://localhost:8081 | PostgreSQL localhost:5434 | Redis localhost:6379'
 } finally { Pop-Location }
