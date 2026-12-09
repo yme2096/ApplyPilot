@@ -4,7 +4,7 @@ import { detectAtsForm, catalogFields } from './detector';
 import { mapCandidateFieldsToForm } from './field-mapper';
 import { applyValueToElement, executeAutofill, attachApprovedResume } from './autofill';
 import type { ApplicationBundleData, CandidateProfile, DetectedFieldInfo } from '../types';
-import { CHAT_WORKSPACE_URL, matchesBundleResume, selectableBundles } from '../popup/workflow';
+import { CHAT_WORKSPACE_URL, chatUrlForPublicJob, matchesBundleResume, safePublicJobUrl, selectableBundles } from '../popup/workflow';
 import { hasExactResumeDownloadPath } from '../resume-version';
 
 const profile: CandidateProfile = {
@@ -21,6 +21,15 @@ function fields(markup: string): Record<string, DetectedFieldInfo> {
 describe('portal detection and safe field preparation', () => {
   it('opens the local chat workspace without passing extension credentials in the URL', () => {
     expect(CHAT_WORKSPACE_URL).toBe('http://localhost:5174');
+  });
+
+  it('bridges only supported public job URLs and strips tracking query data', () => {
+    expect(safePublicJobUrl('https://boards.greenhouse.io/example/jobs/123?email=private@example.com#apply')).toBe('https://boards.greenhouse.io/example/jobs/123');
+    expect(chatUrlForPublicJob('https://jobs.lever.co/example/123')).toContain('#applypilot-job=');
+    expect(safePublicJobUrl('https://evil.example/greenhouse.io/job')).toBeUndefined();
+    expect(safePublicJobUrl('http://jobs.lever.co/example/123')).toBeUndefined();
+    expect(safePublicJobUrl('https://user:secret@jobs.lever.co/example/123')).toBeUndefined();
+    expect(safePublicJobUrl('https://jobs.lever.co:8443/example/123')).toBeUndefined();
   });
 
   it('detects common Greenhouse application forms and resume inputs', () => {

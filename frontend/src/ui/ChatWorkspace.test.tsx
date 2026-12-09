@@ -50,6 +50,9 @@ describe('chat workspace', () => {
       : path === '/jobs/analyze' ? { data: { eligibilityStatus: 'UNKNOWN', matchingRequirements: ['Java'], missingRequirements: ['Kubernetes'] } } as any
       : { data: {} } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
+    await user.click(await screen.findByRole('button', { name: 'Java internships · 2028 graduate' }));
+    expect((screen.getByLabelText('Job search keywords') as HTMLInputElement).value).toBe('Java internships · 2028 graduate');
+    await user.clear(screen.getByLabelText('Job search keywords'));
     await user.type(await screen.findByLabelText('Job search keywords'), 'Java engineer');
     await user.click(screen.getByRole('button', { name: 'Search jobs' }));
     expect(await screen.findByText('Synthetic Java Engineer')).toBeTruthy();
@@ -61,6 +64,17 @@ describe('chat workspace', () => {
     await user.click(screen.getByRole('button', { name: 'Review import' }));
     expect(await screen.findByRole('region', { name: 'Confirm requested action' })).toBeTruthy();
     expect(post.mock.calls.some(([path]) => String(path).endsWith('/actions'))).toBe(false);
+    expect(stream).not.toHaveBeenCalled();
+  });
+
+  it('searches a candidate-selected Greenhouse or Lever company board through its official feed', async () => {
+    post.mockResolvedValue({ data: { source: 'Greenhouse public board', sourceUrl: 'https://boards.greenhouse.io/acme', retrievedAt: '2026-12-09T00:00:00Z', stale: false, jobs: [] } } as any);
+    const user = userEvent.setup(); render(<ChatWorkspace/>);
+    await user.type(await screen.findByLabelText('Job search keywords'), 'Java internship');
+    await user.type(screen.getByLabelText('Company careers board URL'), 'https://boards.greenhouse.io/acme');
+    await user.click(screen.getByRole('button', { name: 'Search jobs' }));
+    expect(post).toHaveBeenCalledWith('/jobs/discover', { query: 'Java internship', boardUrl: 'https://boards.greenhouse.io/acme' });
+    expect(await screen.findByText(/Greenhouse public board/)).toBeTruthy();
     expect(stream).not.toHaveBeenCalled();
   });
 

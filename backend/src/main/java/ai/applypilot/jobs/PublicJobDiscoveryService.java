@@ -2,8 +2,8 @@ package ai.applypilot.jobs;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -15,18 +15,21 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
-/** Search a fixed permitted public feed. Search terms are filtered locally and never sent to the source. */
+/** Searches attributed public job feeds. Search phrases are filtered locally and never sent to sources. */
 @Service
 public class PublicJobDiscoveryService {
     private static final URI SOURCE = URI.create("https://www.arbeitnow.com/api/job-board-api");
     private static final int MAX_BYTES = 2_000_000;
     private static final Pattern EMAIL = Pattern.compile("(?i)\\b[^\\s@]+@[^\\s@]+\\.[^\\s@]+\\b");
     private static final Pattern PHONE = Pattern.compile("(?<!\\w)(?:\\+?\\d[\\d(). -]{7,}\\d)(?!\\w)");
+    private static final Pattern BOARD_SLUG = Pattern.compile("[A-Za-z0-9_-]{1,100}");
     private final ObjectMapper mapper;
     private final HttpClient http;
-    private volatile Cache cache;
+    private final URI source;
+    private final Map<String, Cache> cache = new ConcurrentHashMap<>();
 
     @Autowired
     public PublicJobDiscoveryService(ObjectMapper mapper) {
@@ -39,56 +42,128 @@ public class PublicJobDiscoveryService {
         this.source = source;
     }
 
-    private final URI source;
+    public SearchResult search(String rawQuery) { return search(rawQuery, null); }
 
-    public SearchResult search(String rawQuery) {
+    public SearchResult search(String rawQuery, String rawBoardUrl) {
         String query = rawQuery == null ? "" : rawQuery.trim();
         if (query.length() < 2 || query.length() > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter 2 to 100 characters for a job search.");
         if (EMAIL.matcher(query).find() || PHONE.matcher(query).find()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search terms must not contain personal contact information.");
-        Cache feed = loadFeed();
+        FeedSource feedSource = rawBoardUrl == null || rawBoardUrl.isBlank()
+                ? new FeedSource(source, "Arbeitnow", "https://www.arbeitnow.com/remote-jobs", FeedKind.ARBEITNOW)
+                : resolveBoard(rawBoardUrl);
+        Cache feed = loadFeed(feedSource);
         Set<String> terms = new LinkedHashSet<>(Arrays.stream(query.toLowerCase(Locale.ROOT).split("\\s+")).filter(x -> !x.isBlank()).toList());
         var matches = feed.jobs.stream().filter(job -> {
             String haystack = String.join(" ", job.title(), job.company(), job.location(), job.description(), String.join(" ", job.tags())).toLowerCase(Locale.ROOT);
             return terms.stream().allMatch(haystack::contains);
         }).limit(25).toList();
-        return new SearchResult(query, "Arbeitnow", "https://www.arbeitnow.com/remote-jobs", feed.retrievedAt, feed.stale, matches);
+        return new SearchResult(query, feedSource.name, feedSource.sourceUrl, feed.retrievedAt, feed.stale, matches);
     }
 
-    private Cache loadFeed() {
-        Cache current = cache;
+    FeedSource resolveBoard(String rawUrl) {
+        try {
+            URI input = URI.create(rawUrl.trim());
+            if (!"https".equalsIgnoreCase(input.getScheme()) || input.getHost() == null || input.getUserInfo() != null || input.getPort() != -1)
+                throw new IllegalArgumentException();
+            String host = input.getHost().toLowerCase(Locale.ROOT);
+            List<String> parts = Arrays.stream(input.getPath().split("/")).filter(s -> !s.isBlank()).toList();
+            if ((host.equals("boards.greenhouse.io") || host.equals("job-boards.greenhouse.io")) && (parts.size() == 1 || (parts.size() == 2 && parts.get(1).equals("jobs")))) {
+                String slug = parts.getFirst();
+                if (!BOARD_SLUG.matcher(slug).matches()) throw new IllegalArgumentException();
+                String sourceUrl = "https://" + host + "/" + slug;
+                return new FeedSource(URI.create("https://boards-api.greenhouse.io/v1/boards/" + slug + "/jobs?content=true"), "Greenhouse public board", sourceUrl, FeedKind.GREENHOUSE);
+            }
+            if ((host.equals("jobs.lever.co") || host.equals("jobs.eu.lever.co")) && parts.size() == 1) {
+                String slug = parts.getFirst();
+                if (!BOARD_SLUG.matcher(slug).matches()) throw new IllegalArgumentException();
+                String region = host.equals("jobs.eu.lever.co") ? "eu." : "";
+                return new FeedSource(URI.create("https://api." + region + "lever.co/v0/postings/" + slug + "?mode=json"), "Lever public postings", "https://" + host + "/" + slug, FeedKind.LEVER);
+            }
+        } catch (RuntimeException ignored) { }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a public HTTPS Greenhouse or Lever company careers-board URL. Private pages and unsupported sources are not fetched.");
+    }
+
+    private Cache loadFeed(FeedSource source) {
+        String cacheKey = source.apiUrl.toString();
+        Cache current = cache.get(cacheKey);
         if (current != null && current.retrievedAt.plus(Duration.ofMinutes(15)).isAfter(Instant.now())) return current;
         synchronized (this) {
-            current = cache;
+            current = cache.get(cacheKey);
             if (current != null && current.retrievedAt.plus(Duration.ofMinutes(15)).isAfter(Instant.now())) return current;
             try {
-                HttpRequest request = HttpRequest.newBuilder(source).timeout(Duration.ofSeconds(10)).header("Accept", "application/json").GET().build();
+                HttpRequest request = HttpRequest.newBuilder(source.apiUrl).timeout(Duration.ofSeconds(10)).header("Accept", "application/json").GET().build();
                 HttpResponse<java.io.InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
                 byte[] body;
                 try (var input = response.body()) { body = input.readNBytes(MAX_BYTES + 1); }
-                if (response.statusCode() != 200 || body.length == 0 || body.length > MAX_BYTES)
-                    throw new IOException("Public job source returned an invalid response");
+                if (response.statusCode() != 200 || body.length == 0 || body.length > MAX_BYTES) throw new IOException("Public job source returned an invalid response");
                 JsonNode root = mapper.readTree(body);
-                JsonNode data = root.path("data");
-                if (!data.isArray()) throw new IOException("Public job source response is malformed");
-                List<PublicJob> jobs = new ArrayList<>();
-                for (JsonNode item : data) {
-                    String url = text(item, "url");
-                    if (url.isBlank() || !isHttps(url)) continue;
-                    jobs.add(new PublicJob(bounded(text(item, "title"), 255), bounded(text(item, "company_name"), 255), bounded(text(item, "location"), 255),
-                            plainText(text(item, "description")), bounded(text(item, "created_at"), 80), stringList(item.path("tags")), url,
-                            "https://www.arbeitnow.com/remote-jobs"));
-                    if (jobs.size() >= 500) break;
-                }
+                List<PublicJob> jobs = switch (source.kind) {
+                    case ARBEITNOW -> parseArbeitnow(root, source);
+                    case GREENHOUSE -> parseGreenhouse(root, source);
+                    case LEVER -> parseLever(root, source);
+                };
                 if (jobs.isEmpty()) throw new IOException("Public job source contained no usable listings");
-                cache = new Cache(Instant.now(), List.copyOf(jobs), false);
-                return cache;
+                Cache loaded = new Cache(Instant.now(), List.copyOf(jobs), false);
+                if (cache.size() >= 50 && !cache.containsKey(cacheKey)) {
+                    cache.entrySet().stream().min(Comparator.comparing(entry -> entry.getValue().retrievedAt))
+                            .ifPresent(oldest -> cache.remove(oldest.getKey()));
+                }
+                cache.put(cacheKey, loaded);
+                return loaded;
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 return staleOrUnavailable(current);
-            } catch (Exception ex) {
-                return staleOrUnavailable(current);
-            }
+            } catch (Exception ex) { return staleOrUnavailable(current); }
         }
+    }
+
+    private List<PublicJob> parseArbeitnow(JsonNode root, FeedSource source) throws IOException {
+        JsonNode data = root.path("data");
+        if (!data.isArray()) throw new IOException("Public job source response is malformed");
+        List<PublicJob> jobs = new ArrayList<>();
+        for (JsonNode item : data) {
+            String url = text(item, "url");
+            if (!isHttps(url)) continue;
+            jobs.add(new PublicJob(bounded(text(item,"title"),255), bounded(text(item,"company_name"),255), bounded(text(item,"location"),255),
+                    plainText(text(item,"description")), bounded(text(item,"created_at"),80), stringList(item.path("tags")), url, source.sourceUrl));
+            if (jobs.size() >= 500) break;
+        }
+        return jobs;
+    }
+
+    List<PublicJob> parseGreenhouse(JsonNode root, FeedSource source) throws IOException {
+        JsonNode data = root.path("jobs");
+        if (!data.isArray()) throw new IOException("Greenhouse board response is malformed");
+        List<PublicJob> jobs = new ArrayList<>();
+        for (JsonNode item : data) {
+            String url = text(item, "absolute_url");
+            if (!isHttps(url)) continue;
+            JsonNode location = item.path("location");
+            jobs.add(new PublicJob(bounded(text(item,"title"),255), "", bounded(text(location,"name"),255),
+                    plainText(text(item,"content")), bounded(text(item,"updated_at"),80), List.of("Greenhouse"), url, source.sourceUrl));
+            if (jobs.size() >= 500) break;
+        }
+        return jobs;
+    }
+
+    List<PublicJob> parseLever(JsonNode root, FeedSource source) throws IOException {
+        if (!root.isArray()) throw new IOException("Lever postings response is malformed");
+        List<PublicJob> jobs = new ArrayList<>();
+        for (JsonNode item : root) {
+            String url = firstNonBlank(text(item,"hostedUrl"), text(item,"applyUrl"));
+            if (!isHttps(url)) continue;
+            JsonNode categories = item.path("categories");
+            List<String> tags = new ArrayList<>();
+            for (String field : List.of("team", "department", "commitment", "workplaceType")) {
+                String value = text(categories, field); if (!value.isBlank()) tags.add(bounded(value, 100));
+            }
+            long createdAt = item.path("createdAt").asLong(0);
+            String posted = createdAt > 0 ? Instant.ofEpochMilli(createdAt).toString() : "";
+            jobs.add(new PublicJob(bounded(text(item,"text"),255), "", bounded(text(categories,"location"),255),
+                    plainText(firstNonBlank(text(item,"descriptionPlain"), text(item,"description"))), posted, List.copyOf(tags), url, source.sourceUrl));
+            if (jobs.size() >= 500) break;
+        }
+        return jobs;
     }
 
     private Cache staleOrUnavailable(Cache previous) {
@@ -96,20 +171,16 @@ public class PublicJobDiscoveryService {
         throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Public job search is temporarily unavailable. Try again later or import a public job URL.");
     }
 
-    private boolean isHttps(String raw) {
-        try { URI uri = URI.create(raw); return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null; }
-        catch (IllegalArgumentException ex) { return false; }
-    }
-    private String text(JsonNode node, String key) { JsonNode value = node.path(key); return value.isTextual() ? value.asText() : ""; }
-    private String bounded(String value, int max) { String normalized = value == null ? "" : value.trim(); return normalized.length() <= max ? normalized : normalized.substring(0, max); }
-    private String plainText(String value) {
-        String withoutActiveContent = value.replaceAll("(?is)<(script|style)\\b[^>]*>.*?</\\1>", " ");
-        return bounded(withoutActiveContent.replaceAll("(?s)<[^>]+>", " ").replaceAll("&nbsp;", " ").replaceAll("&amp;", "&").replaceAll("\\s+", " ").trim(), 12000);
-    }
-    private List<String> stringList(JsonNode node) { if (!node.isArray()) return List.of(); List<String> result = new ArrayList<>(); node.forEach(v -> { if (v.isTextual() && result.size() < 30) result.add(v.asText()); }); return List.copyOf(result); }
+    private boolean isHttps(String raw) { try { URI uri = URI.create(raw); return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null; } catch (IllegalArgumentException ex) { return false; } }
+    private String text(JsonNode node, String key) { JsonNode value=node.path(key); return value.isTextual() ? value.asText() : ""; }
+    private String bounded(String value,int max) { String normalized=value==null?"":value.trim(); return normalized.length()<=max?normalized:normalized.substring(0,max); }
+    private String plainText(String value) { String safe=value.replaceAll("(?is)<(script|style)\\b[^>]*>.*?</\\1>"," "); return bounded(safe.replaceAll("(?s)<[^>]+>"," ").replaceAll("&nbsp;"," ").replaceAll("&amp;","&").replaceAll("\\s+"," ").trim(),12000); }
+    private List<String> stringList(JsonNode node) { if(!node.isArray())return List.of(); List<String> result=new ArrayList<>(); node.forEach(v->{if(v.isTextual()&&result.size()<30)result.add(v.asText());});return List.copyOf(result); }
+    private String firstNonBlank(String a,String b) { return a==null||a.isBlank()?b:a; }
 
-    public record PublicJob(String title, String company, String location, String description, String postedAt,
-                            List<String> tags, String applicationUrl, String sourceUrl) {}
-    public record SearchResult(String query, String source, String sourceUrl, Instant retrievedAt, boolean stale, List<PublicJob> jobs) {}
-    private record Cache(Instant retrievedAt, List<PublicJob> jobs, boolean stale) {}
+    public record PublicJob(String title,String company,String location,String description,String postedAt,List<String> tags,String applicationUrl,String sourceUrl) {}
+    public record SearchResult(String query,String source,String sourceUrl,Instant retrievedAt,boolean stale,List<PublicJob> jobs) {}
+    enum FeedKind { ARBEITNOW, GREENHOUSE, LEVER }
+    record FeedSource(URI apiUrl,String name,String sourceUrl,FeedKind kind) {}
+    private record Cache(Instant retrievedAt,List<PublicJob> jobs,boolean stale) {}
 }

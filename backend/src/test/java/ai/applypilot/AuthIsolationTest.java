@@ -57,7 +57,7 @@ class AuthIsolationTest {
         var result = new PublicJobDiscoveryService.SearchResult("synthetic java", "Arbeitnow", "https://www.arbeitnow.com/remote-jobs",
                 java.time.Instant.parse("2026-12-03T00:00:00Z"), false,
                 java.util.List.of(new PublicJobDiscoveryService.PublicJob("Synthetic Engineer", "Example Lab", "Remote", "Build software", "2026-12-01", java.util.List.of("Java"), "https://www.arbeitnow.com/jobs/synthetic", "https://www.arbeitnow.com/remote-jobs")));
-        doReturn(result).when(publicDiscovery).search("synthetic java");
+        doReturn(result).when(publicDiscovery).search("synthetic java", null);
         var headers = bearer(token); headers.setContentType(MediaType.APPLICATION_JSON);
         var response = rest.exchange(base() + "/api/jobs/discover", HttpMethod.POST,
                 new HttpEntity<>(java.util.Map.of("query", "synthetic java"), headers), PublicJobDiscoveryService.SearchResult.class);
@@ -65,7 +65,7 @@ class AuthIsolationTest {
         assertThat(response.getBody().source()).isEqualTo("Arbeitnow");
         assertThat(response.getBody().jobs()).hasSize(1);
         assertThat(response.getBody().jobs().getFirst().applicationUrl()).isEqualTo("https://www.arbeitnow.com/jobs/synthetic");
-        verify(publicDiscovery).search("synthetic java");
+        verify(publicDiscovery).search("synthetic java", null);
     }
 
     @Test void liveness_is_anonymous_and_does_not_depend_on_backing_services() {

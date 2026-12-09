@@ -1,5 +1,5 @@
 import { ApplicationBundleData, CandidateProfile } from '../types';
-import { CHAT_WORKSPACE_URL, matchesBundleResume, selectableBundles } from './workflow';
+import { CHAT_WORKSPACE_URL, chatUrlForPublicJob, matchesBundleResume, selectableBundles } from './workflow';
 
 document.addEventListener('DOMContentLoaded', () => { void initialize(); });
 
@@ -20,6 +20,15 @@ async function initialize(): Promise<void> {
   const resumeInfo = el<HTMLDivElement>('resume-review-info');
   let bundles: ApplicationBundleData[] = [];
   let currentTabId: number | undefined;
+
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  currentTabId = activeTab?.id;
+  const jobChatUrl = chatUrlForPublicJob(activeTab?.url ?? '');
+  const sendJobButton = el<HTMLButtonElement>('send-job-to-chat-btn');
+  sendJobButton.disabled = !jobChatUrl;
+  sendJobButton.addEventListener('click', () => {
+    if (jobChatUrl) void chrome.tabs.create({ url: jobChatUrl });
+  });
 
   const authStatus = await chrome.runtime.sendMessage({ type: 'GET_AUTH_STATUS' });
   authSection.style.display = authStatus.authenticated ? 'none' : 'block';
@@ -50,8 +59,6 @@ async function initialize(): Promise<void> {
     feedback.textContent = bundleResult.error || 'Could not load application bundles.';
   }
 
-  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  currentTabId = activeTab?.id;
   let detectedPage: any;
   if (currentTabId == null) {
     el<HTMLDivElement>('ats-badge').textContent = 'No active webpage';

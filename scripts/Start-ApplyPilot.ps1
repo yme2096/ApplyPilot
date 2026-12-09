@@ -54,7 +54,7 @@ try {
     # Normal startup starts dependencies. CheckOnly verifies the existing containers
     # without changing service state, so it is safe to run during local diagnostics.
     if (-not $CheckOnly) {
-        docker compose up -d postgres redis document-worker
+        docker compose up -d --no-build postgres redis document-worker
         if ($LASTEXITCODE -ne 0) { throw 'Could not start PostgreSQL, Redis, and document worker.' }
     } else {
         $runningServices = @(& docker compose ps --status running --services)
@@ -101,8 +101,8 @@ try {
         return
     }
 
-    docker compose up -d --build api web
-    if ($LASTEXITCODE -ne 0) { throw 'API/web build or startup failed. Data volumes were not removed.' }
+    docker compose up -d --no-build api web
+    if ($LASTEXITCODE -ne 0) { throw 'API/web startup failed using the existing local images. No build was attempted and data volumes were not removed.' }
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     $apiReady = $false; $webReady = $false
     while ([DateTime]::UtcNow -lt $deadline) {

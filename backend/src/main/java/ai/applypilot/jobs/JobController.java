@@ -123,11 +123,11 @@ public class JobController {
         return repo.findAllByUserIdOrderBySavedAtDesc(owner(a)).stream().map(JobDto::from).toList();
     }
 
-    public record DiscoverRequest(@NotBlank @Size(min=2,max=100) String query) {}
+    public record DiscoverRequest(@NotBlank @Size(min=2,max=100) String query, @Size(max=2000) String boardUrl) {}
 
     @PostMapping("/discover")
     public PublicJobDiscoveryService.SearchResult discover(@Valid @RequestBody DiscoverRequest request) {
-        return publicDiscovery.search(request.query());
+        return publicDiscovery.search(request.query(), request.boardUrl());
     }
 
     @PostMapping

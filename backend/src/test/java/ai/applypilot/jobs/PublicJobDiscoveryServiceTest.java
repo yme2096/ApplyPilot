@@ -46,6 +46,42 @@ class PublicJobDiscoveryServiceTest {
         assertEquals(503, error.getStatusCode().value());
     }
 
+    @Test void resolvesOnlyOfficialPublicGreenhouseAndLeverBoardUrls() {
+        var service = serviceWithoutServer();
+        var greenhouse = service.resolveBoard("https://boards.greenhouse.io/acme?source=private-token");
+        assertEquals(PublicJobDiscoveryService.FeedKind.GREENHOUSE, greenhouse.kind());
+        assertEquals("https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true", greenhouse.apiUrl().toString());
+        assertEquals("https://boards.greenhouse.io/acme", greenhouse.sourceUrl());
+        var lever = service.resolveBoard("https://jobs.eu.lever.co/acme");
+        assertEquals(PublicJobDiscoveryService.FeedKind.LEVER, lever.kind());
+        assertEquals("https://api.eu.lever.co/v0/postings/acme?mode=json", lever.apiUrl().toString());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.resolveBoard("http://127.0.0.1:5432/private"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.resolveBoard("https://boards.greenhouse.io.attacker.invalid/acme"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.resolveBoard("https://boards.greenhouse.io/user@acme"));
+    }
+
+    @Test void mapsGreenhouseAndLeverOfficialResponsesToSourceAttributedListings() throws Exception {
+        var service = serviceWithoutServer();
+        var greenhouseSource = service.resolveBoard("https://boards.greenhouse.io/acme");
+        var gh = new ObjectMapper().readTree("""
+          {"jobs":[{"id":42,"title":"Java Intern","absolute_url":"https://boards.greenhouse.io/acme/jobs/42","updated_at":"2026-12-01T00:00:00Z","location":{"name":"India, Remote"},"content":"<p>Java backend internship</p>"}]}
+          """);
+        var ghJobs = service.parseGreenhouse(gh, greenhouseSource);
+        assertEquals(1, ghJobs.size());
+        assertEquals("Java backend internship", ghJobs.getFirst().description());
+        assertEquals("https://boards.greenhouse.io/acme", ghJobs.getFirst().sourceUrl());
+
+        var leverSource = service.resolveBoard("https://jobs.lever.co/acme");
+        var lever = new ObjectMapper().readTree("""
+          [{"text":"Backend Intern","hostedUrl":"https://jobs.lever.co/acme/123","applyUrl":"https://jobs.lever.co/acme/123/apply","createdAt":1796083200000,"categories":{"location":"India / Remote","team":"Engineering","commitment":"Internship"},"descriptionPlain":"Build backend services"}]
+          """);
+        var leverJobs = service.parseLever(lever, leverSource);
+        assertEquals(1, leverJobs.size());
+        assertEquals("Backend Intern", leverJobs.getFirst().title());
+        assertTrue(leverJobs.getFirst().tags().contains("Internship"));
+        assertEquals("https://jobs.lever.co/acme", leverJobs.getFirst().sourceUrl());
+    }
+
     private void start(String body, AtomicInteger calls) throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/jobs", exchange -> {
@@ -62,5 +98,9 @@ class PublicJobDiscoveryServiceTest {
     private PublicJobDiscoveryService service() {
         URI endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/jobs");
         return new PublicJobDiscoveryService(new ObjectMapper(), HttpClient.newHttpClient(), endpoint);
+    }
+
+    private PublicJobDiscoveryService serviceWithoutServer() {
+        return new PublicJobDiscoveryService(new ObjectMapper(), HttpClient.newHttpClient(), URI.create("https://www.arbeitnow.com/api/job-board-api"));
     }
 }
