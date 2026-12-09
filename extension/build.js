@@ -22,10 +22,14 @@ function transpileFile(srcPath) {
 // 1. Build dist/background.js
 try {
   const bgTs = path.join(SRC_DIR, 'background', 'service-worker.ts');
+  const resumeVersionTs = path.join(SRC_DIR, 'resume-version.ts');
+  const resumeVersionJs = transpileFile(resumeVersionTs)
+    .replace(/import\s+[^;]+from\s+['"][^'"]+['"];?/g, '')
+    .replace(/export\s+/g, '');
   let bgJs = transpileFile(bgTs);
   // Clean type imports
   bgJs = bgJs.replace(/import\s+[^;]+from\s+['"][^'"]+['"];?/g, '');
-  fs.writeFileSync(path.join(DIST_DIR, 'background.js'), bgJs, 'utf8');
+  fs.writeFileSync(path.join(DIST_DIR, 'background.js'), `${resumeVersionJs}\n${bgJs}`, 'utf8');
   console.log('✓ Compiled dist/background.js');
 } catch (e) {
   console.error('Error building background.js:', e);

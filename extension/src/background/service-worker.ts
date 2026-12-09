@@ -118,7 +118,7 @@ async function handleFetchBundles(): Promise<{ success: boolean; bundles: Applic
   }
 }
 
-async function handleGetApprovedResume(bundleId: string): Promise<{ success: boolean; bundleId?: string; resumeId?: string; version?: number; filename?: string; mimeType?: string; bytes?: ArrayBuffer; error?: string }> {
+async function handleGetApprovedResume(bundleId: string): Promise<{ success: boolean; bundleId?: string; resumeId?: string; version?: number; filename?: string; mimeType?: string; bytesBase64?: string; error?: string }> {
   try {
     const response = await authenticatedFetch('/bundles');
     if (response.status === 401) {
@@ -145,10 +145,20 @@ async function handleGetApprovedResume(bundleId: string): Promise<{ success: boo
     const filename = fileResponse.headers.get('content-disposition')?.match(/filename="?([^";]+)"?/i)?.[1] || `resume-v${bundle.resumeVersionNumber}.${mimeType === 'application/pdf' ? 'pdf' : 'docx'}`;
     const bytes = await fileResponse.arrayBuffer();
     if (!bytes.byteLength || bytes.byteLength > 15 * 1024 * 1024) return { success: false, error: 'Resume file is empty or exceeds the 15 MB attachment limit.' };
-    return { success: true, bundleId: bundle.id, resumeId: bundle.resumeId, version: bundle.resumeVersionNumber, filename, mimeType, bytes };
+    return { success: true, bundleId: bundle.id, resumeId: bundle.resumeId, version: bundle.resumeVersionNumber, filename, mimeType, bytesBase64: encodeBase64(bytes) };
   } catch (error) {
     return { success: false, error: error instanceof DOMException && error.name === 'TimeoutError' ? 'Resume retrieval timed out. Retry when the local API is available.' : 'Could not retrieve the exact resume version. Check the local API and retry.' };
   }
+}
+
+function encodeBase64(bytes: ArrayBuffer): string {
+  const data = new Uint8Array(bytes);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < data.length; offset += chunkSize) {
+    binary += String.fromCharCode(...data.subarray(offset, Math.min(offset + chunkSize, data.length)));
+  }
+  return btoa(binary);
 }
 
 async function handleUpdateBundleStatus(bundleId: string, status: string): Promise<{ success: boolean; error?: string }> {

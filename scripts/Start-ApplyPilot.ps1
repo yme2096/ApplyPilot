@@ -35,7 +35,7 @@ try {
     $resumeHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $resumeArchivePath).Hash.ToLowerInvariant()
     if ($dumpHash -ne $manifest.databaseDump.sha256.ToLowerInvariant()) { throw 'Database dump checksum does not match paired manifest.' }
     if ($resumeHash -ne $manifest.resumeArchive.sha256.ToLowerInvariant()) { throw 'Resume archive checksum does not match paired manifest.' }
-    if ($manifest.postgresVersion -ne '16.15' -or $manifest.flywayVersion -ne '11') { throw 'Paired backup metadata is not the expected PostgreSQL 16.15 / Flyway V11 state.' }
+    if ($manifest.postgresVersion -ne '16.15' -or [string]$manifest.flywayVersion -notmatch '^\d+$') { throw 'Paired backup metadata must identify PostgreSQL 16.15 and a numeric Flyway version.' }
     docker image inspect postgres:16-alpine *> $null
     if ($LASTEXITCODE -ne 0) { throw 'The local PostgreSQL image needed to verify the backup is unavailable; no service was started.' }
     $checkName = 'applypilot-prestart-' + [guid]::NewGuid().ToString('N').Substring(0,12)
@@ -63,8 +63,10 @@ try {
         if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace([string]$sourceCommitText)) { throw "Could not verify the latest $($imageCheck.Service) source revision; no Compose services were started." }
         $imageData = @(& docker image inspect $imageCheck.Image 2>$null | ConvertFrom-Json)
         if ($LASTEXITCODE -ne 0 -or $imageData.Count -eq 0) { throw "The existing $($imageCheck.Service) image is missing; routine startup will not build it." }
-        $sourceCommitTime = [DateTimeOffset]::Parse(([string]$sourceCommitText).Trim()).UtcDateTime
-        $imageCreatedTime = [DateTimeOffset]::Parse([string]$imageData[0].Created).UtcDateTime
+        $sourceCommitTime = [DateTimeOffset]::Parse(([string]$sourceCommitText).Trim(), [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).UtcDateTime
+        # ConvertFrom-Json already parses Docker's ISO timestamp into a UTC DateTime.
+        # Casting it to string first would apply the machine's locale and can swap month/day.
+        $imageCreatedTime = ([DateTime]$imageData[0].Created).ToUniversalTime()
         if ($imageCreatedTime -lt $sourceCommitTime) { throw "The existing $($imageCheck.Service) image predates the latest source change. Refusing to start outdated code; routine startup will not rebuild it." }
     }
     Write-Host 'PASS: existing API and web images are not older than their current source.' -ForegroundColor Green
@@ -99,7 +101,12 @@ try {
     $flywayExitCode = $LASTEXITCODE
     $flyway = (($flywayOutput -join "`n")).Trim()
     if ($flywayExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($flyway)) { throw "Primary database Flyway version query returned no value (exit $flywayExitCode). API startup stopped before migration." }
-    if ($flyway -ne '11') { throw "Primary database Flyway version is '$flyway', expected V11. API startup stopped before migration. Back up and review the schema before proceeding." }
+    $migrationFiles = Get-ChildItem -LiteralPath '.\backend\src\main\resources\db\migration' -Filter 'V*__*.sql' -File
+    $sourceVersions = @($migrationFiles | ForEach-Object { if ($_.Name -match '^V(\d+)__') { [int]$Matches[1] } })
+    if ($sourceVersions.Count -eq 0) { throw 'No versioned Flyway migrations were found; API startup stopped.' }
+    $latestSourceVersion = ($sourceVersions | Measure-Object -Maximum).Maximum
+    if ([int]$flyway -gt $latestSourceVersion) { throw "Primary database Flyway V$flyway is newer than this source (V$latestSourceVersion). API startup stopped." }
+    if ([string]$manifest.flywayVersion -ne $flyway) { throw "Live database Flyway V$flyway does not match the paired backup Flyway V$($manifest.flywayVersion). Create a fresh paired backup before startup." }
     $countsQuery = 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT ''users=''||(SELECT count(*) FROM users)||'',jobs=''||(SELECT count(*) FROM saved_jobs)||'',resumes=''||(SELECT count(*) FROM resumes)||'',applications=''||(SELECT count(*) FROM application_tracking)"'
     $countsOutput = @(& docker compose exec -T postgres sh -c $countsQuery 2>$null)
     $countsExitCode = $LASTEXITCODE

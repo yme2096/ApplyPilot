@@ -1,7 +1,7 @@
 package ai.applypilot.ai;
 
 public class AiProviderException extends RuntimeException {
-    public enum Kind { DISABLED, UNAVAILABLE, INVALID_RESPONSE }
+    public enum Kind { DISABLED, UNAVAILABLE, QUOTA, INVALID_RESPONSE }
 
     private final Kind kind;
 

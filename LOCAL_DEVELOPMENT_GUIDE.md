@@ -76,7 +76,7 @@ For a new restore drill, use a new timestamped volume name that does not already
 
 ## Optional integrations
 
-Ollama remains optional and disabled by default. Follow `AI_SETUP.md` only if you choose to install it and download a model; ApplyPilot does not install software or download models automatically. Chrome extension installation and live ATS/attachment behavior remain unverified; see `extension/README.md`.
+Ollama `qwen2.5:3b` is installed locally and enabled for private answer drafting in the ignored `.env`; Gemini is enabled only for the exact synthetic test account. Sample configuration leaves AI off. Neither provider downloads models automatically, and no paid fallback is configured. A synthetic answer draft and Gemini streamed tool call were live-tested on 2026-12-09; real-candidate Gemini processing remains disabled by the exact test-domain gate. Chrome extension installation into the existing profile and live ATS behavior remain **NOT TESTED**; see `extension/README.md`.
 # Certification Vault local setup
 
 The Certification Vault source requires Flyway V12 before its API or UI can run against PostgreSQL. Before applying the migration, follow the existing backup procedure and run the normal API startup path; do not alter Flyway history or reset volumes. The PDF files use the existing private uploads volume. Uploads are limited to 10 MiB and `.pdf`; malware scanning reports `NOT_CONFIGURED` unless an operator wires a scanner implementation. Issuer/Credly URLs are candidate-provided and are not independently checked.
@@ -90,3 +90,27 @@ After V12 is activated, open **Certification Vault**, create one record per cert
 **Isolation result:** Current source and API were run in a dedicated Compose project with separate `applypilot-chat-validation-*` volumes and port 28081. V13 applied through normal Flyway startup; 13 migrations validated, current version 13. Synthetic owner CRUD/read and cross-account 404 checks passed. API health returned 200. An API restart did not remove conversation/message/tool records. The primary database and named volumes were not mounted.
 
 **Limits:** This does not validate V13 against the primary database or represent a public deployment. The disposable stack was created for this verification and its synthetic data is not candidate data. Do not use `docker compose down -v` or remove its volumes as part of cleanup. Full deployment and model integration remain blocked/not tested as recorded in the test report.
+
+## Current personal-use startup — 2026-12-09
+
+The current local stack is verified and runs at `http://localhost:5174` (web) and `http://localhost:8081` (API). PostgreSQL uses `applypilot_postgres_data`, Redis uses `applypilot_redis_data`, and private resume files use `applypilot_resume_data`. The current database is PostgreSQL 16.15 / Flyway V14.
+
+Daily commands from the repository root:
+
+```powershell
+./scripts/Start-ApplyPilot.ps1
+./scripts/Get-ApplyPilotStatus.ps1
+./scripts/Stop-ApplyPilot.ps1
+```
+
+Startup validates the newest paired backup and current database counts, then starts existing images with `--no-build`; normal API startup uses Flyway and applies only newer checked-in migrations. The current paired backup is `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261209-143943-536.manifest.json`. Rebuild only after source changes with `docker compose build api web`, then run guarded startup. Never use `docker compose down -v`, volume prune, or database reset.
+
+Current aggregate counts (including synthetic smoke-test fixtures) are users=64, jobs=122, resumes=29, applications=8. A new paired backup at `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261209-155242-327.manifest.json` validates these counts at PostgreSQL 16.15/Flyway V14 and includes 21 resume-volume files. Synthetic fixtures remain; no real candidate data was changed or removed. The user confirmed the configured Gemini project is Free tier with paid billing off; the configured key passed synthetic model metadata, generation, streaming and tool-call checks. Gemini remains restricted to exact synthetic test-domain accounts because unpaid prompts may be used for product improvement. Local Ollama returned an evidence-cited synthetic draft. Extension resume attachment has been automated-tested in isolated Chromium; manual existing-Chrome and employer-portal checks remain **NOT TESTED**.
+
+### Private conversational Ollama — 2026-12-09
+
+Non-Gemini accounts now use the installed local `qwen2.5:3b` model when `/api/tags` confirms it is available. Run `./scripts/Start-ApplyPilot.ps1`, then open `http://localhost:5174`; chat indicates **Private local AI · Ollama** for those accounts. Candidate information stays on the machine. Gemini remains synthetic-only and is not a fallback for candidate data. No model download or paid service is required.
+
+The startup guard was corrected to compare Docker's parsed UTC image timestamp without converting it through the Windows regional date format. Current live synthetic chat returned HTTP 200, streamed 26 deltas, persisted a response and executed an owner-scoped read tool. Full evidence is in [PHASE_TEST_REPORT.md](PHASE_TEST_REPORT.md). Manual Chrome and employer portal checks remain **NOT TESTED**.
+
+After the three synthetic chat/browser checks, current PostgreSQL counts are users=67, jobs=122, resumes=29, applications=8, and conversations=11 at Flyway V14. Those three synthetic users/threads remain in the database for audit; all existing user records, resumes, and document volumes were preserved.

@@ -22,7 +22,8 @@ export default function ChatWorkspace() {
   const [draft, setDraft] = useState('');
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
-  const [aiAvailable, setAiAvailable] = useState(false);
+  const [aiMode, setAiMode] = useState<'gemini' | 'ollama' | 'disabled'>('disabled');
+  const aiAvailable = aiMode !== 'disabled';
   const [streamingText, setStreamingText] = useState('');
   const [error, setError] = useState('');
   const [uploadMessage, setUploadMessage] = useState('');
@@ -344,7 +345,7 @@ export default function ChatWorkspace() {
     }
   };
 
-  useEffect(() => { void loadConversations(true); void api.get('/conversations/ai-status').then(({data})=>setAiAvailable(Boolean(data.geminiAvailable))).catch(()=>setAiAvailable(false)); }, []);
+  useEffect(() => { void loadConversations(true); void api.get('/conversations/ai-status').then(({data})=>setAiMode(data.provider === 'gemini' || data.provider === 'ollama' ? data.provider : 'disabled')).catch(()=>setAiMode('disabled')); }, []);
   useEffect(() => {
     if (!conversationId) { setMessages([]); setExecutions([]); setConfirmedActions([]); return; }
     let active = true;
@@ -529,11 +530,11 @@ export default function ChatWorkspace() {
       <p className="chat-privacy-note">Private to your account. Deleting a chat does not delete applications or resumes.</p>
     </aside>
     <section className="chat-main" aria-labelledby="chat-title">
-      <header className="chat-heading"><div><div className="eyebrow">YOUR JOB SEARCH ASSISTANT</div><h2 id="chat-title">ApplyPilot chat</h2></div><span className="chat-mode"><i/>{aiAvailable?'Gemini available for synthetic test account':'AI disabled · account tools available'}</span></header>
+      <header className="chat-heading"><div><div className="eyebrow">YOUR JOB SEARCH ASSISTANT</div><h2 id="chat-title">ApplyPilot chat</h2></div><span className="chat-mode"><i/>{aiMode === 'gemini' ? 'Gemini · synthetic test account only' : aiMode === 'ollama' ? 'Private local AI · Ollama' : 'AI unavailable · account tools available'}</span></header>
       {error && <div role="alert" className="chat-error">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
       {extensionJobContext && <div className="chat-extension-context" role="status">A public job link from the extension is ready. Review the message and press Send to continue; it will ask before importing.</div>}
       <div className="chat-transcript" aria-live="polite" aria-relevant="additions text">
-        {!messages.length && <div className="chat-welcome"><span className="chat-welcome-mark">✦</span><h3>What would you like to work on?</h3><p>{aiAvailable?'Use the synthetic test workspace to try Gemini. Candidate profile and resume data is kept out of Gemini requests.':'AI is off for this account. You can still retrieve your saved profile, resumes, opportunities, and applications.'}</p><div className="chat-suggestions">{suggestions.map(item => <button key={item} className="chat-suggestion" onClick={() => void send(item)} disabled={busy}>{item}</button>)}</div></div>}
+          {!messages.length && <div className="chat-welcome"><span className="chat-welcome-mark">✦</span><h3>What would you like to work on?</h3><p>{aiMode === 'gemini' ? 'Gemini is restricted to the synthetic test account. Candidate profile and resume data is kept out of those requests.' : aiMode === 'ollama' ? 'Private chat runs on your local Ollama model. Candidate information is not sent to a cloud AI provider.' : 'AI is unavailable for this account. You can still use saved profile, resumes, opportunities, and applications.'}</p><div className="chat-suggestions">{suggestions.map(item => <button key={item} className="chat-suggestion" onClick={() => void send(item)} disabled={busy}>{item}</button>)}</div></div>}
         {messages.map(message => <article className={`chat-message ${message.role.toLowerCase()}`} key={message.id}>
           <div className="chat-message-label">{message.role === 'USER' ? 'You' : 'ApplyPilot'}</div>
           <p>{message.content}</p>

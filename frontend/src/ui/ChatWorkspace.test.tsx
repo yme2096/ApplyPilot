@@ -19,6 +19,15 @@ describe('chat workspace', () => {
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+  it('identifies Ollama as private local chat without describing it as Gemini', async () => {
+    get.mockImplementation(async (path: string) => path === '/conversations/ai-status'
+      ? { data: { provider: 'ollama', available: true, ollamaAvailable: true, geminiAvailable: false } } as any
+      : { data: [] } as any);
+    render(<ChatWorkspace/>);
+    expect(await screen.findByText('Private local AI · Ollama')).toBeTruthy();
+    expect(screen.getByText(/Candidate information is not sent to a cloud AI provider/)).toBeTruthy();
+  });
+
   it('persists a conversation message and displays the executed account tool result', async () => {
     const conversation = { id: 'conv-1', title: 'New chat', createdAt: '2026-12-03T00:00:00Z', updatedAt: '2026-12-03T00:00:00Z' };
     const userMessage = { id: 'msg-u', role: 'USER', content: 'List my resumes', createdAt: '2026-12-03T00:00:00Z' };

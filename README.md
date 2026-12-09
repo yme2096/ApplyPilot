@@ -39,6 +39,10 @@ The latest Maven dependency audit uses Trivy over the 122-component runtime/test
 ## Isolated Phase 5 verification
 
 Playwright end-to-end, performance, and recovery scripts target only the disposable `applypilot-e2e` Compose stack with separate `applypilot-e2e-*` volumes and synthetic accounts. From PowerShell, run `frontend/e2e/start-isolated.ps1`; it validates the database target and volume attachments, then starts and rechecks the isolated services. From `frontend`, run `npm run test:e2e`, `npm run test:perf`, or `npm run test:recovery`. The backup restore drill uses a separate `applypilot-restore-drill-data` volume. Never point these scripts at the primary Compose file or use `down -v`.
+
+## Current local AI status — 2026-12-09
+
+Live synthetic Gemini generation, chat streaming and the owner-scoped `list_saved_jobs` function call passed with the configured key. The owner confirmed the Google project is Free tier with paid billing disabled. Gemini remains gated to one exact `.test` account; real candidate data and resume contents are blocked. Local Ollama `qwen2.5:3b` produced an evidence-cited synthetic answer draft through the API. See [AI_SETUP.md](AI_SETUP.md) and the latest [test evidence](PHASE_TEST_REPORT.md). No paid fallback is configured. Manual Chrome profile/ATS verification remains **NOT TESTED**; ApplyPilot is not certified production-ready.
 # Certification Vault
 
 ApplyPilot's Certification Vault extends the existing certification records with expiry tracking, candidate-provided issuer/Credly links, private PDF attachments, and configurable in-app reminders. The API, ownership checks, valid/invalid PDF handling, integrity-checked download, duplicate prevention, and UI were verified against an isolated PostgreSQL database at Flyway V12. The primary database still requires the additive Flyway V12 migration before runtime use. Certificate links are not independently verified and the default malware scanner is not configured. See the [API documentation](API_DOCUMENTATION.md) and [database notes](DATABASE.md).
@@ -50,3 +54,11 @@ After a chat resume upload, ApplyPilot displays parsed structured data and edita
 ### Hosted CI — latest chat-first increment
 
 Commit `4222e6283ef6a79e6e299e78a1d9534958c590a7` passed GitHub Actions backend/frontend/extension/worker/security/E2E/performance/recovery checks. The production image job was skipped because no release tag was published. No production app was deployed. Live Gemini requires a key and free-tier requests can be used to improve Google products; ApplyPilot therefore only allows synthetic test accounts and blocks candidate personal data. See Google's [current Gemini API pricing and data-use table](https://ai.google.dev/gemini-api/docs/pricing).
+
+## Local personal-use status — 2026-12-09
+
+The stale local images have been rebuilt from current source with user authorization. Run `./scripts/Start-ApplyPilot.ps1` and open `http://localhost:5174`; the API is at `http://localhost:8081`. Current local Flyway version is V14. The API, web, PostgreSQL, Redis, and document worker passed local readiness checks. See [LAUNCH_PROGRESS.md](LAUNCH_PROGRESS.md) for current results and backup details. Live public job discovery and isolated Chromium exact-resume attachment were verified with synthetic test accounts. Gemini remains configured but disabled pending verification that the key's project cannot incur charges; manual Chrome-profile and live employer ATS checks remain **NOT TESTED**. This is local software readiness, not a production deployment or readiness claim.
+
+### Local conversational AI update — 2026-12-09
+
+Non-allowlisted accounts now use local Ollama when the configured model is installed. Live synthetic chat with `qwen2.5:3b` returned HTTP 200, streamed 26 deltas, persisted the reply, and executed an owner-scoped read tool. Gemini remains restricted to the synthetic allowlist; no paid fallback is configured. Start locally with `./scripts/Start-ApplyPilot.ps1` and open `http://localhost:5174`. Manual Chrome and live ATS verification remain **NOT TESTED**. This is not a production-readiness claim.

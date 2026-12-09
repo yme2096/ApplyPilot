@@ -65,3 +65,7 @@ npm run build
 # Chat workspace link
 
 The extension popup includes **Open ApplyPilot chat workspace** and, on supported public ATS pages, **Send this public job to chat for analysis**. The latter accepts only HTTPS Greenhouse, Lever, Workday, and Ashby hosts; strips query strings and fragments; and passes the remaining posting URL in a browser fragment that is immediately removed by the web app. The candidate reviews the prefilled chat message, presses Send, and confirms import in chat. No extension token or page form data is passed to the web app. The candidate signs into the web app separately. Automated tests cover URL filtering and chat-context parsing; popup behavior in real Chrome and live ATS compatibility remain NOT TESTED.
+
+## Current attachment verification — 2026-12-09
+
+Chrome extension messaging serializes JSON rather than preserving an `ArrayBuffer`. The background worker therefore converts the verified, size-limited exact-version download to base64 for the popup/content-script message; the content script decodes it and confirms the selected filename and byte count. Isolated Chromium integration with a synthetic account and synthetic Greenhouse-style form passed: READY bundle/resume/version matched, attached PDF SHA-256 matched its source download, an unrelated preselected file remained unchanged, and no form submission occurred. This automated test does not establish manual Chrome profile or employer ATS compatibility; those remain **NOT TESTED**.

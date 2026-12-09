@@ -1,6 +1,6 @@
 # Phase Test Report
 
-Updated: 2026-12-03
+Updated: 2026-12-09
 
 | Area | Result | Evidence |
 |---|---|---|
@@ -434,3 +434,55 @@ The first application status integration attempt returned HTTP 500 because the H
 - **BLOCKED:** The script stopped before starting API/web because the existing API image (`2026-11-04`) predates backend source; the web image (`2026-11-03`) is stale too. No build or migration was run. Exact output: `The existing API image predates the latest source change. Refusing to start outdated code; routine startup will not rebuild it.`
 - **NOT TESTED:** Current API/web readiness and authenticated app workflows; live Gemini inference; manual Chrome/ATS tests. No app request was possible while API/web were stopped.
 - **Safety:** No named volume or backup was removed; no database reset/migration occurred. To continue, supply images built from current source or explicitly revise the no-rebuild instruction for a targeted API/web build.
+
+## Current local completion verification — 2026-12-09 (supersedes the blocked startup above)
+
+- **PASS — migrations/runtime:** Targeted API/web builds completed with user authorization. Flyway applied pending migrations normally through V14; the latest API startup validated all 14 migrations and reported V14 current. No reset or destructive migration occurred.
+- **PASS — persisted data:** `scripts/Start-ApplyPilot.ps1 -CheckOnly` and the regular startup both passed against the newest paired backup. `scripts/Get-ApplyPilotStatus.ps1` reported PostgreSQL 16.15, Flyway V14, API/web HTTP 200, and all five services healthy. Original named volumes `applypilot_postgres_data`, `applypilot_redis_data`, `applypilot_resume_data` remain present. Current read-only counts: users=61, jobs=117, resumes=29, applications=8.
+- **PASS — public job discovery:** Live authenticated `POST /api/jobs/discover` with `{"query":"Java internship"}` returned HTTP 200 and 4 Arbeitnow results. The same endpoint with `{"query":"software engineer","boardUrl":"https://boards.greenhouse.io/anthropic"}` returned HTTP 200 and 25 Greenhouse results. Source and retrieval timestamps were included. Root cause was live feed size above old 2 MB cap (4,952,742 and 10,302,665 bytes); new 12 MB hard cap is bounded and tested. Unit test also confirmed larger-than-cap responses return controlled 503.
+- **PASS — exact-version attachment:** In isolated Chromium, extension login and exact READY bundle retrieval passed for synthetic data. The content script attached the exact 147-byte PDF; filename/MIME and SHA-256 matched the API-returned source. A preselected unrelated portfolio file was unchanged. Employer submission was not triggered.
+- **PASS — suites/builds:** Backend `mvn -B test`: 100 passed, 0 failures/errors/skips. Frontend `npm test -- --run`: 7 files, 48 passed; `npm run build`: passed (1708 modules). Extension `npm test -- --run`: 24 passed; `npm run build`: passed. Focused `PublicJobDiscoveryServiceTest`: 6 passed. Prior isolated Playwright browser suite: 6 passed, 1 skipped; its live job-source scenario was skipped there, and live endpoint success is recorded separately above.
+- **PASS — paired backup:** `scripts/Backup-ApplyPilot.ps1` created `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261209-143943-536.manifest.json`; both archives validated, checksums matched, and the guarded startup revalidated `pg_restore --list` and tar listing.
+- **PASS — Gemini configuration safety:** Key presence checked without displaying its value. Runtime shows `GEMINI_ENABLED=false`, model `gemini-3.5-flash-lite`, empty synthetic allowlist.
+- **BLOCKED / NOT TESTED — Gemini inference:** No request was sent because the API key's project billing status could not be verified locally. Gemini remains disabled to preserve the no-charge requirement.
+- **NOT TESTED:** Manual installation/use in the existing Chrome profile, live employer ATS acceptance, live Ollama generation, public deployment, and actual employer application submission. No paid billing was enabled.
+- **DATA NOTE:** Synthetic test accounts and related synthetic jobs/resumes/bundles/applications were kept; current counts include them. No existing candidate record or resume document was changed or deleted.
+
+## Local Ollama chat activation — 2026-12-09
+
+- **PASS — provider tests:** `docker run --rm -v "${PWD}/backend:/workspace" -v "${env:USERPROFILE}/.m2/repository:/root/.m2/repository" -w /workspace maven:3.9.9-eclipse-temurin-21 mvn -B "-Dtest=OllamaLanguageModelProviderTest,GeminiChatProviderTest" test` — 22 passed, 0 failures/errors/skips. Covers disabled config, endpoint restrictions, missing model, malformed JSON, timeout, NDJSON streaming, health/model presence, transient 503 retry, Gemini privacy and quota behavior.
+- **PASS — backend chat integration regressions:** The same Maven container with `-Dtest=AuthIsolationTest#streaming_chat_stays_available_when_gemini_is_disabled+disabled_ai_chat_reads_dashboard_followups_notifications_and_certifications_locally` ran 2 tests, 0 failures/errors/skips. Confirms deterministic read-only chat stays available when AI is disabled.
+- **PASS — frontend:** `npm test -- --run` — 7 files, 49 passed. Focused chat-workspace suite was 26/26. `npm run build` — passed, 1708 modules.
+- **PASS — extension:** `npm test -- --run` — 24 passed; `npm run build` — passed. Build output is `extension/dist`; no Chrome profile was opened or changed.
+- **PASS — live local chat:** Installed `qwen2.5:3b` was listed by Ollama and reachable from the API container. Fresh synthetic account registration returned HTTP 201; authenticated `GET /api/conversations/ai-status` selected `provider=ollama`, `ollamaAvailable=true`. Authenticated `POST /api/conversations/{id}/stream` returned HTTP 200, emitted 26 `delta` frames plus `done`, and conversation detail contained the persisted assistant response and `list_applications` tool execution. Credentials/tokens were not printed. No real candidate record or employer submission was changed. The synthetic account and conversation are retained.
+- **PASS — isolated browser UI:** An ephemeral Playwright Chromium session (not the user's Chrome profile) loaded `http://localhost:5174`, showed `Private local AI · Ollama`, posted a dashboard request through the authenticated streaming UI (HTTP 200), and rendered the assistant response. The registration was synthetic (HTTP 201); no credentials were printed.
+- **PASS — startup:** API/web images built after the focused tests. Startup guard initially exposed a culture-sensitive conversion of Docker's ISO creation timestamp; script now compares the UTC `DateTime` parsed from Docker JSON. Subsequent `Start-ApplyPilot.ps1 -TimeoutSeconds 240` passed backup validation, original volume checks, Flyway V14 and counts `users=64,jobs=122,resumes=29,applications=8`, then started API/web. Logs confirmed Flyway V14 current/no migration.
+- **PASS — cost/scope:** No model download or paid API call was made for the Ollama workflow. Gemini remains restricted to synthetic accounts based on the previously verified Free-tier project; no paid billing or fallback is enabled.
+- **NOT TESTED:** Full backend regression suite for this increment; live Ollama outage (unit tests cover transient 503 and timeout); full real-candidate workflow; manual Chrome popup/auth and live ATS; real employer submission; public deployment. Gemini quota exhaustion was not induced.
+- **PASS — post-test database read:** Read-only PostgreSQL count query after the synthetic HTTP/Playwright runs returned `users=67,jobs=122,resumes=29,applications=8,conversations=11,flyway=14`. Three new synthetic accounts/conversations from this verification remain; no resume/application/job records or pre-existing user records were edited or removed.
+
+## Live local AI activation and verification — 2026-12-09
+
+### Gemini — synthetic data only
+
+- **PASS — configured-key validity:** The configured key was used from the API container for Gemini model metadata and synthetic generation requests; metadata GET and text generation both returned HTTP 200. The key was never printed. The user confirmed the project is Free tier and paid billing is off. Gemini's model API does not expose project billing status, so the tier was not independently introspected by the app.
+- **PASS — ApplyPilot availability gate:** Authenticated `GET /api/conversations/ai-status` returned HTTP 200 with `geminiAvailable=true` for the exact allowlisted synthetic account. A separate synthetic account outside that allowlist returned HTTP 200 with `geminiAvailable=false`.
+- **PASS — live generation, streaming and tool calling:** `node $env:TEMP\applypilot-live-ai-check.cjs` returned stream HTTP 200, events `start, delta, delta, delta, done`, and `toolCall=list_saved_jobs`. The stored tool result contained the synthetic saved job; the final assistant reply was 83 characters. No candidate account or real job content was used.
+- **PASS — privacy regression fix:** The first live tool continuation was stopped by the PII guard because the phone regex interpreted UUIDs in scoped tool metadata as phone numbers. The scanner now skips opaque identifier/date/version fields while scanning human-readable values. `GeminiChatProviderTest` verifies UUID tool metadata proceeds and email text in a tool response is rejected before network transmission.
+- **PASS — quota handling:** Provider tests simulate HTTP 429 and verify the `QUOTA` classification and safe message. The chat response explicitly states that no paid fallback was used.
+- **NOT TESTED:** Actual exhaustion of the Free-tier quota; it was not intentionally consumed. No paid billing or paid fallback was enabled.
+
+### Ollama — synthetic private evidence only
+
+- **PASS — installed local model:** `http://localhost:11434/api/tags` returned HTTP 200 and listed `qwen2.5:3b`; ApplyPilot did not install or download it. API container DNS resolution for `host.docker.internal` and the configured local endpoint were verified.
+- **PASS — actual model generation:** Direct JSON-mode `POST /api/chat` returned HTTP 200 with a valid JSON answer and the exact synthetic evidence citation.
+- **PASS — ApplyPilot evidence draft:** Authenticated `POST /api/answer-library/draft` returned HTTP 200 and an editable 63-character draft citing the exact fictional profile-project excerpt. No real resume content was sent. An earlier request returned a controlled 503; a later retry after successful local generation returned HTTP 200. The transient 503's precise cause was not captured, so cold-start/retry reliability remains a minor unverified edge case.
+- **PASS — fallback independence:** AI provider settings are passed through Compose. Gemini's synthetic-only gate does not authorize real-domain accounts; the local Ollama provider is restricted to local hosts. Existing non-AI workflows remain independent of AI availability.
+
+### Tests, runtime and backup
+
+- **PASS:** `mvn -B "-Dtest=GeminiChatProviderTest,OllamaLanguageModelProviderTest,AnswerDraftGroundingValidatorTest" test` — 20 passed before the additional UUID-scanner tests; latest `mvn -B "-Dtest=GeminiChatProviderTest" test` — 13 passed, 0 failures/errors/skips.
+- **PASS:** `docker compose config --quiet`; the API image built from updated source and only the API service was recreated. API health returned HTTP 200; startup validated Flyway V14 and performed no migration.
+- **PASS:** `scripts/Backup-ApplyPilot.ps1` created and validated a fresh paired backup at `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261209-155242-327.manifest.json`. PostgreSQL 16.15/Flyway V14; counts users=64, jobs=122, resumes=29, applications=8; database `pg_restore --list` and resume `tar` validation passed; 21 resume files recorded. Both SHA-256 hashes are in the local manifest.
+- **PASS — data safety:** Only authorized synthetic account(s), fictional jobs, conversations and a fictional project were added. Existing real candidate records/resumes and named volumes were not changed or deleted.
+- **NOT TESTED:** Manual Chrome profile popup/session, live employer ATS and employer file attachment in a real portal. This run made no Chrome profile changes. Actual employer application submission was not attempted.

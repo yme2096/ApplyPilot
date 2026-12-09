@@ -46,6 +46,20 @@ class PublicJobDiscoveryServiceTest {
         assertEquals(503, error.getStatusCode().value());
     }
 
+    @Test void acceptsCurrentLargeFeedButStillRejectsResponsesAboveHardLimit() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        String listing = "{\"data\":[{\"title\":\"Java Engineer\",\"url\":\"https://jobs.example.test/1\"}]}";
+        start(listing + " ".repeat(2_000_001), calls);
+        assertEquals(1, service().search("Java").jobs().size());
+
+        stopServer();
+        server = null;
+        String oversized = listing + " ".repeat(12_000_001);
+        start(oversized, calls);
+        var error = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service().search("Java"));
+        assertEquals(503, error.getStatusCode().value());
+    }
+
     @Test void resolvesOnlyOfficialPublicGreenhouseAndLeverBoardUrls() {
         var service = serviceWithoutServer();
         var greenhouse = service.resolveBoard("https://boards.greenhouse.io/acme?source=private-token");

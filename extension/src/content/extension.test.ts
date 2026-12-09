@@ -155,6 +155,25 @@ describe('portal detection and safe field preparation', () => {
     vi.unstubAllGlobals();
   });
 
+  it('decodes a JSON-safe base64 resume payload used by Chrome extension messaging', async () => {
+    const input = document.createElement('input'); input.type = 'file'; input.name = 'resume'; document.body.replaceChildren(input);
+    let selected: File[] = [];
+    Object.defineProperty(input, 'files', { configurable: true, get: () => selected, set: (value: FileList) => { selected = Array.from(value); } });
+    class TestTransfer {
+      private addedFiles: File[] = [];
+      items = { add: (file: File) => this.addedFiles.push(file) };
+      get files() { return this.addedFiles as unknown as FileList; }
+    }
+    vi.stubGlobal('DataTransfer', TestTransfer);
+    const bytes = '%PDF-1.4 synthetic';
+    const result = attachApprovedResume({ bytesBase64: btoa(bytes), filename: 'resume-v1.pdf', mimeType: 'application/pdf', version: 1 });
+    expect(result.success).toBe(true);
+    expect(selected[0].size).toBe(new TextEncoder().encode(bytes).byteLength);
+    selected = [];
+    expect(attachApprovedResume({ bytesBase64: '%%%malformed%%%', filename: 'resume-v1.pdf', mimeType: 'application/pdf', version: 1 }).success).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   it('returns a controlled failure when the portal refuses the file assignment', () => {
     const input = document.createElement('input'); input.type = 'file'; input.name = 'resume'; document.body.replaceChildren(input);
     Object.defineProperty(input, 'files', { configurable: true, get: () => [], set: () => undefined });

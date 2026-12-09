@@ -44,6 +44,7 @@ app:
   upload-dir: ${UPLOAD_DIR:./data/uploads}
   worker-url: ${WORKER_URL:http://localhost:8000}
   origin: ${APP_ORIGIN:http://localhost:5173}
+  extension-origin: ${APP_EXTENSION_ORIGIN:}
   rate-limit:
     enabled: ${APP_RATE_LIMIT_ENABLED:true}
     auth-max: ${APP_RATE_LIMIT_AUTH_MAX:20}
@@ -54,6 +55,8 @@ app:
     base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
     model: ${OLLAMA_MODEL:qwen2.5:3b}
     timeout-ms: ${LLM_TIMEOUT_MS:30000}
+    retry-count: ${LLM_RETRY_COUNT:1}
+    retry-delay-ms: ${LLM_RETRY_DELAY_MS:500}
     gemini:
       enabled: ${GEMINI_ENABLED:false}
       api-key: ${GEMINI_API_KEY:}

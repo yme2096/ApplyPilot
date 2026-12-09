@@ -1,5 +1,6 @@
 package ai.applypilot.chat;
 
+import ai.applypilot.ai.AiProviderException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -11,6 +12,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicLong;
@@ -56,9 +58,10 @@ class GeminiChatProviderTest {
     }
 
     @Test void parses_structured_function_calls_without_executing_them() {
-        streamBody.set("data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"list_resumes\",\"args\":{}}}]}}]}\n\n");
+        streamBody.set("data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"list_resumes\",\"args\":{}},\"thoughtSignature\":\"synthetic-signature\"}]}}]}\n\n");
         var output = provider.stream("synthetic@example.test", request("Show my resumes"), ignored -> {});
         assertThat(output.functionCalls()).extracting(GeminiChatProvider.FunctionCall::name).containsExactly("list_resumes");
+        assertThat(output.functionCalls().getFirst().thoughtSignature()).isEqualTo("synthetic-signature");
         assertThat(requests).hasValue(1);
     }
 
@@ -72,6 +75,37 @@ class GeminiChatProviderTest {
     @Test void refuses_personal_identifiers_before_network_transmission() {
         assertThat(GeminiChatProvider.containsPersonalIdentifiers("My email is candidate@example.com")).isTrue();
         assertThatThrownBy(() -> provider.stream("synthetic@example.test", request("contact me at person@example.test"), ignored -> {}))
+                .hasMessageContaining("personal data");
+        assertThat(requests).hasValue(0);
+    }
+
+    @Test void permits_opaque_record_ids_in_owner_scoped_tool_responses() {
+        var savedJob = Map.of("id", "7f346c49-0102-4e62-9c86-6409579e128a", "title", "Synthetic Java Internship", "company", "Example Labs");
+        var functionCall = Map.of("functionCall", Map.of("name", "list_saved_jobs", "args", Map.of()), "thoughtSignature", "synthetic-signature");
+        var functionResponse = Map.of("functionResponse", Map.of("name", "list_saved_jobs", "response", Map.of("items", List.of(savedJob))));
+        Map<String, Object> toolTurn = new HashMap<>();
+        toolTurn.put("contents", List.of(
+                Map.of("role", "model", "parts", List.of(functionCall)),
+                Map.of("role", "user", "parts", List.of(functionResponse))));
+        provider.stream("synthetic@example.test", toolTurn, ignored -> {});
+        assertThat(requests).hasValue(1);
+    }
+
+    @Test void still_blocks_personal_identifiers_inside_tool_response_text() {
+        Map<String, Object> toolTurn = new HashMap<>();
+        toolTurn.put("contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("functionResponse",
+                Map.of("name", "get_candidate_profile", "response", Map.of("email", "candidate@example.test")))))));
+        assertThatThrownBy(() -> provider.stream("synthetic@example.test", toolTurn, ignored -> {}))
+                .hasMessageContaining("personal data");
+        assertThat(requests).hasValue(0);
+    }
+
+    @Test void does_not_skip_pii_in_human_readable_fields_ending_with_at() {
+        Map<String, Object> content = new HashMap<>();
+        content.put("chat", "Contact candidate@example.test");
+        Map<String, Object> request = new HashMap<>();
+        request.put("contents", List.of(content));
+        assertThatThrownBy(() -> provider.stream("synthetic@example.test", request, ignored -> {}))
                 .hasMessageContaining("personal data");
         assertThat(requests).hasValue(0);
     }
@@ -98,6 +132,8 @@ class GeminiChatProviderTest {
         Throwable error = catchThrowable(() -> provider.stream("synthetic@example.test", request("safe synthetic request"), ignored -> {}));
         assertThat(error).hasMessageContaining("free-tier quota");
         assertThat(error.getMessage()).doesNotContain("test-secret");
+        assertThat(error).isInstanceOfSatisfying(AiProviderException.class,
+                failure -> assertThat(failure.kind()).isEqualTo(AiProviderException.Kind.QUOTA));
     }
 
     @Test void handles_malformed_stream_frames_as_a_controlled_error() {

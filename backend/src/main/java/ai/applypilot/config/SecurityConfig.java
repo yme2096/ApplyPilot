@@ -18,6 +18,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.cors.CorsConfigurationSource;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Objects;
 
 @Configuration
 public class SecurityConfig {
@@ -27,8 +29,18 @@ public class SecurityConfig {
         return registration;
     }
     @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(12); }
-    @Bean CorsConfigurationSource corsConfigurationSource(@Value("${app.origin}") String origin) {
-        var config = new CorsConfiguration(); config.setAllowedOrigins(List.of(origin));
+    @Bean CorsConfigurationSource corsConfigurationSource(@Value("${app.origin}") String origin,
+                                                            @Value("${app.extension-origin:}") String extensionOrigin) {
+        var allowedOrigins = new ArrayList<String>();
+        allowedOrigins.add(origin);
+        String extension = Objects.requireNonNullElse(extensionOrigin, "").trim();
+        if (!extension.isEmpty()) {
+            if (!extension.matches("^chrome-extension://[a-p]{32}$")) {
+                throw new IllegalArgumentException("APP_EXTENSION_ORIGIN must be one exact Chrome extension origin.");
+            }
+            allowedOrigins.add(extension);
+        }
+        var config = new CorsConfiguration(); config.setAllowedOrigins(List.copyOf(allowedOrigins));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type")); config.setAllowCredentials(true);
         var source = new UrlBasedCorsConfigurationSource(); source.registerCorsConfiguration("/**", config); return source;

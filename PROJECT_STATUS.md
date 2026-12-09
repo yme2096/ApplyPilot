@@ -1,6 +1,6 @@
 # ApplyPilot AI — Project Status
 
-Updated: 2026-12-03
+Updated: 2026-12-09
 
 ## Verified implementation inventory
 
@@ -26,11 +26,14 @@ Updated: 2026-12-03
 
 ### Chat-first product implementation (in progress)
 
-- `ab4d9f0` is the completed chat foundation. This continuation adds the optional synthetic-only Gemini streaming/function-call adapter, owner-scoped chat reads, privacy guards, file-upload controls, exact-version history downloads, and click-to-confirm import/bundle flows. The full chat-first product is NOT COMPLETE.
-- Gemini defaults disabled and requires an exact test-domain allowlist, key, model and explicit enablement. A real-domain account remains denied even if misconfigured in the allowlist. Current environment has no `GEMINI_API_KEY`; live inference is NOT TESTED. Google free-tier use may include prompts/responses for product improvement, so real candidate information is not eligible for transmission.
+- `ab4d9f0` is the completed chat foundation. This continuation adds the synthetic-only Gemini streaming/function-call adapter, owner-scoped chat reads, privacy guards, file-upload controls, exact-version history downloads, and click-to-confirm import/bundle flows. Broader chat-first onboarding/resume customization and full extension context handoff remain IN PROGRESS.
+- **PASS — Live Gemini synthetic test (2026-12-09):** Owner confirmed Google AI Studio Free tier with paid billing off. The configured key returned model metadata and synthetic text generation successfully; ApplyPilot authenticated SSE emitted 3 delta frames, executed owner-scoped `list_saved_jobs`, and completed an assistant reply. The exact allowlisted synthetic account saw AI available; a second synthetic account outside the allowlist saw `geminiAvailable=false`. Real-candidate requests remain denied by exact synthetic-domain allowlisting and PII checks. No key or real candidate content was exposed.
 - Chat uploads route through existing resume/certification APIs; uploads are not included in Gemini prompts. Candidate can retrieve exact historical resume versions and see saved application answer/certification snapshots. Import and DRAFT bundle creation require a candidate confirmation click. Employer submission is never automated.
-- V14 now provides persistent owner-scoped idempotency results for confirmed imports, exact-version bundles, and a bounded set of profile edits. Remaining chat-first implementation includes complete profile/resume onboarding, conversational resume customization/export and broader natural-language discovery, full application tracking actions, and deeper Chrome extension context handoff. An evidence-selected, editable local-Ollama answer composer is implemented in source but its chat UI live generation is NOT TESTED. Existing product screens remain available.
-- Latest targeted backend PASS: `mvn -B "-Dtest=GeminiChatProviderTest,AuthIsolationTest" test` — 33 passed. Frontend full suite PASS: 34 tests across 6 files; chat-specific 13 passed; latest frontend production build passed (1707 modules, 424.05 kB JS before gzip). Extension suite evidence from the prior run: 21 passed and build passed. Coverage includes provider streaming/function calls, synthetic-domain gating, PII guard, timeout/malformed/quota handling, authenticated SSE, action ownership/idempotency, local account tools, import source routing, profile update confirmation, upload retry, evidence editing, exact-version history cards, and extension navigation. Full backend suite was not rerun in this continuation. No primary database or existing user data has been touched.
+- **PASS — Local Ollama:** `qwen2.5:3b` was already installed; no model was downloaded. A synthetic evidence-grounded answer draft returned HTTP 200 through `/api/answer-library/draft` with the exact evidence excerpt cited. A first cold request returned a controlled 503; after a successful local generation/warm-up, retry returned 200. Private resume content stayed on local Ollama.
+- **PASS — Focused backend:** `mvn -B "-Dtest=GeminiChatProviderTest,OllamaLanguageModelProviderTest,AnswerDraftGroundingValidatorTest" test` passed 20/20 before the scanner correction; latest `mvn -B "-Dtest=GeminiChatProviderTest" test` passed 13/13. Tests confirm tool-response UUIDs do not cause false PII blocks, while email text in tool responses and human-readable fields remains blocked. Quota handling was tested with simulated HTTP 429; actual free-tier quota exhaustion was not induced.
+- Chat uploads route through existing resume/certification APIs; uploads are not included in Gemini prompts. Candidate can retrieve exact historical resume versions and see saved application answer/certification snapshots. Import and DRAFT bundle creation require a candidate confirmation click. Employer submission is never automated.
+- **PASS — Data safety:** The API rebuild validated Flyway V14 with no migration pending. The latest paired backup at `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261209-155242-327.manifest.json` validated PostgreSQL dump, resume archive, checksums, and archive listings. It records PostgreSQL 16.15, counts users=64, jobs=122, resumes=29, applications=8, and 21 resume files. Original data volumes remain in use.
+- Manual Chrome popup/auth/ATS/attachment and public deployment remain NOT TESTED. Existing personal-use workflows previously verified remain available; this AI run used only synthetic data.
 
 ### Historical changes in previous continuation
 
@@ -231,3 +234,24 @@ See `PHASE_TEST_REPORT.md`, `PHASE5_READINESS_AUDIT.md`, `SECURITY.md`, and `DEP
 **BLOCKED:** Routine startup correctly refuses to start stale API/web images. The API image was created 2026-11-04 and web image 2026-11-03, both before current source changes. API and web remain unavailable. No rebuild, migration, volume replacement, or data reset was performed. A targeted build of only API and web or current images supplied by the user is needed to continue.
 
 **NOT TESTED:** Current-source runtime workflows, live Gemini inference (billing state unverified), and manual Chrome/ATS workflows. Phase 2 live inference and Phase 3 manual Chrome checks remain not tested. ApplyPilot is not production-ready and no public deployment was made.
+
+## Local personal-use status — 2026-12-09, current
+
+- **PASS:** Authorized API/web images rebuilt from current source; API running Spring Boot 3.5.16 / Java 21. Flyway V14 is current, with no pending migration. Original PostgreSQL, Redis, and resume volumes are in use.
+- **PASS:** Guarded check-only and normal startup passed. Current status script reports all five services healthy, API `http://localhost:8081/api/health` HTTP 200, web `http://localhost:5174/` HTTP 200, PostgreSQL 16.15, Flyway V14, counts users=61/jobs=117/resumes=29/applications=8.
+- **PASS:** Public discovery works against live permitted Arbeitnow and Anthropic Greenhouse APIs after raising the bounded response cap to 12 MB. Current API returned 4 and 25 matches respectively with attribution.
+- **PASS:** Exact resume attachment was exercised in isolated Chromium with synthetic account/form: exact bundle version retrieved, PDF SHA-256 verified after attachment, unrelated selected file preserved, no submit action.
+- **PASS:** Backend 100 tests; frontend 48 tests and production build; extension 24 tests and build. Focused public discovery backend tests 6/6. Isolated Playwright E2E from this continuation series was 6 passed / 1 skipped.
+- **PASS:** New paired backup is verified at `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261209-143943-536.manifest.json`; backup metadata matches current V14/counts.
+- **BLOCKED:** Gemini API key is present in the private environment, but Gemini remains disabled and the synthetic allowlist is empty. No inference was sent because project billing status cannot be confirmed as strictly free.
+- **NOT TESTED:** Manual Chrome profile integration, live employer ATS acceptance, live Ollama generation, and public deployment. No employer submission was made. ApplyPilot is a functioning local personal-use environment, not certified production-ready.
+- **DATA NOTE:** Synthetic test fixtures remain in the primary database; no existing candidate data or files were changed/deleted. Current aggregate counts include the fixtures.
+
+## Local conversational AI increment — 2026-12-09
+
+- **IMPLEMENTED:** Private Ollama chat for accounts outside the Gemini synthetic allowlist, with a structured single-tool planner over a bounded read-only allowlist, owner enforcement, minimized tool summaries, SSE generation, model health reporting and bounded transient retries. Candidate writes remain explicit confirmed actions.
+- **PASS:** Live synthetic chat returned HTTP 200, streamed 26 deltas and completed, persisted its assistant answer, and executed the owner-scoped application-list tool using `qwen2.5:3b`. Targeted backend tests 22/22, frontend tests 49/49, ChatWorkspace 26/26, frontend build, extension tests 24/24/build passed. Guarded startup passed after fixing invariant handling of Docker's UTC image timestamp. Flyway V14 and counts users=64/jobs=122/resumes=29/applications=8 were preserved.
+- **NOT TESTED:** Full regression suites for this increment, personal profile/resume inference through Ollama, live service outage/recovery, manual Chrome/profile and ATS, employer submission, public deployment. Previously tested Gemini stays synthetic-only; no billing change or paid fallback occurred.
+- **STATUS:** Local synthetic chat integration is working. End-to-end daily personal-use acceptance is still pending; ApplyPilot is not marked production-ready.
+- **PASS — isolated browser:** Playwright Chromium displayed the Ollama chat mode and completed an authenticated dashboard stream with HTTP 200; the user's Chrome profile was not used.
+- **PASS — data after tests:** Read-only PostgreSQL query returned users=67, jobs=122, resumes=29, applications=8, conversations=11, Flyway=14. Three synthetic test accounts and chat threads remain; no existing candidate records or documents were changed/deleted.

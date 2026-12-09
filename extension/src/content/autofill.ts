@@ -246,8 +246,18 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
   });
 }
 
-export function attachApprovedResume(msg: { bytes?: ArrayBuffer; filename?: string; mimeType?: string; version?: number }): { success: boolean; filename?: string; version?: number; error?: string } {
-  if (!(msg.bytes instanceof ArrayBuffer) || !msg.bytes.byteLength || msg.bytes.byteLength > 15 * 1024 * 1024 || !Number.isInteger(msg.version)) {
+export function attachApprovedResume(msg: { bytes?: ArrayBuffer; bytesBase64?: string; filename?: string; mimeType?: string; version?: number }): { success: boolean; filename?: string; version?: number; error?: string } {
+  let bytes: Uint8Array;
+  try {
+    if (msg.bytes instanceof ArrayBuffer) bytes = new Uint8Array(msg.bytes);
+    else if (typeof msg.bytesBase64 === 'string' && msg.bytesBase64.length <= Math.ceil(15 * 1024 * 1024 / 3) * 4) {
+      const binary = atob(msg.bytesBase64);
+      bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    } else throw new Error('Invalid resume payload');
+  } catch {
+    return { success: false, error: 'The selected resume file could not be verified. Attach it manually.' };
+  }
+  if (!bytes.byteLength || bytes.byteLength > 15 * 1024 * 1024 || !Number.isInteger(msg.version)) {
     return { success: false, error: 'The selected resume file could not be verified. Attach it manually.' };
   }
   if (!['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(msg.mimeType || '')) {
@@ -260,13 +270,14 @@ export function attachApprovedResume(msg: { bytes?: ArrayBuffer; filename?: stri
   if (input.files?.length) return { success: false, error: 'A file is already selected. ApplyPilot preserved it; review or replace it manually.' };
   const filename = String(msg.filename || `resume-v${msg.version}.${msg.mimeType === 'application/pdf' ? 'pdf' : 'docx'}`).replace(/[\\/\r\n"]/g, '_').slice(0, 120);
   try {
-    const file = new File([msg.bytes], filename, { type: msg.mimeType });
+    const fileBytes = bytes.slice().buffer as ArrayBuffer;
+    const file = new File([fileBytes], filename, { type: msg.mimeType });
     const transfer = new DataTransfer();
     transfer.items.add(file);
     input.files = transfer.files;
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    const attached = input.files?.length === 1 && input.files[0].name === filename && input.files[0].size === msg.bytes.byteLength;
+    const attached = input.files?.length === 1 && input.files[0].name === filename && input.files[0].size === bytes.byteLength;
     return attached ? { success: true, filename, version: msg.version } : { success: false, error: 'The portal did not confirm the selected resume. Attach it manually.' };
   } catch {
     return { success: false, error: 'This portal does not permit programmatic file attachment. Attach the approved version manually.' };

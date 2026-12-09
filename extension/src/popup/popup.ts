@@ -30,6 +30,19 @@ async function initialize(): Promise<void> {
     if (jobChatUrl) void chrome.tabs.create({ url: jobChatUrl });
   });
 
+  // The unauthenticated view returns below, so its login handler must be bound
+  // before the account-state branch.
+  el<HTMLFormElement>('login-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    loginError.textContent = 'Connecting to local ApplyPilot…';
+    const email = el<HTMLInputElement>('login-email').value.trim();
+    const passwordInput = el<HTMLInputElement>('login-pass');
+    const result = await chrome.runtime.sendMessage({ type: 'LOGIN', email, password: passwordInput.value });
+    passwordInput.value = '';
+    loginError.textContent = result.success ? 'Connected. Reopen the extension to continue.' : (result.error || 'Sign in failed.');
+    if (result.success) window.location.reload();
+  });
+
   const authStatus = await chrome.runtime.sendMessage({ type: 'GET_AUTH_STATUS' });
   authSection.style.display = authStatus.authenticated ? 'none' : 'block';
   mainSection.style.display = authStatus.authenticated ? 'block' : 'none';
@@ -111,7 +124,7 @@ async function initialize(): Promise<void> {
       const file = await chrome.runtime.sendMessage({ type: 'GET_APPROVED_RESUME', bundleId: selected.id });
       if (!file?.success) throw new Error(file?.error || 'The approved resume could not be retrieved.');
       if (!matchesBundleResume(selected, file)) throw new Error('The returned resume version did not match the selected bundle.');
-      const result = await chrome.tabs.sendMessage(currentTabId, { type: 'ATTACH_APPROVED_RESUME', bytes: file.bytes, filename: file.filename, mimeType: file.mimeType, version: file.version });
+      const result = await chrome.tabs.sendMessage(currentTabId, { type: 'ATTACH_APPROVED_RESUME', bytesBase64: file.bytesBase64, filename: file.filename, mimeType: file.mimeType, version: file.version });
       feedback.textContent = result?.success
         ? `Resume v${result.version} attached and confirmed by the page as ${result.filename}. Review it before proceeding.`
         : (result?.error || 'The portal did not confirm attachment. Attach the selected version manually.');
@@ -120,17 +133,6 @@ async function initialize(): Promise<void> {
     } finally {
       updateReadyState();
     }
-  });
-
-  el<HTMLFormElement>('login-form').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    loginError.textContent = 'Connecting to local ApplyPilot…';
-    const email = el<HTMLInputElement>('login-email').value.trim();
-    const passwordInput = el<HTMLInputElement>('login-pass');
-    const result = await chrome.runtime.sendMessage({ type: 'LOGIN', email, password: passwordInput.value });
-    passwordInput.value = '';
-    loginError.textContent = result.success ? 'Connected. Reopen the extension to continue.' : (result.error || 'Sign in failed.');
-    if (result.success) window.location.reload();
   });
 
   el<HTMLButtonElement>('logout-btn').addEventListener('click', async () => {

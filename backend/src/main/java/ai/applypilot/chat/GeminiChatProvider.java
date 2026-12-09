@@ -72,14 +72,37 @@ public class GeminiChatProvider {
         return EMAIL.matcher(text).find() || PHONE.matcher(text).find() || SENSITIVE_INTRO.matcher(text).find() || SENSITIVE_LABEL.matcher(text).find();
     }
 
+    private boolean containsPersonalIdentifiersInPayload(JsonNode node, String fieldName) {
+        if (node == null || node.isNull()) return false;
+        if (node.isObject()) {
+            var fields = node.fields();
+            while (fields.hasNext()) {
+                var field = fields.next();
+                String name = field.getKey().toLowerCase(Locale.ROOT);
+                // Opaque identifiers and dates are machine metadata, not candidate prose. Scanning
+                // UUIDs as phone numbers blocked valid, owner-scoped function-call continuations.
+                boolean opaqueId = name.equals("id") || name.endsWith("_id") || Set.of("userid", "candidateid", "jobid", "resumeid", "sourceid", "applicationid", "bundleid", "conversationid", "messageid").contains(name);
+                boolean dateMetadata = name.equals("version") || name.endsWith("_date") || Set.of("createdat", "updatedat", "postedat", "savedat", "expiresat", "completedat", "scheduledat", "retrievedat", "issuedate", "expirationdate", "startdate", "enddate").contains(name);
+                if (opaqueId || dateMetadata) continue;
+                if (containsPersonalIdentifiersInPayload(field.getValue(), field.getKey())) return true;
+            }
+            return false;
+        }
+        if (node.isArray()) {
+            for (JsonNode child : node) if (containsPersonalIdentifiersInPayload(child, fieldName)) return true;
+            return false;
+        }
+        return node.isTextual() && containsPersonalIdentifiers(node.asText());
+    }
+
     public ModelOutput stream(String email, Map<String, Object> request, Consumer<String> onText) {
         if (!isEnabledFor(email)) throw new AiProviderException(AiProviderException.Kind.DISABLED, "Gemini is disabled for this account.");
         Object contents = request.get("contents");
         if (!(contents instanceof List<?> list) || list.isEmpty()) throw new AiProviderException(AiProviderException.Kind.INVALID_RESPONSE, "Gemini request is incomplete.");
         for (Object item : list) {
             try {
-                String serialized = mapper.writeValueAsString(item);
-                if (containsPersonalIdentifiers(serialized)) throw new AiProviderException(AiProviderException.Kind.DISABLED, "This request contains personal data and was not sent to Gemini.");
+                JsonNode content = mapper.valueToTree(item);
+                if (containsPersonalIdentifiersInPayload(content, null)) throw new AiProviderException(AiProviderException.Kind.DISABLED, "This request contains personal data and was not sent to Gemini.");
             } catch (AiProviderException ex) { throw ex; }
             catch (Exception ex) { throw new AiProviderException(AiProviderException.Kind.INVALID_RESPONSE, "Gemini request is invalid.", ex); }
         }
@@ -92,8 +115,13 @@ public class GeminiChatProvider {
             HttpResponse<Stream<String>> response = client.send(httpRequest, HttpResponse.BodyHandlers.ofLines());
             try (Stream<String> lines = response.body()) {
                 if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                    if (response.statusCode() == 429) {
+                        throw new AiProviderException(AiProviderException.Kind.QUOTA, "Gemini free-tier quota or rate limit was reached.");
+                    }
+                    if (response.statusCode() == 400) {
+                        throw new AiProviderException(AiProviderException.Kind.INVALID_RESPONSE, "Gemini rejected the request (HTTP 400).");
+                    }
                     throw new AiProviderException(AiProviderException.Kind.UNAVAILABLE,
-                            response.statusCode() == 429 ? "Gemini free-tier quota or rate limit was reached." :
                             response.statusCode() == 404 ? "The configured Gemini model is unavailable." : "Gemini is temporarily unavailable.");
                 }
                 StringBuilder text = new StringBuilder();
@@ -102,7 +130,11 @@ public class GeminiChatProvider {
                         .filter(data -> !data.isBlank() && !data.equals("[DONE]"))
                         .forEach(data -> consumeEvent(data, text, calls, onText));
                 if (text.isEmpty() && calls.isEmpty()) throw new AiProviderException(AiProviderException.Kind.INVALID_RESPONSE, "Gemini returned no usable content.");
-                List<FunctionCall> functionCalls = calls.entrySet().stream().map(e -> new FunctionCall(e.getKey(), e.getValue())).toList();
+                List<FunctionCall> functionCalls = calls.entrySet().stream().map(e -> {
+                    JsonNode part = e.getValue();
+                    JsonNode call = part.path("functionCall");
+                    return new FunctionCall(e.getKey(), call.path("args"), part.path("thoughtSignature").asText(null));
+                }).toList();
                 return new ModelOutput(text.toString(), functionCalls);
             }
         } catch (AiProviderException ex) { throw ex; }
@@ -121,11 +153,11 @@ public class GeminiChatProvider {
                 if (!token.isEmpty()) { text.append(token); onText.accept(token); }
                 JsonNode call = part.path("functionCall");
                 String name = call.path("name").asText("");
-                if (!name.isBlank()) calls.put(name, call.path("args").isObject() ? call.path("args") : mapper.createObjectNode());
+                if (!name.isBlank()) calls.put(name, part.deepCopy());
             }
         } catch (Exception ex) { throw new AiProviderException(AiProviderException.Kind.INVALID_RESPONSE, "Gemini returned a malformed streaming response.", ex); }
     }
 
-    public record FunctionCall(String name, JsonNode arguments) {}
+    public record FunctionCall(String name, JsonNode arguments, String thoughtSignature) {}
     public record ModelOutput(String text, List<FunctionCall> functionCalls) {}
 }

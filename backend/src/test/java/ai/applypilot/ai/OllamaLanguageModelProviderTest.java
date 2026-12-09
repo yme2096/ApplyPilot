@@ -22,6 +22,7 @@ class OllamaLanguageModelProviderTest {
     private final AtomicReference<String> requestPath = new AtomicReference<>("");
     private final AtomicReference<String> requestBody = new AtomicReference<>("");
     private final AtomicInteger responseStatus = new AtomicInteger(200);
+    private final AtomicInteger requestCount = new AtomicInteger();
     private final AtomicInteger delayMs = new AtomicInteger(0);
     private HttpServer server;
     private ExecutorService executor;
@@ -33,15 +34,25 @@ class OllamaLanguageModelProviderTest {
         server.setExecutor(executor);
         server.createContext("/api/chat", exchange -> {
             requestPath.set(exchange.getRequestURI().getPath());
-            requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            String posted = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            requestBody.set(posted);
+            int call = requestCount.incrementAndGet();
             if (delayMs.get() > 0) {
                 try { Thread.sleep(delayMs.get()); }
                 catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
             }
-            byte[] body = responseStatus.get() == 200
-                ? mapper.writeValueAsBytes(java.util.Map.of("message", java.util.Map.of("content", content.get())))
+            int status = responseStatus.get() == 503 && call > 1 ? 200 : responseStatus.get();
+            boolean stream = posted.contains("\"stream\":true");
+            byte[] body = status == 200
+                ? (stream ? ("{\"message\":{\"content\":\"Local \"},\"done\":false}\n{\"message\":{\"content\":\"response\"},\"done\":true}\n").getBytes(StandardCharsets.UTF_8)
+                    : mapper.writeValueAsBytes(java.util.Map.of("message", java.util.Map.of("content", content.get()))))
                 : mapper.writeValueAsBytes(java.util.Map.of("error", "model not found"));
-            exchange.sendResponseHeaders(responseStatus.get(), body.length);
+            exchange.sendResponseHeaders(status, stream ? 0 : body.length);
+            try (var output = exchange.getResponseBody()) { output.write(body); }
+        });
+        server.createContext("/api/tags", exchange -> {
+            byte[] body = mapper.writeValueAsBytes(java.util.Map.of("models", java.util.List.of(java.util.Map.of("name", "qwen2.5:3b"))));
+            exchange.sendResponseHeaders(200, body.length);
             try (var output = exchange.getResponseBody()) { output.write(body); }
         });
         server.start();
@@ -105,6 +116,28 @@ class OllamaLanguageModelProviderTest {
             .isInstanceOf(AiProviderException.class)
             .extracting(ex -> ((AiProviderException) ex).kind()).isEqualTo(AiProviderException.Kind.INVALID_RESPONSE);
         assertThat(requestPath.get()).isEmpty();
+    }
+
+    @Test
+    void retries_one_transient_service_unavailable_response() {
+        responseStatus.set(503);
+        var result = provider("ollama", "qwen2.5:3b", 5000).generateJson("system", "user");
+        assertThat(result.path("answer").asText()).isEqualTo("Grounded draft");
+        assertThat(requestCount.get()).isEqualTo(2);
+    }
+
+    @Test
+    void streams_local_tokens_from_ollama_ndjson() {
+        var tokens = new java.util.ArrayList<String>();
+        provider("ollama", "qwen2.5:3b", 5000).streamText("system", "private synthetic prompt", tokens::add);
+        assertThat(tokens).containsExactly("Local ", "response");
+        assertThat(requestBody.get()).contains("\"stream\":true", "private synthetic prompt");
+    }
+
+    @Test
+    void health_check_requires_the_configured_model_to_be_installed() {
+        assertThat(provider("ollama", "qwen2.5:3b", 5000).isAvailable()).isTrue();
+        assertThat(provider("ollama", "missing:latest", 5000).isAvailable()).isFalse();
     }
 
     private OllamaLanguageModelProvider provider(String name, String model, long timeoutMs) {

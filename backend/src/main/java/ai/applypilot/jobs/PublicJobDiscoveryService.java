@@ -22,7 +22,10 @@ import java.util.regex.Pattern;
 @Service
 public class PublicJobDiscoveryService {
     private static final URI SOURCE = URI.create("https://www.arbeitnow.com/api/job-board-api");
-    private static final int MAX_BYTES = 2_000_000;
+    // Current official public feeds are larger than 2 MB (Arbeitnow ~5 MB and
+    // some Greenhouse boards ~10 MB). Keep a strict ceiling while allowing
+    // these bounded JSON responses to be searched locally.
+    private static final int MAX_BYTES = 12_000_000;
     private static final Pattern EMAIL = Pattern.compile("(?i)\\b[^\\s@]+@[^\\s@]+\\.[^\\s@]+\\b");
     private static final Pattern PHONE = Pattern.compile("(?<!\\w)(?:\\+?\\d[\\d(). -]{7,}\\d)(?!\\w)");
     private static final Pattern BOARD_SLUG = Pattern.compile("[A-Za-z0-9_-]{1,100}");
