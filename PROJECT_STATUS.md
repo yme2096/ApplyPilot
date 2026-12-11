@@ -2,6 +2,16 @@
 
 Updated: 2026-12-09
 
+## Local QA continuation — 2026-12-11
+
+- **IMPLEMENTED:** Fixed collapsed mobile navigation label bleed and added Playwright regression coverage.
+- **PASS:** Local frontend image rebuilt and only web container recreated; configured frontend returned HTTP 200. Existing API/database/Redis/worker services and data volumes were not restarted or reset.
+- **PASS:** Backend 106, frontend 49, extension 24, worker 4, isolated browser 6 plus 1 skipped, isolated recovery 7. Paired restore verified with 28 matching resume file hashes. Bounded synthetic performance measurements are in `QA_TEST_MATRIX.md`.
+- **IN PROGRESS:** Formal startup/release QA. 197 unique automated cases produced 196 pass, one source-dependent skipped, zero fail. This is not full release acceptance.
+- **NOT TESTED:** 50-prompt AI acceptance campaign; three full simulated application journeys with historical file hashes verified after restart; manual Chrome extension/live ATS; complete document corpus and PDF visual review; full accessibility/theme sweep; host CPU/RAM and sustained usage; broad security fuzzing.
+- **LIMITED PERSONAL USE:** Tested local preparation workflows operate. Always review job source and generated documents/answers, and submit manually. No employer application was submitted. The app is not certified for universal ATS compatibility or commercial production.
+- QA matrix, defect log, final assessment and user guide: `QA_TEST_MATRIX.md`, `QA_DEFECTS.md`, `QA_FINAL_REPORT.md`, and `PERSONAL_USER_GUIDE.md`.
+
 ## Verified implementation inventory
 
 - React, TypeScript, Vite, Spring Boot, PostgreSQL/Flyway, Redis, a Python document worker, Docker Compose, and an MV3 extension are present.
@@ -255,3 +265,12 @@ See `PHASE_TEST_REPORT.md`, `PHASE5_READINESS_AUDIT.md`, `SECURITY.md`, and `DEP
 - **STATUS:** Local synthetic chat integration is working. End-to-end daily personal-use acceptance is still pending; ApplyPilot is not marked production-ready.
 - **PASS — isolated browser:** Playwright Chromium displayed the Ollama chat mode and completed an authenticated dashboard stream with HTTP 200; the user's Chrome profile was not used.
 - **PASS — data after tests:** Read-only PostgreSQL query returned users=67, jobs=122, resumes=29, applications=8, conversations=11, Flyway=14. Three synthetic test accounts and chat threads remain; no existing candidate records or documents were changed/deleted.
+
+## Current local personal-use checkpoint — 2026-12-11
+
+- **PASS:** Current source API/web images run using the existing PostgreSQL, Redis, and resume volumes. PostgreSQL 16.15 / Flyway V14 remain current.
+- **PASS:** Live synthetic workflow: profile, permitted public job discovery, synthetic resume upload and worker parsing, job save/match, resume tailoring/PDF export, READY preparation bundle, PREPARING application snapshots, exact historical PDF download/hash validation, and reuse of the exact resume version across a second distinct-company application record.
+- **PASS:** Full backend regression 106/106. Extension tests 24/24 and build passed. Ollama is available; simulated transient 503 recovery, timeout, missing model, and malformed response cases passed in provider tests. The active Ollama service was not interrupted.
+- **PASS:** New paired backup validated at `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261211-132037-874.manifest.json`. Current counts users=71/jobs=126/resumes=33/applications=12; Flyway V14; resume archive file count=28.
+- **NOT TESTED:** Manual Chrome installation/popup/authentication and live ATS autofill/file acceptance remain unverified. Prior isolated Chromium attachment tests are automated-only. Physical Ollama outage/restart recovery was not performed. No employer application was submitted.
+- **STATUS:** Local workflows tested with synthetic data are operational. For real daily use, install/verify the extension manually if desired and keep AI processing local through Ollama. Gemini's synthetic-only restriction remains. Phase 3 manual Chrome checks remain pending; this is not a production-readiness claim.

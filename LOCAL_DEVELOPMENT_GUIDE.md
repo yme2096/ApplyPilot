@@ -2,6 +2,12 @@
 
 This guide is for the existing Windows/Compose development setup. ApplyPilot is not production-ready. The commands preserve the named PostgreSQL, Redis, and resume volumes; routine shutdown uses `stop`, never volume removal.
 
+## QA update — 2026-12-11
+
+The comprehensive local QA pass fixed the mobile collapsed-nav label and rebuilt only the web image. `http://localhost:5174/` returned HTTP 200. Backend 106, frontend 49, extension 24, worker 4, browser E2E 6 passed / 1 skipped, and isolated recovery 7 passed. The existing paired backup restored successfully into separate QA volumes and all 28 document hashes matched. See `QA_FINAL_REPORT.md` for exact test scope, performance and remaining NOT TESTED items. Full release acceptance is not complete.
+
+Use `PERSONAL_USER_GUIDE.md` for the daily workflow and unpacked extension folder. The restore-test volumes contain private backup copies and are intentionally retained. Do not delete or prune them without a separate safe review.
+
 ## Prerequisites and first setup
 
 - Windows 10/11, Docker Desktop with the Linux engine, PowerShell, Java 21, Maven 3.9+, Node.js 20+, and Git.
@@ -70,7 +76,7 @@ For a new restore drill, use a new timestamped volume name that does not already
 - **Docker Engine unavailable:** Open Docker Desktop and wait until Engine is running; rerun the status script. The startup script does not launch Docker Desktop or reset containers.
 - **Primary volume missing:** Stop. Do not let Compose create an empty replacement. Inspect Docker Desktop's volume list and recover from a verified backup only into a new isolated target.
 - **Backup invalid or missing:** Startup stops before starting the API. Preserve the archive and inspect it; create a fresh backup from the running original database before any migration.
-- **Database version is not V11:** Startup starts only the existing PostgreSQL/Redis/worker services and stops before API startup. Verify schema history and create a current verified backup before planning any migration.
+- **Database version is not V14:** Startup starts only the existing PostgreSQL/Redis/worker services and stops before API startup. Verify schema history and create a current verified backup before planning any migration.
 - **API or web health timeout:** Run the status script. Inspect logs only after redacting email addresses, tokens, resume contents, answer text, and credentials. Do not include `.env` in diagnostic output.
 - **Port conflict:** Check only the documented loopback ports. Do not change database ports or volume names without reviewing the Compose configuration and current clients.
 
@@ -114,3 +120,15 @@ Non-Gemini accounts now use the installed local `qwen2.5:3b` model when `/api/ta
 The startup guard was corrected to compare Docker's parsed UTC image timestamp without converting it through the Windows regional date format. Current live synthetic chat returned HTTP 200, streamed 26 deltas, persisted a response and executed an owner-scoped read tool. Full evidence is in [PHASE_TEST_REPORT.md](PHASE_TEST_REPORT.md). Manual Chrome and employer portal checks remain **NOT TESTED**.
 
 After the three synthetic chat/browser checks, current PostgreSQL counts are users=67, jobs=122, resumes=29, applications=8, and conversations=11 at Flyway V14. Those three synthetic users/threads remain in the database for audit; all existing user records, resumes, and document volumes were preserved.
+
+## Current personal workflow verification — 2026-12-11
+
+The current local stack uses PostgreSQL 16.15 / Flyway V14 and the original named volumes. Authenticated synthetic workflow checks passed: profile read/update; live permitted public job search; fictional PDF upload and document-worker text extraction; saved-job match; tailored resume versioning and PDF export; READY preparation bundle; PREPARING application history with exact resume ID/version and answer-evidence snapshot; and download/hash verification of that exact historical PDF. A second distinct public posting reused the same exact resume version in a separate PREPARING application. No employer form was submitted.
+
+Latest post-check counts are users=71, jobs=126, resumes=33, applications=12. These include synthetic test accounts, jobs, resumes and application records. A paired backup created after the checks is `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261211-132037-874.manifest.json`; archive validation and SHA-256 checks passed. Keep the backup folder private.
+
+### Chrome extension
+
+The exact unpacked extension folder is `C:\Users\hp\Downloads\ApplyPilot\extension` (the folder containing `manifest.json`). To install manually, open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select that folder. After rebuilding the extension, use its **Reload** button. Sign in through the popup with the local ApplyPilot account, prepare and approve a job-specific READY bundle in ApplyPilot, open a supported application form, review the mappings and exact resume version, then choose **Prepare fields for final review** or **Attach approved resume version**. Review all fields and submit manually on the employer site. Do not use a real employer portal as a test target.
+
+Current automated extension tests/build pass, and prior isolated Chromium testing verified exact-version attachment and preservation of an already selected file. Installation in the existing Chrome profile, popup/session handling, and live employer ATS acceptance are still **NOT TESTED**; do not treat automated browser results as live Chrome compatibility.

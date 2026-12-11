@@ -114,6 +114,9 @@ test('authenticated Applications workspace fits mobile, tablet, and desktop view
     await expect(page.getByRole('main')).toBeVisible();
     const width = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
     expect(width.content).toBeLessThanOrEqual(width.viewport + 2);
+    if (viewport.width <= 680) {
+      await expect(page.locator('.sidebar .navitem').filter({ hasText: 'Job discovery' }).locator('.navcount')).toBeHidden();
+    }
   }
 });
 

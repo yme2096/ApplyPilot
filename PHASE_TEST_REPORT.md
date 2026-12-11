@@ -2,6 +2,17 @@
 
 Updated: 2026-12-09
 
+## Comprehensive local QA continuation — 2026-12-11
+
+- **PASS:** Backend `mvn -B test`: 106 passed, 0 failed/errors/skipped. Frontend `npm test -- --run`: 7 files / 49 passed. Extension `npm test -- --run`: 24 passed; build passed. Worker `python -m unittest -v test_app` in a read-only, network-disabled helper: 4 passed.
+- **PASS:** Isolated Playwright E2E: 6 passed, 0 failed, 1 skipped. The live Greenhouse source check was skipped because its public posting was unavailable/no import was returned. Isolated recovery suite: 7 passed. E2E and recovery used only `applypilot-e2e-*` volumes.
+- **PASS:** Full frontend production build passed (1708 modules; JS 450.57 kB / 136.11 kB gzip; CSS 38.36 kB / 9.16 kB gzip). `docker compose build web` passed; only the web service was recreated. `http://localhost:5174/` returned HTTP 200.
+- **FIXED / PASS RETEST:** Mobile collapsed navigation showed an “Explore” label due to nested `.navcount` text remaining visible. Added a narrow viewport CSS rule and regression assertion. Targeted authenticated Applications Playwright test passed 1/1; mobile screenshot recaptured. First HTTP probe used the wrong port (3000); configured port 5174 returned 200.
+- **PASS:** Isolated paired restore using the existing manifest `applypilot-20261211-132037-874.manifest.json`. Restored PostgreSQL 16.15/Flyway V14 and record counts users=71/jobs=126/resumes=33/applications=12. The 28 resume files matched original relative paths, sizes, and SHA-256; original resume volume was unchanged. Successful and partial restore-test volumes remain isolated and retained.
+- **PASS — bounded performance:** Isolated 250-job test: login p50/p95 374.23/529.39 ms (max 915.79 ms); profile 15.44/21.40 ms; resume metadata 15.73/24.04 ms; job listing p95 135.97 ms; matching p95 40.28 ms; dashboard p95 17.88 ms; bulk preparation for 25 jobs 820.98 ms. Not production SLAs.
+- **TOTAL:** 197 unique automated cases, 196 pass, 1 skipped, 0 failed; one targeted browser test was executed again after the fix and passed (198 executions). See `QA_TEST_MATRIX.md` and `QA_FINAL_REPORT.md` for scope and limitations.
+- **NOT TESTED:** Requested 50 distinct AI prompt campaign; three complete simulated-submission and post-restart historical resume journeys; manual Chrome popup/auth/live ATS; broad document edge-case corpus; full keyboard/theme/accessibility audit; CPU/RAM/sustained session/AI TTFT; comprehensive security fuzzing. Do not treat this report as full release acceptance.
+
 | Area | Result | Evidence |
 |---|---|---|
 | Password-reset route and missing SMTP response | PASS | `mvn test -Dtest=AuthIsolationTest#password_reset_request_without_smtp_returns_503`: 1 test passed after allowing the Spring `/error` dispatch. Docker API returned matching 503 responses for both known and unknown addresses while SMTP was unconfigured. |
@@ -486,3 +497,26 @@ The first application status integration attempt returned HTTP 500 because the H
 - **PASS:** `scripts/Backup-ApplyPilot.ps1` created and validated a fresh paired backup at `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261209-155242-327.manifest.json`. PostgreSQL 16.15/Flyway V14; counts users=64, jobs=122, resumes=29, applications=8; database `pg_restore --list` and resume `tar` validation passed; 21 resume files recorded. Both SHA-256 hashes are in the local manifest.
 - **PASS — data safety:** Only authorized synthetic account(s), fictional jobs, conversations and a fictional project were added. Existing real candidate records/resumes and named volumes were not changed or deleted.
 - **NOT TESTED:** Manual Chrome profile popup/session, live employer ATS and employer file attachment in a real portal. This run made no Chrome profile changes. Actual employer application submission was not attempted.
+
+## Personal-use end-to-end continuation — 2026-12-11
+
+### Live synthetic-account workflow
+
+- **PASS:** Registered isolated `@example.test` accounts using generated credentials (not printed). Authenticated `GET /api/profile` returned HTTP 200; `PUT /api/profile` returned HTTP 200 and persisted a fictional 2028 graduation profile.
+- **PASS:** Authenticated `POST /api/jobs/discover` returned HTTP 200 from the permitted public Arbeitnow feed with `stale=false`: 3 `java internship` matches. A subsequent `software internship` query returned HTTP 200 and yielded a second distinct-company posting. Observed records included “Software Engineer, Internship” at Palantir and “Intern Solutions Engineer - DACH (AI x Greentech)” at Reonic. These are public listings only; ApplyPilot did not apply or assert candidate eligibility.
+- **PASS:** Synthetic PDF uploaded via `POST /api/resumes` (HTTP 201, 894 bytes). `GET /api/resumes` and `GET /api/resumes/{id}/versions` returned HTTP 200; the document worker extracted the synthetic candidate and Spring Boot evidence markers.
+- **PASS:** Public posting was saved (`POST /api/jobs`, HTTP 201) and matching returned HTTP 200 with score 42. `POST /api/resumes/{id}/versions/1/tailor` created version 2; PDF export returned version 3. The exported file downloaded with HTTP 200, a `%PDF-` signature, and SHA-256 equal to version metadata.
+- **PASS:** A version-3 READY preparation bundle was created and individually approved. `POST /api/applications` created a `PREPARING` history record (HTTP 201), with the exact resume ID/version and evidence-bearing answer snapshot. Authenticated application list/dashboard counts agreed.
+- **PASS:** A second distinct public-company posting had its own preparation bundle and answer snapshot while reusing the exact same resume ID/version 3. Both records remained `PREPARING`; nothing was marked `APPLIED`, no employer portal was opened, and no application was submitted.
+- **PASS:** `GET /api/conversations/ai-status` returned HTTP 200 with `provider=ollama`, `ollamaAvailable=true`. Prior live synthetic Ollama generation remains documented above; it was not repeated here.
+- **PASS — retained-data protection:** Existing records and original volumes were left in place. New fictional test rows remain in the database; current read-only counts are users=71, jobs=126, resumes=33, applications=12; Flyway V14.
+- **PASS — paired backup after test data:** `scripts/Backup-ApplyPilot.ps1` validated a new custom-format PostgreSQL dump (`pg_restore --list`) and read-only resume-volume archive. Manifest: `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261211-132037-874.manifest.json`; PostgreSQL 16.15 / Flyway 14, counts above, 28 files. DB SHA-256 `bb9293b1779827cfa6b065e7e42779c137e7e312b9def84fe5ea8ab146450640`; resume archive SHA-256 `b776bba4c1a36913adca6655bb9b95407f24bacc9821479612985afe9b77134e`. Script confirmed both archives and checksums valid.
+
+### Targeted regression and remaining browser/AI checks
+
+- **PASS:** Full backend regression `mvn -B test` on Java 21 / Spring Boot 3.5.16: 106 tests, 0 failures, 0 errors, 0 skipped. Ollama provider tests in this run cover disabled/missing-model behavior, malformed response, timeout, a transient HTTP 503 followed by successful retry, local NDJSON streaming, and model-aware health. No provider outage was induced against the active local Ollama process.
+- **PASS:** Extension `npm test -- --run`: 2 test files, 24 tests passed. `npm run build`: TypeScript checks and extension bundle compilation passed.
+- **PASS — prior isolated browser evidence:** The 2026-12-09 ephemeral Chromium integration test attached the exact approved resume version, verified SHA-256 against the API download, preserved a separately selected file, and did not submit. This was not a Chrome profile or employer portal test.
+- **NOT TESTED:** Manually loading the extension into the user's Chrome profile, popup authentication/session expiry, or live employer ATS autofill/attachment. Extension automated suite passes; real Chrome compatibility is unverified.
+- **NOT TESTED:** A physical Ollama outage/restart/recovery during a live request. Controlled provider tests verify timeout and one transient 503 retry; non-AI workflows were not interrupted.
+- **NOT TESTED:** A second real-person application or employer submission. The two application records above are synthetic `PREPARING` history only.

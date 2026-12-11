@@ -1,5 +1,16 @@
 # ApplyPilot launch progress
 
+## Comprehensive startup QA continuation — 2026-12-11
+
+- **FIXED:** Mobile collapsed nav leaked “Explore” label from the nested `.navcount`; CSS now hides the label on narrow screens. Added Playwright regression assertion.
+- **PASS:** Targeted authenticated mobile Applications browser test passed after the fix. Full frontend suite passed 49/49. Rebuilt only the main web image and recreated only the web container; `http://localhost:5174/` returned HTTP 200. An initial probe at port 3000 was the wrong port and refused connection; Compose publishes 5174.
+- **PASS:** Backend 106/106, frontend 49/49, extension 24/24 and build, worker 4/4, isolated Playwright 6 passed / 1 skipped, isolated recovery 7/7. Unique automated cases 197: 196 passed, one skipped, zero failed; targeted UI regression was rerun once and passed.
+- **PASS:** Existing paired backup restored to isolated QA volumes; PostgreSQL 16.15 / Flyway V14 and counts users=71/jobs=126/resumes=33/applications=12. All 28 document paths, sizes and SHA-256 hashes matched. Original resume volume remained unchanged. Successful and failed/partial QA restore volumes are retained and contain private copied data; no cleanup was performed.
+- **PASS — bounded perf:** 250 synthetic jobs; login p50/p95 374.23/529.39 ms, profile 15.44/21.40 ms, resume metadata 15.73/24.04 ms, job list p95 135.97 ms, match p95 40.28 ms, dashboard p95 17.88 ms, 25-job bulk 820.98 ms. CPU/RAM, sustained load, app startup, AI TTFT, parsing and PDF timing NOT TESTED.
+- **Prior live synthetic workflow reused:** Public job discovery, PDF parse, matching, tailoring/export, exact version/answer snapshots, two company-specific PREPARING records, historical PDF hash integrity and local Ollama status are recorded in `PHASE_TEST_REPORT.md`. No employer submission occurred.
+- **NOT TESTED / release gates remain:** 50 distinct chat prompts with state assertions; three full simulated application journeys with history/reuse hashes after restart; manual Chrome popup/ATS; broad document edge corpus/visual PDF coverage; complete accessibility/theme pass; host resources/sustained use; broad security fuzz. Live Greenhouse browser E2E was skipped due source unavailability. See `QA_FINAL_REPORT.md`.
+- **VERDICT:** Tested local personal-use workflows are operational within the recorded scope. Full QA release acceptance is **NOT READY** because required acceptance evidence remains untested. Continue with the 50-prompt local Ollama campaign and historical-hash restart journeys; then isolated Chrome verification.
+
 ## Baseline at commit `ab4d9f0` (historical)
 
 **Repository:** `C:\Users\hp\Downloads\ApplyPilot`
@@ -275,3 +286,15 @@ Run `./scripts/Start-ApplyPilot.ps1` from the repository root, then open `http:/
 - **NOT TESTED:** Full backend regression suite for this increment, complete real-candidate job-to-review workflow, real-candidate Ollama prompt, live Ollama outage recovery, manual Chrome/ATS compatibility, employer submission, and public deployment. Gemini remains synthetic-account-only; real quota exhaustion was not induced.
 - **PASS — browser/data:** Isolated Playwright Chromium displayed local Ollama mode and completed an authenticated streamed dashboard prompt (HTTP 200) without touching the user's Chrome profile. Read-only counts after synthetic tests: users=67/jobs=122/resumes=29/applications=8/conversations=11, Flyway V14. Three synthetic accounts/threads are retained.
 - **NEXT:** Complete a candidate-supervised dry run of public job discovery through DRAFT review; do not submit externally. Keep manual Chrome checks pending.
+
+## Personal-use workflow continuation — 2026-12-11
+
+- **PASS:** Rebuilt and started current API/web images following verified backup protection; original PostgreSQL, Redis, and resume volumes were preserved. PostgreSQL 16.15 / Flyway V14.
+- **PASS:** Live synthetic profile GET/PUT; permitted public Arbeitnow searches returned 3 `java internship` postings and a distinct-company result from a `software internship` search. Listings were source-attributed; no candidate eligibility was invented.
+- **PASS:** Synthetic PDF upload (HTTP 201) was parsed by the document worker; owned resume listing and versions returned HTTP 200. A discovered job was saved and matched (score 42); tailoring created version 2 and PDF export created downloadable version 3.
+- **PASS:** Candidate-approved synthetic READY bundle and `PREPARING` application preserved exact resume ID/version and answer evidence snapshot. A second distinct-company `PREPARING` application reused the same exact version with its own answer snapshot. No employer form was submitted or marked APPLIED.
+- **PASS:** Historical version download returned a valid PDF whose SHA-256 matched version metadata. Ollama AI status reports local provider available; prior live synthetic generation is recorded above. Active Ollama was not stopped.
+- **PASS:** Full backend regression 106/106. Extension suite 24/24 and build passed. Ollama provider tests cover simulated transient 503 retry, timeout, missing model, malformed JSON, and streaming.
+- **PASS:** A fresh paired backup after the synthetic workflow was created and validated: `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261211-132037-874.manifest.json`, PostgreSQL 16.15/Flyway V14, users=71/jobs=126/resumes=33/applications=12, resume file count=28, `pg_restore --list` and tar/checksum verification passed.
+- **NOT TESTED:** Existing Chrome profile installation, popup authentication/session expiry, live employer ATS behavior, physical Ollama outage/restart, or real employer submission. Prior isolated Chromium attachment evidence is automated-only and is not live Chrome verification.
+- **MANUAL CHROME CHECK:** To verify Chrome, open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `C:\Users\hp\Downloads\ApplyPilot\extension` (the folder containing `manifest.json`). A human must review any live Chrome/ATS interaction; this run did not change the Chrome profile.
