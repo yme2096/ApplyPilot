@@ -15,7 +15,7 @@ Previously accepted automated baseline: **197** unique cases (196 passed, 1 skip
 
 | Suite | Actual result |
 |---|---|
-| Backend `mvn -B test` (Java 21 / Spring Boot 3.5.16) | 106 passed, 0 failed, 0 errors, 0 skipped |
+| Backend `mvn -B test` (Java 21 / Spring Boot 3.5.16) | Latest: 113 passed, 0 failed, 0 errors, 0 skipped (baseline run: 106 passed) |
 | Frontend `npm test -- --run` | 7 files, 49 passed |
 | Extension `npm test -- --run` | 24 passed; production build passed |
 | Worker `python -m unittest -v test_app` in read-only, network-disabled helper | 4 passed |
