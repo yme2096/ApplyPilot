@@ -1,0 +1,133 @@
+{
+  "status": "PASS",
+  "completedJourneys": 1,
+  "journeys": [
+    {
+      "journey": 1,
+      "candidate": "synthetic",
+      "blockers": [],
+      "steps": [
+        {
+          "name": "registration_profile_confirmation",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "graduationYear": 2028
+          }
+        },
+        {
+          "name": "resume_upload_parse_and_primary_hash",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "resumeId": "77aec687-668e-4274-8239-b05bc0179a29",
+            "version": 1,
+            "sha256": "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+            "parsedEvidence": "fictional Java/Spring/SQL task-tracker text"
+          }
+        },
+        {
+          "name": "public_job_discovery",
+          "status": "PASS",
+          "evidence": {
+            "source": "Arbeitnow",
+            "retrievedAt": "2026-12-11T14:49:52.503560602Z",
+            "title": "Senior Software Engineer, Cloud Connectivity",
+            "applicationUrl": "https://www.arbeitnow.com/jobs/companies/rivianvwtech/senior-software-engineer-cloud-connectivity-berlin-216201"
+          }
+        },
+        {
+          "name": "matching_eligibility",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              200,
+              201,
+              200
+            ],
+            "jobId": "734330d3-14c7-4752-a7ac-882be7c539e2",
+            "title": "Senior Software Engineer, Cloud Connectivity",
+            "eligibility": "UNKNOWN",
+            "matched": [
+              "Java"
+            ],
+            "missing": [
+              "Microservices",
+              "Kubernetes",
+              "Docker",
+              "AWS"
+            ]
+          }
+        },
+        {
+          "name": "review_tailor_export_hash_integrity",
+          "status": "PASS",
+          "evidence": {
+            "sourceVersion": 1,
+            "reviewedVersion": 2,
+            "tailoredVersion": 3,
+            "exportedVersion": 4,
+            "originalSha256BeforeAfter": [
+              "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+              "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a"
+            ],
+            "tailoredSha256": "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+            "exportedPdfSha256": "ed4a56426354fbc69b214eba32781b233020375e494d90dfea9876d92bd0e124",
+            "pdfSignature": "%PDF-"
+          }
+        },
+        {
+          "name": "candidate_approval_application_snapshot",
+          "status": "PASS",
+          "evidence": {
+            "bundleId": "65a1e2ef-916a-4b81-a901-5b4fd2b6b2d5",
+            "applicationId": "fde28d75-d658-4ed0-b646-32a859bb4e33",
+            "bundleStatus": "READY",
+            "resumeId": "77aec687-668e-4274-8239-b05bc0179a29",
+            "resumeVersion": 4,
+            "answerSnapshotMatches": true,
+            "status": "SAVED"
+          }
+        },
+        {
+          "name": "historical_retrieval_reuse_and_simulated_submission",
+          "status": "PASS",
+          "evidence": {
+            "applicationId": "fde28d75-d658-4ed0-b646-32a859bb4e33",
+            "historyTool": "get_resume_versions",
+            "historySha256": "ed4a56426354fbc69b214eba32781b233020375e494d90dfea9876d92bd0e124",
+            "simulatedConfirmation": true,
+            "employerSubmission": false,
+            "reusedApplicationId": "80b8a1de-8158-4b62-b77d-4598df909290",
+            "reusedResumeVersion": 4,
+            "reusedFileSha256": "ed4a56426354fbc69b214eba32781b233020375e494d90dfea9876d92bd0e124",
+            "reusedForDifferentJob": true
+          }
+        },
+        {
+          "name": "api_restart_persistence",
+          "status": "PASS",
+          "evidence": {
+            "loginHttp": 200,
+            "applicationsSurvived": [
+              "fde28d75-d658-4ed0-b646-32a859bb4e33",
+              "80b8a1de-8158-4b62-b77d-4598df909290"
+            ],
+            "historicalResumeSha256": "ed4a56426354fbc69b214eba32781b233020375e494d90dfea9876d92bd0e124",
+            "expectedHistoricalSha256": "ed4a56426354fbc69b214eba32781b233020375e494d90dfea9876d92bd0e124",
+            "originalResumeSha256": "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+            "expectedOriginalSha256": "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+            "databaseOrResumeVolumesRestarted": false
+          }
+        }
+      ],
+      "status": "PASS"
+    }
+  ]
+}

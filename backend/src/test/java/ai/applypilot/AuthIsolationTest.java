@@ -10,6 +10,7 @@ import ai.applypilot.resume.ResumeVersionRepository;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -32,6 +33,7 @@ class AuthIsolationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired ResumeRepository resumes;
     @Autowired ResumeVersionRepository resumeVersions;
+    @Value("${spring.mvc.async.request-timeout}") java.time.Duration asyncRequestTimeout;
     @MockitoSpyBean JobIngestionService ingestion;
     @MockitoSpyBean PublicJobDiscoveryService publicDiscovery;
 
@@ -126,6 +128,73 @@ class AuthIsolationTest {
         assertThat(deleted.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM conversation_messages WHERE conversation_id=?", Integer.class, java.util.UUID.fromString(id))).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email=?", Integer.class, emailA)).isEqualTo(1);
+    }
+
+    @Test void chat_can_retrieve_exact_owned_resume_version_history_without_cross_user_disclosure() throws Exception {
+        String email = "resumehistory_" + System.nanoTime() + "@test.com";
+        String token = register(email);
+        String otherToken = register("resumehistoryother_" + System.nanoTime() + "@test.com");
+        var headers = bearer(token); headers.setContentType(MediaType.APPLICATION_JSON);
+        var created = rest.exchange(base() + "/api/conversations", HttpMethod.POST, new HttpEntity<>(java.util.Map.of(), headers), String.class);
+        String conversationId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(created.getBody()).path("id").asText();
+        java.util.UUID userId = jdbc.queryForObject("SELECT id FROM users WHERE email=?", java.util.UUID.class, email);
+        var resume = resumes.save(new ResumeEntity(userId, "fictional-resume.pdf", userId + "/fictional-resume.pdf", "b".repeat(64), "application/pdf", 64));
+        var version = new ResumeVersionEntity(resume.getId(), 1, userId + "/fictional-resume.pdf", "b".repeat(64));
+        version.applyParsed("Fictional synthetic candidate evidence.", java.util.Map.of("fixture", true), java.util.List.of(java.util.Map.of("source", "synthetic")));
+        resumeVersions.save(version);
+
+        var own = rest.exchange(base() + "/api/conversations/" + conversationId + "/messages", HttpMethod.POST,
+                new HttpEntity<>(java.util.Map.of("content", "Show the resume version history for " + resume.getId()), headers), String.class);
+        assertThat(own.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var ownJson = new com.fasterxml.jackson.databind.ObjectMapper().readTree(own.getBody());
+        assertThat(ownJson.path("toolExecutions").get(0).path("toolName").asText()).isEqualTo("get_resume_versions");
+        assertThat(ownJson.path("toolExecutions").get(0).path("result").toString()).contains(resume.getId().toString(), "version", "b".repeat(64));
+
+        var foreignConversation = rest.exchange(base() + "/api/conversations", HttpMethod.POST,
+                new HttpEntity<>(java.util.Map.of(), bearer(otherToken)), String.class);
+        String foreignConversationId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(foreignConversation.getBody()).path("id").asText();
+        var foreign = rest.exchange(base() + "/api/conversations/" + foreignConversationId + "/messages", HttpMethod.POST,
+                new HttpEntity<>(java.util.Map.of("content", "Show the resume version history for " + resume.getId()), bearer(otherToken)), String.class);
+        assertThat(foreign.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(foreign.getBody()).doesNotContain("get_resume_versions", "b".repeat(64), "fictional-resume.pdf");
+    }
+
+    @Test void async_stream_timeout_exceeds_configured_local_ai_provider_timeout() {
+        assertThat(asyncRequestTimeout).isGreaterThan(java.time.Duration.ofMillis(90_000));
+    }
+
+    @Test void chat_selects_the_expected_profile_job_dashboard_and_followup_read_tools() throws Exception {
+        String email = "chatintent_" + System.nanoTime() + "@test.com";
+        String token = register(email);
+        var headers = bearer(token); headers.setContentType(MediaType.APPLICATION_JSON);
+        var profile = rest.exchange(base() + "/api/profile", HttpMethod.PUT, new HttpEntity<>(java.util.Map.of(
+                "fullName", "Fictional Intent Candidate", "location", "Synthetic City", "graduationYear", 2028,
+                "preferredRoles", java.util.List.of("Java Intern"), "preferredLocations", java.util.List.of("Remote")), headers), String.class);
+        assertThat(profile.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var job = rest.exchange(base() + "/api/jobs", HttpMethod.POST, new HttpEntity<>(java.util.Map.of(
+                "title", "Fictional Java Intern", "company", "Synthetic Intent Lab", "description", "Java and SQL",
+                "jobUrl", "https://example.test/intent-" + System.nanoTime()), headers), String.class);
+        assertThat(job.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var conversation = rest.exchange(base() + "/api/conversations", HttpMethod.POST,
+                new HttpEntity<>(java.util.Map.of(), headers), String.class);
+        String id = new com.fasterxml.jackson.databind.ObjectMapper().readTree(conversation.getBody()).path("id").asText();
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var expected = java.util.Map.of(
+                "What information have I saved about myself?", "get_candidate_profile",
+                "Which jobs have I saved?", "list_saved_jobs",
+                "Show my application dashboard", "get_application_dashboard",
+                "How many tracked applications do I have?", "get_application_dashboard",
+                "Do I have any unread alerts?", "list_notifications",
+                "Retrieve the followups on my applications.", "list_followups");
+        for (var entry : expected.entrySet()) {
+            var result = rest.exchange(base() + "/api/conversations/" + id + "/messages", HttpMethod.POST,
+                    new HttpEntity<>(java.util.Map.of("content", entry.getKey()), headers), String.class);
+            assertThat(result.getStatusCode()).as(entry.getKey()).isEqualTo(HttpStatus.OK);
+            var execution = mapper.readTree(result.getBody()).path("toolExecutions").get(0);
+            assertThat(execution.path("toolName").asText()).as(entry.getKey()).isEqualTo(entry.getValue());
+            if (entry.getValue().equals("get_candidate_profile")) assertThat(execution.path("result").path("full_name").asText()).isEqualTo("Fictional Intent Candidate");
+            if (entry.getValue().equals("list_saved_jobs")) assertThat(execution.path("result").toString()).contains("Synthetic Intent Lab");
+        }
     }
 
     @Test void confirmed_chat_actions_are_owner_scoped_persistent_and_idempotent() throws Exception {

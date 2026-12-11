@@ -187,20 +187,22 @@ describe('portal detection and safe field preparation', () => {
     vi.unstubAllGlobals();
   });
 
-  it('prevents selecting already-submitted jobs and collapses duplicate READY bundles', () => {
+  it('keeps reviewed bundles attachable while preventing submitted jobs and duplicate job bundles', () => {
     const bundle = (id: string, jobId: string, status: ApplicationBundleData['status']) => ({
       id, jobId, jobTitle: 'Engineer', company: 'Example', status, applicationAnswers: []
     }) as ApplicationBundleData;
     const available = selectableBundles([
       bundle('ready-a', 'job-a', 'READY'), bundle('ready-b', 'job-a', 'READY'),
-      bundle('ready-c', 'job-b', 'READY'), bundle('submitted-b', 'job-b', 'SUBMITTED_BY_CANDIDATE')
+      bundle('ready-c', 'job-b', 'READY'), bundle('in-review-c', 'job-c', 'IN_REVIEW'),
+      bundle('in-review-c-duplicate', 'job-c', 'IN_REVIEW'), bundle('submitted-b', 'job-b', 'SUBMITTED_BY_CANDIDATE')
     ]);
-    expect(available.map((item) => item.id)).toEqual(['ready-a']);
+    expect(available.map((item) => item.id)).toEqual(['ready-a', 'in-review-c']);
   });
 
   it('requires exact bundle, resume ID, and version match before attachment proceeds', () => {
     const bundle = { id: 'bundle-a', jobId: 'job-a', jobTitle: 'Engineer', company: 'Example', resumeId: 'resume-a', resumeVersionNumber: 4, status: 'READY', applicationAnswers: [] } as ApplicationBundleData;
     expect(matchesBundleResume(bundle, { success: true, bundleId: 'bundle-a', resumeId: 'resume-a', version: 4 })).toBe(true);
+    expect(matchesBundleResume({ ...bundle, status: 'IN_REVIEW' }, { success: true, bundleId: 'bundle-a', resumeId: 'resume-a', version: 4 })).toBe(true);
     expect(matchesBundleResume(bundle, { success: true, bundleId: 'bundle-a', resumeId: 'resume-a', version: 3 })).toBe(false);
     expect(matchesBundleResume(bundle, { success: true, bundleId: 'bundle-a', resumeId: 'resume-b', version: 4 })).toBe(false);
   });

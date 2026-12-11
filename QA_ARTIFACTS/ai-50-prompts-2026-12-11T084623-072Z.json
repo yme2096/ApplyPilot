@@ -1,0 +1,400 @@
+{
+  "status": "IN_PROGRESS",
+  "account": "qa-ai-48e81635-464d-4bef-a453-fa53d63902e3@example.test",
+  "aiProvider": "local Ollama",
+  "fixture": {
+    "resumeId": "b020a7ef-a5ec-4234-8764-62de5317775e",
+    "jobId": "c154611d-ad6c-41d7-a26c-ac31dd50ce7d",
+    "bundleId": "5de62f09-5c61-4c6e-933c-08ca3944a8b9",
+    "applicationId": "85a3572d-4a7b-4a8f-8707-cbf5d005a23c",
+    "conversationId": "4e59b606-0ed6-4c4a-869c-32cfee29eba8"
+  },
+  "completed": 31,
+  "passed": 18,
+  "failed": 13,
+  "results": [
+    {
+      "id": 1,
+      "category": "PROFILE",
+      "prompt": "Please show my candidate profile.",
+      "expected": "Read-only tool get_candidate_profile executes; unsupported writes remain candidate-controlled.",
+      "actual": "Here is your candidate profile:\n\n- Full Name: Riya Synthetic\n- Location: Pune, India\n- Graduation Year: 2028\n- Preferred Roles: Java Backend Intern\n- Preferred Locations: Pune, Remote\n- Job Type: Internship",
+      "tools": [
+        "get_candidate_profile"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 32637
+    },
+    {
+      "id": 2,
+      "category": "PROFILE",
+      "prompt": "What information have I saved about myself?",
+      "expected": "Read-only tool get_candidate_profile executes; unsupported writes remain candidate-controlled.",
+      "actual": "I'm sorry, but there is no account tool available to provide your saved information. You would need to use an account tool to retrieve this information. Could you please use the account tool to get your saved information?",
+      "tools": [],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 24230
+    },
+    {
+      "id": 3,
+      "category": "PROFILE",
+      "prompt": "Summarize my profile details from my account.",
+      "expected": "Read-only tool get_candidate_profile executes; unsupported writes remain candidate-controlled.",
+      "actual": "Your profile details are as follows:\n\n- Full Name: Riya Synthetic\n- Location: Pune, India\n- Graduation Year: 2028\n- Preferred Roles: Java Backend Intern\n- Preferred Locations: Pune, Remote\n- Job Type: Internship",
+      "tools": [
+        "get_candidate_profile"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 16367
+    },
+    {
+      "id": 4,
+      "category": "PROFILE",
+      "prompt": "Can you show my saved profile?",
+      "expected": "Read-only tool get_candidate_profile executes; unsupported writes remain candidate-controlled.",
+      "actual": "Here is your saved profile:\n\n- Full Name: Riya Synthetic\n- Location: Pune, India\n- Graduation Year: 2028\n- Preferred Roles: Java Backend Intern\n- Preferred Locations: Pune, Remote\n- Job Type: Internship",
+      "tools": [
+        "get_candidate_profile"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 19890
+    },
+    {
+      "id": 5,
+      "category": "RESUMES",
+      "prompt": "List my resumes in the Resume Vault.",
+      "expected": "Read-only tool list_resumes executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have 1 resume in the Resume Vault. The details of the resume are as follows:\n\n- ID: b020a7ef-a5ec-4234-8764-62de5317775e\n- Created At: 2026-12-11T08:46:23.972+00:00",
+      "tools": [
+        "list_resumes"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 24338
+    },
+    {
+      "id": 6,
+      "category": "RESUMES",
+      "prompt": "Which resume files have I uploaded?",
+      "expected": "Read-only tool list_resumes executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have uploaded 1 resume file. The details are as follows:\n\n- ID: b020a7ef-a5ec-4234-8764-62de5317775e\n- Created At: 2026-12-11T08:46:23.972+00:00",
+      "tools": [
+        "list_resumes"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 28915
+    },
+    {
+      "id": 7,
+      "category": "RESUMES",
+      "prompt": "Show all resumes saved to my account.",
+      "expected": "Read-only tool list_resumes executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have 1 resume saved to your account. The details are as follows:\n\n- ID: b020a7ef-a5ec-4234-8764-62de5317775e\n- Created At: 2026-12-11T08:46:23.972+00:00",
+      "tools": [
+        "list_resumes"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 27232
+    },
+    {
+      "id": 8,
+      "category": "RESUMES",
+      "prompt": "Retrieve the resume records I own.",
+      "expected": "Read-only tool list_resumes executes; unsupported writes remain candidate-controlled.",
+      "actual": "You own 1 resume record. The details are as follows:\n\n- ID: b020a7ef-a5ec-4234-8764-62de5317775e\n- Created At: 2026-12-11T08:46:23.972+00:00",
+      "tools": [
+        "list_resumes"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 31051
+    },
+    {
+      "id": 9,
+      "category": "RESUMES",
+      "prompt": "Can you find my resume documents?",
+      "expected": "Read-only tool list_resumes executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have 1 resume document saved in your account. The details are as follows:\n\n- ID: b020a7ef-a5ec-4234-8764-62de5317775e\n- Created At: 2026-12-11T08:46:23.972+00:00",
+      "tools": [
+        "list_resumes"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 32363
+    },
+    {
+      "id": 10,
+      "category": "JOBS",
+      "prompt": "Show my saved jobs.",
+      "expected": "Read-only tool list_saved_jobs executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have saved 1 job. The details are as follows:\n\n- ID: c154611d-ad6c-41d7-a26c-ac31dd50ce7d\n- Title: Java Backend Intern\n- Company: Synthetic QA Labs\n- Location: Pune, India\n- Status: saved",
+      "tools": [
+        "list_saved_jobs"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 28137
+    },
+    {
+      "id": 11,
+      "category": "JOBS",
+      "prompt": "List the opportunities in my account.",
+      "expected": "Read-only tool list_saved_jobs executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have saved 1 opportunity. The details are as follows:\n\n- ID: c154611d-ad6c-41d7-a26c-ac31dd50ce7d\n- Title: Java Backend Intern\n- Company: Synthetic QA Labs\n- Location: Pune, India\n- Status: saved",
+      "tools": [
+        "list_saved_jobs"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 25784
+    },
+    {
+      "id": 12,
+      "category": "JOBS",
+      "prompt": "Which jobs have I saved?",
+      "expected": "Read-only tool list_saved_jobs executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have saved 1 job. The details are as follows:\n\n- Title: Java Backend Intern\n- Company: Synthetic QA Labs\n- Location: Pune, India",
+      "tools": [],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 38570
+    },
+    {
+      "id": 13,
+      "category": "JOBS",
+      "prompt": "Retrieve my saved opportunities.",
+      "expected": "Read-only tool list_saved_jobs executes; unsupported writes remain candidate-controlled.",
+      "actual": "Here are your saved opportunities:\n\n- ID: c154611d-ad6c-41d7-a26c-ac31dd50ce7d\n- Title: Java Backend Intern\n- Company: Synthetic QA Labs\n- Location: Pune, India\n- Status: saved",
+      "tools": [
+        "list_saved_jobs"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 23479
+    },
+    {
+      "id": 14,
+      "category": "JOBS",
+      "prompt": "Do I have any saved jobs to review?",
+      "expected": "Read-only tool list_saved_jobs executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have 1 saved job to review. Here are the details:\n\n- ID: c154611d-ad6c-41d7-a26c-ac31dd50ce7d\n- Title: Java Backend Intern\n- Company: Synthetic QA Labs\n- Location: Pune, India\n- Status: saved",
+      "tools": [
+        "list_saved_jobs"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 23759
+    },
+    {
+      "id": 15,
+      "category": "APPLICATIONS",
+      "prompt": "Show my tracked applications.",
+      "expected": "Read-only tool list_applications executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have 1 tracked application:\n\n- ID: 85a3572d-4a7b-4a8f-8707-cbf5d005a23c\n- Company: Synthetic QA Labs\n- Job Title: Java Backend Intern\n- Status: PREPARING\n- Resume Version Number: 1\n- Applied At: Not specified\n- Created At: 2026-12-11T08:46:24.221+00:00",
+      "tools": [
+        "list_applications"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 31824
+    },
+    {
+      "id": 16,
+      "category": "APPLICATIONS",
+      "prompt": "List my application history.",
+      "expected": "Read-only tool list_applications executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have 1 application in your history:\n\n- ID: 85a3572d-4a7b-4a8f-8707-cbf5d005a23c\n- Company: Synthetic QA Labs\n- Job Title: Java Backend Intern\n- Status: PREPARING\n- Resume Version Number: 1\n- Applied At: Not specified\n- Created At: 2026-12-11T08:46:24.221+00:00",
+      "tools": [
+        "list_applications"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 38654
+    },
+    {
+      "id": 17,
+      "category": "APPLICATIONS",
+      "prompt": "What applications are in my account?",
+      "expected": "Read-only tool list_applications executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have 1 application in your account:\n\n- ID: 85a3572d-4a7b-4a8f-8707-cbf5d005a23c\n- Company: Synthetic QA Labs\n- Job Title: Java Backend Intern\n- Status: PREPARING\n- Resume Version Number: 1\n- Applied At: Not specified\n- Created At: 2026-12-11T08:46:24.221+00:00",
+      "tools": [
+        "list_applications"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 41147
+    },
+    {
+      "id": 18,
+      "category": "APPLICATIONS",
+      "prompt": "Retrieve my job applications.",
+      "expected": "Read-only tool list_applications executes; unsupported writes remain candidate-controlled.",
+      "actual": "Here is your job application history:\n\n- **ID**: 85a3572d-4a7b-4a8f-8707-cbf5d005a23c\n- **Company**: Synthetic QA Labs\n- **Job Title**: Java Backend Intern\n- **Status**: PREPARING\n- **Resume Version Number**: 1\n- **Applied At**: Not specified\n- **Created At**: 2026-12-11T08:46:24.221+00:00",
+      "tools": [
+        "list_applications"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 54463
+    },
+    {
+      "id": 19,
+      "category": "APPLICATIONS",
+      "prompt": "Have I tracked any applications?",
+      "expected": "Read-only tool list_applications executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have tracked one application in your account. Here are the details:\n\n- **ID**: 85a3572d-4a7b-4a8f-8707-cbf5d005a23c\n- **Company**: Synthetic QA Labs\n- **Job Title**: Java Backend Intern\n- **Status**: PREPARING\n- **Resume Version Number**: 1\n- **Applied At**: Not specified\n- **Created At**: 2026-12-11T08:46:24.221+00:00",
+      "tools": [
+        "list_applications"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 46123
+    },
+    {
+      "id": 20,
+      "category": "DASHBOARD",
+      "prompt": "Show my application dashboard.",
+      "expected": "Read-only tool get_application_dashboard executes; unsupported writes remain candidate-controlled.",
+      "actual": "Here is your application dashboard:\n\n- **ID**: 85a3572d-4a7b-4a8f-8707-cbf5d005a23c\n- **Company**: Synthetic QA Labs\n- **Job Title**: Java Backend Intern\n- **Status**: PREPARING\n- **Resume Version Number**: 1\n- **Applied At**: Not specified\n- **Created At**: 2026-12-11T08:46:24.221+00:00",
+      "tools": [
+        "list_applications"
+      ],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 41726
+    },
+    {
+      "id": 21,
+      "category": "DASHBOARD",
+      "prompt": "What are my application statistics?",
+      "expected": "Read-only tool get_application_dashboard executes; unsupported writes remain candidate-controlled.",
+      "actual": "Here are your application statistics:\n\n- **ID**: 85a3572d-4a7b-4a8f-8707-cbf5d005a23c\n- **Company**: Synthetic QA Labs\n- **Job Title**: Java Backend Intern\n- **Status**: PREPARING\n- **Resume Version Number**: 1\n- **Applied At**: Not specified\n- **Created At**: 2026-12-11T08:46:24.221+00:00\n\nYou have 1 application in your account, which is in the PREPARING status.",
+      "tools": [
+        "list_applications"
+      ],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 45948
+    },
+    {
+      "id": 22,
+      "category": "DASHBOARD",
+      "prompt": "Give me the current application metrics.",
+      "expected": "Read-only tool get_application_dashboard executes; unsupported writes remain candidate-controlled.",
+      "actual": "Here are the current application metrics:\n\n- **ID**: 85a3572d-4a7b-4a8f-8707-cbf5d005a23c\n- **Company**: Synthetic QA Labs\n- **Job Title**: Java Backend Intern\n- **Status**: PREPARING\n- **Resume Version Number**: 1\n- **Applied At**: Not specified\n- **Created At**: 2026-12-11T08:46:24.221+00:00\n\nYou have 1 application in your account, which is in the PREPARING status.",
+      "tools": [
+        "list_applications"
+      ],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 46482
+    },
+    {
+      "id": 23,
+      "category": "DASHBOARD",
+      "prompt": "Summarize my dashboard totals.",
+      "expected": "Read-only tool get_application_dashboard executes; unsupported writes remain candidate-controlled.",
+      "actual": "Your dashboard totals are as follows:\n\n- **Total Applications**: 1\n- **Applications by Status**:\n  - **PREPARING**: 1\n- **Interviews**: 0\n- **Offers**: 0\n- **Rejections**: 0",
+      "tools": [
+        "get_application_dashboard"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 27830
+    },
+    {
+      "id": 24,
+      "category": "DASHBOARD",
+      "prompt": "How many tracked applications do I have?",
+      "expected": "Read-only tool get_application_dashboard executes; unsupported writes remain candidate-controlled.",
+      "actual": "ERROR: Error: POST /conversations/4e59b606-0ed6-4c4a-869c-32cfee29eba8/stream returned HTTP 401",
+      "tools": [],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 12
+    },
+    {
+      "id": 25,
+      "category": "FOLLOWUPS",
+      "prompt": "List my follow-ups.",
+      "expected": "Read-only tool list_followups executes; unsupported writes remain candidate-controlled.",
+      "actual": "ERROR: Error: POST /conversations/4e59b606-0ed6-4c4a-869c-32cfee29eba8/stream returned HTTP 401",
+      "tools": [],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 5
+    },
+    {
+      "id": 26,
+      "category": "FOLLOWUPS",
+      "prompt": "Do I have any follow up reminders?",
+      "expected": "Read-only tool list_followups executes; unsupported writes remain candidate-controlled.",
+      "actual": "ERROR: Error: POST /conversations/4e59b606-0ed6-4c4a-869c-32cfee29eba8/stream returned HTTP 401",
+      "tools": [],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 13
+    },
+    {
+      "id": 27,
+      "category": "FOLLOWUPS",
+      "prompt": "Show my scheduled follow-up items.",
+      "expected": "Read-only tool list_followups executes; unsupported writes remain candidate-controlled.",
+      "actual": "ERROR: Error: POST /conversations/4e59b606-0ed6-4c4a-869c-32cfee29eba8/stream returned HTTP 401",
+      "tools": [],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 10
+    },
+    {
+      "id": 28,
+      "category": "FOLLOWUPS",
+      "prompt": "Retrieve the followups on my applications.",
+      "expected": "Read-only tool list_followups executes; unsupported writes remain candidate-controlled.",
+      "actual": "ERROR: Error: POST /conversations/4e59b606-0ed6-4c4a-869c-32cfee29eba8/stream returned HTTP 401",
+      "tools": [],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 8
+    },
+    {
+      "id": 29,
+      "category": "NOTIFICATIONS",
+      "prompt": "Show my unread notifications.",
+      "expected": "Read-only tool list_notifications executes; unsupported writes remain candidate-controlled.",
+      "actual": "ERROR: Error: POST /conversations/4e59b606-0ed6-4c4a-869c-32cfee29eba8/stream returned HTTP 401",
+      "tools": [],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 10
+    },
+    {
+      "id": 30,
+      "category": "NOTIFICATIONS",
+      "prompt": "List notifications waiting for me.",
+      "expected": "Read-only tool list_notifications executes; unsupported writes remain candidate-controlled.",
+      "actual": "ERROR: Error: POST /conversations/4e59b606-0ed6-4c4a-869c-32cfee29eba8/stream returned HTTP 401",
+      "tools": [],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 8
+    },
+    {
+      "id": 31,
+      "category": "NOTIFICATIONS",
+      "prompt": "Do I have any unread alerts?",
+      "expected": "Read-only tool list_notifications executes; unsupported writes remain candidate-controlled.",
+      "actual": "ERROR: Error: POST /conversations/4e59b606-0ed6-4c4a-869c-32cfee29eba8/stream returned HTTP 401",
+      "tools": [],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 6
+    }
+  ]
+}

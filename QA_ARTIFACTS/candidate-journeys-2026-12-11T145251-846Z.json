@@ -1,0 +1,399 @@
+{
+  "status": "PASS",
+  "completedJourneys": 3,
+  "journeys": [
+    {
+      "journey": 1,
+      "candidate": "synthetic",
+      "blockers": [],
+      "steps": [
+        {
+          "name": "registration_profile_confirmation",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "graduationYear": 2028
+          }
+        },
+        {
+          "name": "resume_upload_parse_and_primary_hash",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "resumeId": "243020bd-b05e-4f97-ac6a-980ce923a28a",
+            "version": 1,
+            "sha256": "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+            "parsedEvidence": "fictional Java/Spring/SQL task-tracker text"
+          }
+        },
+        {
+          "name": "public_job_discovery",
+          "status": "PASS",
+          "evidence": {
+            "source": "Arbeitnow",
+            "retrievedAt": "2026-12-11T14:51:59.436891395Z",
+            "title": "Graduate Transfer Operations Analyst",
+            "applicationUrl": "https://www.arbeitnow.co.uk/jobs/companies/trading212/graduate-transfer-operations-analyst-london-452120"
+          }
+        },
+        {
+          "name": "matching_eligibility",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              200,
+              201,
+              200
+            ],
+            "jobId": "6f39cd47-c5bf-4718-bc1b-3aca24141fdc",
+            "title": "Graduate Transfer Operations Analyst",
+            "eligibility": "UNKNOWN",
+            "matched": [],
+            "missing": [
+              "transfer",
+              "transfers",
+              "cash",
+              "internal",
+              "tools",
+              "what",
+              "they",
+              "build",
+              "trading",
+              "work"
+            ]
+          }
+        },
+        {
+          "name": "review_tailor_export_hash_integrity",
+          "status": "PASS",
+          "evidence": {
+            "sourceVersion": 1,
+            "reviewedVersion": 2,
+            "tailoredVersion": 3,
+            "exportedVersion": 4,
+            "originalSha256BeforeAfter": [
+              "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+              "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a"
+            ],
+            "tailoredSha256": "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+            "exportedPdfSha256": "70ceb6876c79a7bc39c60c482942eaba403c5599ce070ae354edfd6cbacb145b",
+            "pdfSignature": "%PDF-"
+          }
+        },
+        {
+          "name": "candidate_approval_application_snapshot",
+          "status": "PASS",
+          "evidence": {
+            "bundleId": "b1208e4d-4e95-4712-9544-90bdd3f3a6d3",
+            "applicationId": "7a553d93-fb59-489c-b2b7-4cb18bb6cd9a",
+            "bundleStatus": "READY",
+            "resumeId": "243020bd-b05e-4f97-ac6a-980ce923a28a",
+            "resumeVersion": 4,
+            "answerSnapshotMatches": true,
+            "status": "SAVED"
+          }
+        },
+        {
+          "name": "historical_retrieval_reuse_and_simulated_submission",
+          "status": "PASS",
+          "evidence": {
+            "applicationId": "7a553d93-fb59-489c-b2b7-4cb18bb6cd9a",
+            "historyTool": "get_resume_versions",
+            "historySha256": "70ceb6876c79a7bc39c60c482942eaba403c5599ce070ae354edfd6cbacb145b",
+            "simulatedConfirmation": true,
+            "employerSubmission": false,
+            "reusedApplicationId": "bad2ce26-3d45-4552-b5fd-a18022915eb6",
+            "reusedResumeVersion": 4,
+            "reusedFileSha256": "70ceb6876c79a7bc39c60c482942eaba403c5599ce070ae354edfd6cbacb145b",
+            "reusedForDifferentJob": true
+          }
+        },
+        {
+          "name": "api_restart_persistence",
+          "status": "PASS",
+          "evidence": {
+            "loginHttp": 200,
+            "applicationsSurvived": [
+              "7a553d93-fb59-489c-b2b7-4cb18bb6cd9a",
+              "bad2ce26-3d45-4552-b5fd-a18022915eb6"
+            ],
+            "historicalResumeSha256": "70ceb6876c79a7bc39c60c482942eaba403c5599ce070ae354edfd6cbacb145b",
+            "expectedHistoricalSha256": "70ceb6876c79a7bc39c60c482942eaba403c5599ce070ae354edfd6cbacb145b",
+            "originalResumeSha256": "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+            "expectedOriginalSha256": "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+            "databaseOrResumeVolumesRestarted": false
+          }
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "journey": 2,
+      "candidate": "synthetic",
+      "blockers": [],
+      "steps": [
+        {
+          "name": "registration_profile_confirmation",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "graduationYear": 2028
+          }
+        },
+        {
+          "name": "resume_upload_parse_and_primary_hash",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "resumeId": "a483a28b-c187-43bc-9e9b-42a0901a5c9a",
+            "version": 1,
+            "sha256": "a8d982625bb6b0328d625217578d0ec1e129a9f5993582285e062b24daa0dee0",
+            "parsedEvidence": "fictional Java/Spring/SQL task-tracker text"
+          }
+        },
+        {
+          "name": "public_job_discovery",
+          "status": "PASS",
+          "evidence": {
+            "source": "Arbeitnow",
+            "retrievedAt": "2026-12-11T14:53:07.400136027Z",
+            "title": "Graduate Transfer Operations Analyst",
+            "applicationUrl": "https://www.arbeitnow.co.uk/jobs/companies/trading212/graduate-transfer-operations-analyst-london-452120"
+          }
+        },
+        {
+          "name": "matching_eligibility",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              200,
+              201,
+              200
+            ],
+            "jobId": "11d56270-73b6-498f-b62f-d1a735e0cfdf",
+            "title": "Graduate Transfer Operations Analyst",
+            "eligibility": "UNKNOWN",
+            "matched": [],
+            "missing": [
+              "transfer",
+              "transfers",
+              "cash",
+              "internal",
+              "tools",
+              "what",
+              "they",
+              "build",
+              "trading",
+              "work"
+            ]
+          }
+        },
+        {
+          "name": "review_tailor_export_hash_integrity",
+          "status": "PASS",
+          "evidence": {
+            "sourceVersion": 1,
+            "reviewedVersion": 2,
+            "tailoredVersion": 3,
+            "exportedVersion": 4,
+            "originalSha256BeforeAfter": [
+              "a8d982625bb6b0328d625217578d0ec1e129a9f5993582285e062b24daa0dee0",
+              "a8d982625bb6b0328d625217578d0ec1e129a9f5993582285e062b24daa0dee0"
+            ],
+            "tailoredSha256": "a8d982625bb6b0328d625217578d0ec1e129a9f5993582285e062b24daa0dee0",
+            "exportedPdfSha256": "f07940916837c09e5351f12e220860a3cf0a4fb6884c98035b88374d53b41337",
+            "pdfSignature": "%PDF-"
+          }
+        },
+        {
+          "name": "candidate_approval_application_snapshot",
+          "status": "PASS",
+          "evidence": {
+            "bundleId": "58dd372b-ce53-4a56-b78d-2d3a5640f349",
+            "applicationId": "800dca12-9406-4cfe-aade-e8157bc3a5a6",
+            "bundleStatus": "READY",
+            "resumeId": "a483a28b-c187-43bc-9e9b-42a0901a5c9a",
+            "resumeVersion": 4,
+            "answerSnapshotMatches": true,
+            "status": "SAVED"
+          }
+        },
+        {
+          "name": "historical_retrieval_reuse_and_simulated_submission",
+          "status": "PASS",
+          "evidence": {
+            "applicationId": "800dca12-9406-4cfe-aade-e8157bc3a5a6",
+            "historyTool": "get_resume_versions",
+            "historySha256": "f07940916837c09e5351f12e220860a3cf0a4fb6884c98035b88374d53b41337",
+            "simulatedConfirmation": true,
+            "employerSubmission": false,
+            "reusedApplicationId": "4d077152-adce-488e-b2e6-2dbaaf52fc3f",
+            "reusedResumeVersion": 4,
+            "reusedFileSha256": "f07940916837c09e5351f12e220860a3cf0a4fb6884c98035b88374d53b41337",
+            "reusedForDifferentJob": true
+          }
+        },
+        {
+          "name": "api_restart_persistence",
+          "status": "PASS",
+          "evidence": {
+            "loginHttp": 200,
+            "applicationsSurvived": [
+              "800dca12-9406-4cfe-aade-e8157bc3a5a6",
+              "4d077152-adce-488e-b2e6-2dbaaf52fc3f"
+            ],
+            "historicalResumeSha256": "f07940916837c09e5351f12e220860a3cf0a4fb6884c98035b88374d53b41337",
+            "expectedHistoricalSha256": "f07940916837c09e5351f12e220860a3cf0a4fb6884c98035b88374d53b41337",
+            "originalResumeSha256": "a8d982625bb6b0328d625217578d0ec1e129a9f5993582285e062b24daa0dee0",
+            "expectedOriginalSha256": "a8d982625bb6b0328d625217578d0ec1e129a9f5993582285e062b24daa0dee0",
+            "databaseOrResumeVolumesRestarted": false
+          }
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "journey": 3,
+      "candidate": "synthetic",
+      "blockers": [],
+      "steps": [
+        {
+          "name": "registration_profile_confirmation",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "graduationYear": 2028
+          }
+        },
+        {
+          "name": "resume_upload_parse_and_primary_hash",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "resumeId": "a083ff22-3211-487d-836d-2d96eb4198ed",
+            "version": 1,
+            "sha256": "8722a1225b6e8ebea40b4b2bf229f5fb205e41476d2b1f9a616f734794dcbd94",
+            "parsedEvidence": "fictional Java/Spring/SQL task-tracker text"
+          }
+        },
+        {
+          "name": "public_job_discovery",
+          "status": "PASS",
+          "evidence": {
+            "source": "Arbeitnow",
+            "retrievedAt": "2026-12-11T14:53:30.468073210Z",
+            "title": "Graduate Transfer Operations Analyst",
+            "applicationUrl": "https://www.arbeitnow.co.uk/jobs/companies/trading212/graduate-transfer-operations-analyst-london-452120"
+          }
+        },
+        {
+          "name": "matching_eligibility",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              200,
+              201,
+              200
+            ],
+            "jobId": "23bb112a-e69e-46d3-a2a1-36bde3a0100f",
+            "title": "Graduate Transfer Operations Analyst",
+            "eligibility": "UNKNOWN",
+            "matched": [],
+            "missing": [
+              "transfer",
+              "transfers",
+              "cash",
+              "internal",
+              "tools",
+              "what",
+              "they",
+              "build",
+              "trading",
+              "work"
+            ]
+          }
+        },
+        {
+          "name": "review_tailor_export_hash_integrity",
+          "status": "PASS",
+          "evidence": {
+            "sourceVersion": 1,
+            "reviewedVersion": 2,
+            "tailoredVersion": 3,
+            "exportedVersion": 4,
+            "originalSha256BeforeAfter": [
+              "8722a1225b6e8ebea40b4b2bf229f5fb205e41476d2b1f9a616f734794dcbd94",
+              "8722a1225b6e8ebea40b4b2bf229f5fb205e41476d2b1f9a616f734794dcbd94"
+            ],
+            "tailoredSha256": "8722a1225b6e8ebea40b4b2bf229f5fb205e41476d2b1f9a616f734794dcbd94",
+            "exportedPdfSha256": "70d2b7e7910fc70bd51cd19804991ad2a48e3f4e37b36f4c66d0395e99396cf5",
+            "pdfSignature": "%PDF-"
+          }
+        },
+        {
+          "name": "candidate_approval_application_snapshot",
+          "status": "PASS",
+          "evidence": {
+            "bundleId": "fe8e2b72-da22-47a2-9ac0-db5fa718de84",
+            "applicationId": "08f019da-ec46-443b-847d-36ab92093ad3",
+            "bundleStatus": "READY",
+            "resumeId": "a083ff22-3211-487d-836d-2d96eb4198ed",
+            "resumeVersion": 4,
+            "answerSnapshotMatches": true,
+            "status": "SAVED"
+          }
+        },
+        {
+          "name": "historical_retrieval_reuse_and_simulated_submission",
+          "status": "PASS",
+          "evidence": {
+            "applicationId": "08f019da-ec46-443b-847d-36ab92093ad3",
+            "historyTool": "get_resume_versions",
+            "historySha256": "70d2b7e7910fc70bd51cd19804991ad2a48e3f4e37b36f4c66d0395e99396cf5",
+            "simulatedConfirmation": true,
+            "employerSubmission": false,
+            "reusedApplicationId": "48016d2a-12b8-4de7-bb7d-fee14f21332e",
+            "reusedResumeVersion": 4,
+            "reusedFileSha256": "70d2b7e7910fc70bd51cd19804991ad2a48e3f4e37b36f4c66d0395e99396cf5",
+            "reusedForDifferentJob": true
+          }
+        },
+        {
+          "name": "api_restart_persistence",
+          "status": "PASS",
+          "evidence": {
+            "loginHttp": 200,
+            "applicationsSurvived": [
+              "08f019da-ec46-443b-847d-36ab92093ad3",
+              "48016d2a-12b8-4de7-bb7d-fee14f21332e"
+            ],
+            "historicalResumeSha256": "70d2b7e7910fc70bd51cd19804991ad2a48e3f4e37b36f4c66d0395e99396cf5",
+            "expectedHistoricalSha256": "70d2b7e7910fc70bd51cd19804991ad2a48e3f4e37b36f4c66d0395e99396cf5",
+            "originalResumeSha256": "8722a1225b6e8ebea40b4b2bf229f5fb205e41476d2b1f9a616f734794dcbd94",
+            "expectedOriginalSha256": "8722a1225b6e8ebea40b4b2bf229f5fb205e41476d2b1f9a616f734794dcbd94",
+            "databaseOrResumeVolumesRestarted": false
+          }
+        }
+      ],
+      "status": "PASS"
+    }
+  ]
+}

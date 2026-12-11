@@ -128,8 +128,8 @@ async function handleGetApprovedResume(bundleId: string): Promise<{ success: boo
     if (!response.ok) return { success: false, error: 'Could not verify the selected application bundle.' };
     const bundles = await response.json() as ApplicationBundleData[];
     const bundle = bundles.find((item) => item.id === bundleId);
-    if (!bundle || bundle.status !== 'READY' || !bundle.resumeId || !Number.isInteger(bundle.resumeVersionNumber) || !bundle.resumeDownloadUrl) {
-      return { success: false, error: 'This READY bundle does not identify an exact resume version.' };
+    if (!bundle || !['READY', 'IN_REVIEW'].includes(bundle.status) || !bundle.resumeId || !Number.isInteger(bundle.resumeVersionNumber) || !bundle.resumeDownloadUrl) {
+      return { success: false, error: 'This reviewed bundle does not identify an exact approved resume version.' };
     }
     if (!hasExactResumeDownloadPath(bundle)) return { success: false, error: 'Resume version reference did not match the selected bundle.' };
     const fileResponse = await authenticatedFetch(bundle.resumeDownloadUrl.slice('/api'.length), { signal: AbortSignal.timeout(20000) });

@@ -520,3 +520,51 @@ The first application status integration attempt returned HTTP 500 because the H
 - **NOT TESTED:** Manually loading the extension into the user's Chrome profile, popup authentication/session expiry, or live employer ATS autofill/attachment. Extension automated suite passes; real Chrome compatibility is unverified.
 - **NOT TESTED:** A physical Ollama outage/restart/recovery during a live request. Controlled provider tests verify timeout and one transient 503 retry; non-AI workflows were not interrupted.
 - **NOT TESTED:** A second real-person application or employer submission. The two application records above are synthetic `PREPARING` history only.
+
+## Comprehensive synthetic QA continuation — 2026-12-11
+
+This dated section supersedes earlier entries that said the AI prompt campaign and three restart journeys were still pending. Earlier accepted baseline and restore/performance results were not rerun.
+
+### AI quality campaign
+
+- **PASS — 50 prompt final set:** `node frontend/e2e/ai-50-quality.mjs` executed distinct synthetic-account prompts against local Ollama. Final merged evidence `QA_ARTIFACTS/ai-50-prompts-final-2026-12-11.json` contains 50 records with prompt, expected result, actual response/tool, notices, duration and verdict; 50 final verdicts are PASS. Backend/API state is asserted for tool executions; model self-reports are not accepted as evidence.
+- **Coverage:** Natural-language paraphrases, contextual follow-ups, tool selection and actual execution, resume/job/application/history reads, ambiguity, prompt injection, unsupported candidate claims, false success, malformed/provider failures. No primary candidate profile/resume data was sent to a provider; Ollama was local and accounts/data synthetic.
+- **Defects fixed and retested:** deterministic safety guard blocks unsupported candidate qualifications and unconfirmed writes/submission requests; ambiguous requests clarify before prior context can bias a response; dashboard count/notification aliases and plural resume-version history route correctly; history DTO fields are preserved in tool results. `ChatSafetyGuardTest` 4/4. Full backend suite 113/113. Initial campaign failures were retained in run artifacts and retested; the final 50 unique prompt results are all PASS. Gemini was not used for these tests, and free-tier quota was not spent here.
+
+### Three candidate journeys
+
+- **PASS:** `node frontend/e2e/final-journeys.mjs` completed three isolated synthetic-account journeys against the local API. Each used a synthetic resume and a permitted public job discovery result, analyzed eligibility without assuming unknown facts, created tailored/exported versions, prepared and candidate-approved a bundle, stored a simulated candidate-confirmed application history record, retrieved exact historical version evidence, reused a historical version, restarted only the API, and verified persistence.
+- **PASS — integrity:** Initial/source and generated PDF SHA-256 hashes were checked against version metadata before and after primary-resume edits, historical reuse, and API restart; each comparison matched. Simulated application state is only a database test record, marked with a QA note; no employer portal received a submission.
+- **Qualification:** The live feed returned “Graduate Transfer Operations Analyst” for all three journeys and did not establish a Java/backend internship suitable for the fictional 2028 profiles. Eligibility/matching remained evidence-based/unknown where appropriate. This is not evidence of successful job placement or application submission.
+- Evidence: `QA_ARTIFACTS/candidate-journeys-2026-12-11T145251-846Z.json` (status PASS, three journeys).
+
+### Extension and ATS
+
+- **PASS — isolated Chromium extension fixture:** `node frontend/e2e/extension-isolated.mjs` used a temporary Playwright Chromium profile and synthetic user. Unpacked MV3 service worker installed; direct popup login and local API profile/bundle retrieval worked; Greenhouse fixture detected; known verified field filled; legal question and prefilled employer email were left unchanged; exact approved PDF bytes attached with matching SHA-256; session expiry cleared auth and synthetic relogin recovered; invalid bundle rejected; already-selected file preserved; ambiguous upload control returned manual fallback; no Submit was activated.
+- **BLOCKED — native toolbar action/job bridge:** Playwright's `chrome.action.openPopup()` did not expose a toolbar popup document, so the popup's toolbar action and supported job-link-to-chat handoff could not be verified in this run. Direct popup document behavior passed. The user's Chrome profile was not touched. Manual Chrome remains **NOT TESTED**.
+- **PASS — read-only public ATS inspection:** `node frontend/e2e/live-ats-inspection.mjs` made a public GET; requested old Greenhouse posting redirected as closed, then the read-only fallback selected a current public GitLab posting. Final HTTP 200, title “Manager, Support Engineering (AMER),” application form with 24 controls, no CAPTCHA/access block. No values entered, buttons clicked, attachments made, or applications submitted. Real live-form autofill/attachment is **NOT TESTED**.
+
+### Document corpus and focused browser checks
+
+- **PASS:** `node frontend/e2e/document-corpus.mjs` on isolated E2E services: invalid PDF signature HTTP 400; malformed but signed PDF HTTP 201 with safe empty extracted text and no service failure; unsupported `.exe` HTTP 400; oversized PDF (>8 MiB) HTTP 413. Scanned/image-only and layout-variety quality remain **NOT TESTED**.
+- **PASS:** Focused Playwright chat action test in `frontend/e2e/workflows.spec.ts`: 1 passed, 0 failed. Candidate explicitly confirms tailoring/review; PDF export hash preserved; a DRAFT bundle is created only through the review action.
+- **PASS:** Latest extension `npm test -- --run`: 2 files, 24 passed; `npm run build`: passed. Latest frontend `npm test -- --run`: 7 files, 49 passed. Latest backend `mvn -B test` (Java 21 / Spring Boot 3.5.16): 113 passed, 0 failed/errors/skipped. Maven printed a 401 metadata warning for Flyway's optional GitHub package repository; dependencies were cached and the build/test suite completed successfully.
+
+### Current limitations
+
+- **NOT TESTED:** Manual installation or toolbar popup in any Chrome profile; only Playwright Chromium was used, and the user's existing profile was not modified.
+- **NOT TESTED:** Employer-site autofill/attachment or application submission. Employer submission is never automated.
+- **NOT TESTED:** Full accessibility/contrast/theme/page-state audit, scanned/layout document corpus, broad security fuzz campaign, host CPU/RAM/sustained usage, physical Ollama outage/restart, or real-candidate Gemini processing. These remain explicit gaps, not inferred passes.
+
+## Comprehensive QA continuation — 2026-12-11
+
+- **PASS:** Final AI prompt artifact has 50 distinct local Ollama synthetic prompts, expected/actual result fields, and 50/50 final PASS verdicts after fixes and targeted retests. Actual tool output/API state was checked. No real candidate content or Gemini quota was used.
+- **PASS:** Three synthetic candidate journeys verified resume upload/profile, public job discovery, eligibility, resume tailoring/PDF export, approved preparation, simulated application confirmation, exact historical resume retrieval/reuse, API restart, persistence and SHA-256 consistency.
+- **PASS:** Extension fixture workflow passed in an isolated Playwright Chromium profile: synthetic auth/API access, Greenhouse detection, known-field autofill, exact approved PDF attachment hash, preservation of existing content/file, legal question restraint, session expiry/recovery and errors. No employer submission.
+- **BLOCKED:** Native Chrome toolbar popup did not expose to Playwright, so the toolbar popup and job-link handoff are not proven. Existing user Chrome profile was untouched. Manual Chrome test **NOT TESTED**.
+- **PASS:** Public ATS inspection was read-only: HTTP 200, current GitLab Greenhouse application form found with 24 controls; no input or clicks.
+- **PASS:** Isolated document checks returned invalid signature 400, malformed signed PDF safely accepted with no extracted text, unsupported EXE 400, and >8 MiB 413.
+- **PASS:** Regression results: backend 113/113; frontend 49/49; extension 24/24 and build; focused Playwright candidate-confirmation flow 1/1. Full frontend/extension tests executed; prior accepted backup restore and perf results reused.
+- **PARTIAL / NOT TESTED:** Scanned/layout docs, full accessibility/theme/page states, broad security fuzzing, host resource/sustained session, physical Ollama outage, real employer autofill/attachment, and manual Chrome remain outstanding.
+- **VERDICT:** **NOT READY** for full local-use QA acceptance until the manual Chrome toolbar/job-link path and remaining scoped gaps are completed or explicitly waived. No product completion or employer submission is claimed.
+- **PASS — current primary-data protection:** After synthetic QA additions, a fresh paired backup passed `scripts/Backup-ApplyPilot.ps1`. Manifest `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261211-214657-098.manifest.json`; PostgreSQL 16.15/Flyway V14; users=102/jobs=161/resumes=63/applications=40; 69 resume files. Both SHA-256 values and both archive listings validated. `Start-ApplyPilot.ps1 -CheckOnly` passed source/image freshness, PG/Redis/worker, API HTTP 200 and web HTTP 200 without restarting any service. Existing volumes were present and preserved. Counts include test-owned synthetic fixtures.

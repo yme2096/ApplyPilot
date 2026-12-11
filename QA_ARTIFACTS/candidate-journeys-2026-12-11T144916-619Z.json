@@ -1,0 +1,13 @@
+{
+  "status": "FAIL",
+  "completedJourneys": 1,
+  "journeys": [
+    {
+      "journey": 1,
+      "candidate": "synthetic",
+      "status": "FAIL",
+      "error": "Database/file persistence failed after API-only restart: {\"firstApplicationFound\":true,\"secondApplicationFound\":true,\"resumeVersion\":4,\"expectedResumeVersion\":4,\"answerSnapshotMatches\":false,\"exportedFileHashMatches\":true,\"originalFileHashMatches\":true}",
+      "steps": []
+    }
+  ]
+}

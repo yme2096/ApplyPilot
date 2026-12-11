@@ -291,6 +291,63 @@ test('application tracking, follow-up completion, reminder preferences, and noti
   expect((applications.data as any[])[0].status).toBe('INTERVIEW');
 });
 
+test('chat asks for candidate confirmation before resume tailoring and application preparation', async ({ page }) => {
+  await register(page);
+  await page.getByRole('button', { name: 'Resume studio' }).click();
+  await page.locator('input[type=file]').last().setInputFiles({
+    name: 'synthetic-chat-action.pdf', mimeType: 'application/pdf', buffer: syntheticPdf()
+  });
+  await expect(page.getByLabel('Resume Text (Candidate editable)')).toBeVisible({ timeout: 30_000 });
+  const resumeRows = await api(page, 'GET', '/resumes');
+  const resume = (resumeRows.data as any[])[0];
+  const originalHash = resume.sha256;
+  const jobTitle = `Synthetic Chat Backend Intern ${randomUUID().slice(0, 6)}`;
+  await createManualJob(page, jobTitle, ['Java', 'Spring Boot']);
+  const jobRows = await api(page, 'GET', '/jobs');
+  const job = (jobRows.data as any[]).find((item) => item.title === jobTitle);
+  expect(job).toBeTruthy();
+
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await page.getByRole('button', { name: 'Tailor resume for job' }).click();
+  const tailorPicker = page.getByRole('region', { name: 'Tailor resume for saved job' });
+  await tailorPicker.locator('select').nth(0).selectOption(job.id);
+  await tailorPicker.locator('select').nth(1).selectOption(resume.id);
+  await tailorPicker.locator('select').nth(2).selectOption('1');
+  await page.getByRole('button', { name: 'Review tailoring' }).click();
+  await expect(page.getByRole('region', { name: 'Confirm requested action' })).toContainText('original version remains unchanged');
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Tailored resume version' })).toContainText('Tailored version 2 is saved separately from its source.');
+  const sourceAfterTailor = await api(page, 'GET', `/resumes/${resume.id}/download`);
+  expect(sourceAfterTailor.status).toBe(200);
+  const versionsAfterTailor = await api(page, 'GET', `/resumes/${resume.id}/versions`);
+  expect((versionsAfterTailor.data as any[]).some((item) => item.version === 2)).toBeTruthy();
+
+  await page.getByRole('button', { name: 'Export reviewed version as PDF' }).click();
+  await expect(page.getByRole('region', { name: 'Tailored resume version' })).toContainText('Download tailored PDF', { timeout: 30_000 });
+  const finalVersions = await api(page, 'GET', `/resumes/${resume.id}/versions`);
+  const exported = (finalVersions.data as any[]).find((item) => item.version === 3);
+  expect(exported).toBeTruthy();
+  const originalStillUnchanged = await page.evaluate(async (id) => {
+    const token = sessionStorage.getItem('accessToken');
+    const response = await fetch(`/api/resumes/${id}/download`, { headers: { Authorization: `Bearer ${token}` } });
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  }, resume.id);
+  expect(originalStillUnchanged).toBe(originalHash);
+
+  await page.locator('#chat-message').fill(`prepare bundle: job=${job.id}; resume=${resume.id}; version=3`);
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByRole('region', { name: 'Confirm requested action' })).toContainText('separate DRAFT application bundle');
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(page.getByText(/Draft bundle created for .* using resume version 3/i)).toBeVisible();
+  const bundleRows = await api(page, 'GET', '/bundles');
+  const bundle = (bundleRows.data as any[]).find((item) => item.jobId === job.id);
+  expect(bundle.status).toBe('DRAFT');
+  expect(bundle.resumeId).toBe(resume.id);
+  expect(bundle.resumeVersionNumber).toBe(3);
+  expect((await api(page, 'GET', '/applications')).data).toHaveLength(0);
+});
+
 test('Certification Vault saves owner-scoped metadata and private PDF with integrity checks', async ({ page, browser }) => {
   await register(page);
   const payload = {

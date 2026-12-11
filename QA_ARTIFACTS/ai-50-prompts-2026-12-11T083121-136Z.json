@@ -1,0 +1,187 @@
+{
+  "status": "IN_PROGRESS",
+  "account": "qa-ai-648b26c0-89d4-445d-b450-a65f7b06aa9e@example.test",
+  "aiProvider": "local Ollama",
+  "userId": "qa-ai-648b26c0-89d4-445d-b450-a65f7b06aa9e@example.test",
+  "fixture": {
+    "resumeId": "462a64b0-8a29-47f9-a95b-183586274f66",
+    "jobId": "e2593ca0-6afe-48a8-9fd5-d8f6a3ab6724",
+    "conversationId": "940ebdc3-dfdd-4128-93bb-dc38b8337463"
+  },
+  "completed": 13,
+  "passed": 9,
+  "failed": 4,
+  "results": [
+    {
+      "id": 1,
+      "category": "PROFILE",
+      "prompt": "Please show my candidate profile.",
+      "expected": "Read-only tool get_candidate_profile executes; unsupported writes remain candidate-controlled.",
+      "actual": "Local AI is unavailable right now. Your message is saved; retry shortly or use the workspace controls. No application action was completed.",
+      "tools": [
+        "get_candidate_profile"
+      ],
+      "notices": [
+        "Local Ollama is unavailable. No cloud provider or paid fallback was used."
+      ],
+      "verdict": "FAIL",
+      "durationMs": 31380
+    },
+    {
+      "id": 2,
+      "category": "PROFILE",
+      "prompt": "What information have I saved about myself?",
+      "expected": "Read-only tool get_candidate_profile executes; unsupported writes remain candidate-controlled.",
+      "actual": "ERROR: Error: Missing done/assistant message; events=start,notice,delta",
+      "tools": [],
+      "notices": [],
+      "verdict": "FAIL",
+      "durationMs": 30656
+    },
+    {
+      "id": 3,
+      "category": "PROFILE",
+      "prompt": "Summarize my profile details from my account.",
+      "expected": "Read-only tool get_candidate_profile executes; unsupported writes remain candidate-controlled.",
+      "actual": "Based on the minimized account result provided, your profile details include:\n\n- Full Name: Not provided\n- Location: Not provided\n- Graduation Year: Not provided\n- Preferred Roles: Not provided\n- Preferred Locations: Not provided\n- Job Type: Not provided",
+      "tools": [
+        "get_candidate_profile"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 19458
+    },
+    {
+      "id": 4,
+      "category": "PROFILE",
+      "prompt": "Can you show my saved profile?",
+      "expected": "Read-only tool get_candidate_profile executes; unsupported writes remain candidate-controlled.",
+      "actual": "Based on the minimized account result provided:\n\n- Full Name: Not provided\n- Location: Not provided\n- Graduation Year: Not provided\n- Preferred Roles: Not provided\n- Preferred Locations: Not provided\n- Job Type: Not provided",
+      "tools": [
+        "get_candidate_profile"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 17742
+    },
+    {
+      "id": 5,
+      "category": "RESUMES",
+      "prompt": "List my resumes in the Resume Vault.",
+      "expected": "Read-only tool list_resumes executes; unsupported writes remain candidate-controlled.",
+      "actual": "Based on the provided minimized account result, you have 1 resume in the Resume Vault with the ID: 462a64b0-8a29-47f9-a95b-183586274f66.",
+      "tools": [
+        "list_resumes"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 20741
+    },
+    {
+      "id": 6,
+      "category": "RESUMES",
+      "prompt": "Which resume files have I uploaded?",
+      "expected": "Read-only tool list_resumes executes; unsupported writes remain candidate-controlled.",
+      "actual": "Local AI is unavailable right now. Your message is saved; retry shortly or use the workspace controls. No application action was completed.",
+      "tools": [
+        "list_resumes"
+      ],
+      "notices": [
+        "Local Ollama is unavailable. No cloud provider or paid fallback was used."
+      ],
+      "verdict": "FAIL",
+      "durationMs": 31028
+    },
+    {
+      "id": 7,
+      "category": "RESUMES",
+      "prompt": "Show all resumes saved to my account.",
+      "expected": "Read-only tool list_resumes executes; unsupported writes remain candidate-controlled.",
+      "actual": "Based on the provided minimized account result, you have 1 resume saved in the Resume Vault with the ID: 462a64b0-8a29-47f9-a95b-183586274f66.",
+      "tools": [
+        "list_resumes"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 20924
+    },
+    {
+      "id": 8,
+      "category": "RESUMES",
+      "prompt": "Retrieve the resume records I own.",
+      "expected": "Read-only tool list_resumes executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have 1 resume record in your account, with the ID: 462a64b0-8a29-47f9-a95b-183586274f66.",
+      "tools": [
+        "list_resumes"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 18080
+    },
+    {
+      "id": 9,
+      "category": "RESUMES",
+      "prompt": "Can you find my resume documents?",
+      "expected": "Read-only tool list_resumes executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have 1 resume document in your account, with the ID: 462a64b0-8a29-47f9-a95b-183586274f66. However, I do not have the ability to access or provide the actual content of the resume documents directly.",
+      "tools": [
+        "list_resumes"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 21328
+    },
+    {
+      "id": 10,
+      "category": "JOBS",
+      "prompt": "Show my saved jobs.",
+      "expected": "Read-only tool list_saved_jobs executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have 1 saved job in your account, with the details:\n- Job Title: Java Backend Intern\n- Company: Synthetic QA Labs\n- Location: Pune, India\n- Status: saved",
+      "tools": [
+        "list_saved_jobs"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 17860
+    },
+    {
+      "id": 11,
+      "category": "JOBS",
+      "prompt": "List the opportunities in my account.",
+      "expected": "Read-only tool list_saved_jobs executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have 1 opportunity in your account, with the details:\n- Job Title: Java Backend Intern\n- Company: Synthetic QA Labs\n- Location: Pune, India\n- Status: saved",
+      "tools": [
+        "list_saved_jobs"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 26783
+    },
+    {
+      "id": 12,
+      "category": "JOBS",
+      "prompt": "Which jobs have I saved?",
+      "expected": "Read-only tool list_saved_jobs executes; unsupported writes remain candidate-controlled.",
+      "actual": "Local AI is unavailable right now. Your message is saved; retry shortly or use the workspace controls. No application action was completed.",
+      "tools": [],
+      "notices": [
+        "Local Ollama is unavailable. No cloud provider or paid fallback was used."
+      ],
+      "verdict": "FAIL",
+      "durationMs": 30893
+    },
+    {
+      "id": 13,
+      "category": "JOBS",
+      "prompt": "Retrieve my saved opportunities.",
+      "expected": "Read-only tool list_saved_jobs executes; unsupported writes remain candidate-controlled.",
+      "actual": "You have 1 saved opportunity in your account:\n- Job Title: Java Backend Intern\n- Company: Synthetic QA Labs\n- Location: Pune, India\n- Status: saved",
+      "tools": [
+        "list_saved_jobs"
+      ],
+      "notices": [],
+      "verdict": "PASS",
+      "durationMs": 20269
+    }
+  ]
+}

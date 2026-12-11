@@ -1,0 +1,27 @@
+{
+  "status": "FAIL",
+  "completedJourneys": 3,
+  "journeys": [
+    {
+      "journey": 1,
+      "candidate": "synthetic",
+      "status": "FAIL",
+      "error": "Database/file persistence failed after API-only restart.",
+      "steps": []
+    },
+    {
+      "journey": 2,
+      "candidate": "synthetic",
+      "status": "FAIL",
+      "error": "Database/file persistence failed after API-only restart.",
+      "steps": []
+    },
+    {
+      "journey": 3,
+      "candidate": "synthetic",
+      "status": "FAIL",
+      "error": "Database/file persistence failed after API-only restart.",
+      "steps": []
+    }
+  ]
+}

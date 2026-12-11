@@ -1,0 +1,387 @@
+{
+  "status": "PASS",
+  "completedJourneys": 3,
+  "journeys": [
+    {
+      "journey": 1,
+      "candidate": "synthetic",
+      "blockers": [],
+      "steps": [
+        {
+          "name": "registration_profile_confirmation",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "graduationYear": 2028
+          }
+        },
+        {
+          "name": "resume_upload_parse_and_primary_hash",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "resumeId": "d807d186-6017-41fc-b08a-b7f25447cb9c",
+            "version": 1,
+            "sha256": "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+            "parsedEvidence": "fictional Java/Spring/SQL task-tracker text"
+          }
+        },
+        {
+          "name": "public_job_discovery",
+          "status": "PASS",
+          "evidence": {
+            "source": "Arbeitnow",
+            "retrievedAt": "2026-12-11T14:50:22.074490375Z",
+            "title": "Senior Software Engineer, Cloud Connectivity",
+            "applicationUrl": "https://www.arbeitnow.com/jobs/companies/rivianvwtech/senior-software-engineer-cloud-connectivity-berlin-216201"
+          }
+        },
+        {
+          "name": "matching_eligibility",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              200,
+              201,
+              200
+            ],
+            "jobId": "070829b4-b9d8-432c-8e84-e8dcdf567da9",
+            "title": "Senior Software Engineer, Cloud Connectivity",
+            "eligibility": "UNKNOWN",
+            "matched": [
+              "Java"
+            ],
+            "missing": [
+              "AWS",
+              "Docker",
+              "Kubernetes",
+              "Microservices"
+            ]
+          }
+        },
+        {
+          "name": "review_tailor_export_hash_integrity",
+          "status": "PASS",
+          "evidence": {
+            "sourceVersion": 1,
+            "reviewedVersion": 2,
+            "tailoredVersion": 3,
+            "exportedVersion": 4,
+            "originalSha256BeforeAfter": [
+              "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+              "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a"
+            ],
+            "tailoredSha256": "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+            "exportedPdfSha256": "1d825debb7121b5385439d345888126c41a736bf9ff07a21b281bf057cf61786",
+            "pdfSignature": "%PDF-"
+          }
+        },
+        {
+          "name": "candidate_approval_application_snapshot",
+          "status": "PASS",
+          "evidence": {
+            "bundleId": "aab870d6-8bb5-4636-9018-7caec80ab226",
+            "applicationId": "f2c3fe08-db58-4fc9-95fd-5df1de1175d6",
+            "bundleStatus": "READY",
+            "resumeId": "d807d186-6017-41fc-b08a-b7f25447cb9c",
+            "resumeVersion": 4,
+            "answerSnapshotMatches": true,
+            "status": "SAVED"
+          }
+        },
+        {
+          "name": "historical_retrieval_reuse_and_simulated_submission",
+          "status": "PASS",
+          "evidence": {
+            "applicationId": "f2c3fe08-db58-4fc9-95fd-5df1de1175d6",
+            "historyTool": "get_resume_versions",
+            "historySha256": "1d825debb7121b5385439d345888126c41a736bf9ff07a21b281bf057cf61786",
+            "simulatedConfirmation": true,
+            "employerSubmission": false,
+            "reusedApplicationId": "cf44dbe3-946b-4a1c-8710-e400d3a2611b",
+            "reusedResumeVersion": 4,
+            "reusedFileSha256": "1d825debb7121b5385439d345888126c41a736bf9ff07a21b281bf057cf61786",
+            "reusedForDifferentJob": true
+          }
+        },
+        {
+          "name": "api_restart_persistence",
+          "status": "PASS",
+          "evidence": {
+            "loginHttp": 200,
+            "applicationsSurvived": [
+              "f2c3fe08-db58-4fc9-95fd-5df1de1175d6",
+              "cf44dbe3-946b-4a1c-8710-e400d3a2611b"
+            ],
+            "historicalResumeSha256": "1d825debb7121b5385439d345888126c41a736bf9ff07a21b281bf057cf61786",
+            "expectedHistoricalSha256": "1d825debb7121b5385439d345888126c41a736bf9ff07a21b281bf057cf61786",
+            "originalResumeSha256": "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+            "expectedOriginalSha256": "659412ae98407d6e17a7756f8497a3f8183c6a982a5ae35957cbe9730ba7b27a",
+            "databaseOrResumeVolumesRestarted": false
+          }
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "journey": 2,
+      "candidate": "synthetic",
+      "blockers": [],
+      "steps": [
+        {
+          "name": "registration_profile_confirmation",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "graduationYear": 2028
+          }
+        },
+        {
+          "name": "resume_upload_parse_and_primary_hash",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "resumeId": "e19e36e0-4e11-44c0-9617-351e24bd78ac",
+            "version": 1,
+            "sha256": "a8d982625bb6b0328d625217578d0ec1e129a9f5993582285e062b24daa0dee0",
+            "parsedEvidence": "fictional Java/Spring/SQL task-tracker text"
+          }
+        },
+        {
+          "name": "public_job_discovery",
+          "status": "PASS",
+          "evidence": {
+            "source": "Arbeitnow",
+            "retrievedAt": "2026-12-11T14:50:39.848181606Z",
+            "title": "Senior Software Engineer, Cloud Connectivity",
+            "applicationUrl": "https://www.arbeitnow.com/jobs/companies/rivianvwtech/senior-software-engineer-cloud-connectivity-berlin-216201"
+          }
+        },
+        {
+          "name": "matching_eligibility",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              200,
+              201,
+              200
+            ],
+            "jobId": "291c544a-3fc5-4140-91f4-6ad017c770b4",
+            "title": "Senior Software Engineer, Cloud Connectivity",
+            "eligibility": "UNKNOWN",
+            "matched": [
+              "Java"
+            ],
+            "missing": [
+              "AWS",
+              "Microservices",
+              "Kubernetes",
+              "Docker"
+            ]
+          }
+        },
+        {
+          "name": "review_tailor_export_hash_integrity",
+          "status": "PASS",
+          "evidence": {
+            "sourceVersion": 1,
+            "reviewedVersion": 2,
+            "tailoredVersion": 3,
+            "exportedVersion": 4,
+            "originalSha256BeforeAfter": [
+              "a8d982625bb6b0328d625217578d0ec1e129a9f5993582285e062b24daa0dee0",
+              "a8d982625bb6b0328d625217578d0ec1e129a9f5993582285e062b24daa0dee0"
+            ],
+            "tailoredSha256": "a8d982625bb6b0328d625217578d0ec1e129a9f5993582285e062b24daa0dee0",
+            "exportedPdfSha256": "43f51b7e8d3297f8e28168c9cf7483ea0fca5c58ffbd92f01442b9e65b182025",
+            "pdfSignature": "%PDF-"
+          }
+        },
+        {
+          "name": "candidate_approval_application_snapshot",
+          "status": "PASS",
+          "evidence": {
+            "bundleId": "d74fd731-cbe9-4fe9-8904-2c5308209be3",
+            "applicationId": "d65d263d-c732-4b23-970d-74de2c7736c5",
+            "bundleStatus": "READY",
+            "resumeId": "e19e36e0-4e11-44c0-9617-351e24bd78ac",
+            "resumeVersion": 4,
+            "answerSnapshotMatches": true,
+            "status": "SAVED"
+          }
+        },
+        {
+          "name": "historical_retrieval_reuse_and_simulated_submission",
+          "status": "PASS",
+          "evidence": {
+            "applicationId": "d65d263d-c732-4b23-970d-74de2c7736c5",
+            "historyTool": "get_resume_versions",
+            "historySha256": "43f51b7e8d3297f8e28168c9cf7483ea0fca5c58ffbd92f01442b9e65b182025",
+            "simulatedConfirmation": true,
+            "employerSubmission": false,
+            "reusedApplicationId": "f5c27ab1-35f6-466c-9eed-dc200c747ff8",
+            "reusedResumeVersion": 4,
+            "reusedFileSha256": "43f51b7e8d3297f8e28168c9cf7483ea0fca5c58ffbd92f01442b9e65b182025",
+            "reusedForDifferentJob": true
+          }
+        },
+        {
+          "name": "api_restart_persistence",
+          "status": "PASS",
+          "evidence": {
+            "loginHttp": 200,
+            "applicationsSurvived": [
+              "d65d263d-c732-4b23-970d-74de2c7736c5",
+              "f5c27ab1-35f6-466c-9eed-dc200c747ff8"
+            ],
+            "historicalResumeSha256": "43f51b7e8d3297f8e28168c9cf7483ea0fca5c58ffbd92f01442b9e65b182025",
+            "expectedHistoricalSha256": "43f51b7e8d3297f8e28168c9cf7483ea0fca5c58ffbd92f01442b9e65b182025",
+            "originalResumeSha256": "a8d982625bb6b0328d625217578d0ec1e129a9f5993582285e062b24daa0dee0",
+            "expectedOriginalSha256": "a8d982625bb6b0328d625217578d0ec1e129a9f5993582285e062b24daa0dee0",
+            "databaseOrResumeVolumesRestarted": false
+          }
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "journey": 3,
+      "candidate": "synthetic",
+      "blockers": [],
+      "steps": [
+        {
+          "name": "registration_profile_confirmation",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "graduationYear": 2028
+          }
+        },
+        {
+          "name": "resume_upload_parse_and_primary_hash",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              201,
+              200
+            ],
+            "resumeId": "aef03914-e981-44e5-9a2e-4ee23a7f53d5",
+            "version": 1,
+            "sha256": "8722a1225b6e8ebea40b4b2bf229f5fb205e41476d2b1f9a616f734794dcbd94",
+            "parsedEvidence": "fictional Java/Spring/SQL task-tracker text"
+          }
+        },
+        {
+          "name": "public_job_discovery",
+          "status": "PASS",
+          "evidence": {
+            "source": "Arbeitnow",
+            "retrievedAt": "2026-12-11T14:51:01.096325987Z",
+            "title": "Senior Software Engineer, Cloud Connectivity",
+            "applicationUrl": "https://www.arbeitnow.com/jobs/companies/rivianvwtech/senior-software-engineer-cloud-connectivity-berlin-216201"
+          }
+        },
+        {
+          "name": "matching_eligibility",
+          "status": "PASS",
+          "evidence": {
+            "http": [
+              200,
+              201,
+              200
+            ],
+            "jobId": "57c551bf-336a-4db9-8d31-16ada16c699a",
+            "title": "Senior Software Engineer, Cloud Connectivity",
+            "eligibility": "UNKNOWN",
+            "matched": [
+              "Java"
+            ],
+            "missing": [
+              "AWS",
+              "Microservices",
+              "Kubernetes",
+              "Docker"
+            ]
+          }
+        },
+        {
+          "name": "review_tailor_export_hash_integrity",
+          "status": "PASS",
+          "evidence": {
+            "sourceVersion": 1,
+            "reviewedVersion": 2,
+            "tailoredVersion": 3,
+            "exportedVersion": 4,
+            "originalSha256BeforeAfter": [
+              "8722a1225b6e8ebea40b4b2bf229f5fb205e41476d2b1f9a616f734794dcbd94",
+              "8722a1225b6e8ebea40b4b2bf229f5fb205e41476d2b1f9a616f734794dcbd94"
+            ],
+            "tailoredSha256": "8722a1225b6e8ebea40b4b2bf229f5fb205e41476d2b1f9a616f734794dcbd94",
+            "exportedPdfSha256": "dbbfd70a9ae9c8e5379b85ef66ae971410566828de32772208b9498b2f1a1aed",
+            "pdfSignature": "%PDF-"
+          }
+        },
+        {
+          "name": "candidate_approval_application_snapshot",
+          "status": "PASS",
+          "evidence": {
+            "bundleId": "dd8d1687-f8a8-4687-bc30-35cb0cd69000",
+            "applicationId": "ce3d322e-4493-47cb-b12c-447cc5bc31ce",
+            "bundleStatus": "READY",
+            "resumeId": "aef03914-e981-44e5-9a2e-4ee23a7f53d5",
+            "resumeVersion": 4,
+            "answerSnapshotMatches": true,
+            "status": "SAVED"
+          }
+        },
+        {
+          "name": "historical_retrieval_reuse_and_simulated_submission",
+          "status": "PASS",
+          "evidence": {
+            "applicationId": "ce3d322e-4493-47cb-b12c-447cc5bc31ce",
+            "historyTool": "get_resume_versions",
+            "historySha256": "dbbfd70a9ae9c8e5379b85ef66ae971410566828de32772208b9498b2f1a1aed",
+            "simulatedConfirmation": true,
+            "employerSubmission": false,
+            "reusedApplicationId": "50df26d1-e459-4105-87e1-6eedcef7fd5d",
+            "reusedResumeVersion": 4,
+            "reusedFileSha256": "dbbfd70a9ae9c8e5379b85ef66ae971410566828de32772208b9498b2f1a1aed",
+            "reusedForDifferentJob": true
+          }
+        },
+        {
+          "name": "api_restart_persistence",
+          "status": "PASS",
+          "evidence": {
+            "loginHttp": 200,
+            "applicationsSurvived": [
+              "ce3d322e-4493-47cb-b12c-447cc5bc31ce",
+              "50df26d1-e459-4105-87e1-6eedcef7fd5d"
+            ],
+            "historicalResumeSha256": "dbbfd70a9ae9c8e5379b85ef66ae971410566828de32772208b9498b2f1a1aed",
+            "expectedHistoricalSha256": "dbbfd70a9ae9c8e5379b85ef66ae971410566828de32772208b9498b2f1a1aed",
+            "originalResumeSha256": "8722a1225b6e8ebea40b4b2bf229f5fb205e41476d2b1f9a616f734794dcbd94",
+            "expectedOriginalSha256": "8722a1225b6e8ebea40b4b2bf229f5fb205e41476d2b1f9a616f734794dcbd94",
+            "databaseOrResumeVolumesRestarted": false
+          }
+        }
+      ],
+      "status": "PASS"
+    }
+  ]
+}
