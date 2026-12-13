@@ -102,7 +102,7 @@ export default function ChatWorkspace() {
       const { data: versions } = await api.get(`/resumes/${uploaded.data.id}/versions`);
       const parsed = versions.find((version: any) => version.version === 1);
       if (parsed) setResumeReview({ resumeId: uploaded.data.id, sourceVersion: parsed.version, extractedText: parsed.extractedText ?? '', structuredData: parsed.structuredData ?? {}, evidence: parsed.evidence ?? [] });
-      setUploadMessage(parsed?.extractedText ? 'Resume uploaded and parsed. Review the extracted evidence below; nothing was added to your profile automatically.' : 'Resume uploaded. Parsing is not available yet; retry “Refresh parsed evidence” when the document worker is ready.');
+      setUploadMessage(parsed?.extractedText ? 'Resume uploaded and parsed. Review the extracted evidence below; nothing was added to your profile automatically.' : file.name.toLowerCase().endsWith('.pdf') ? 'No selectable text was extracted. This may be a scanned or image-only PDF; local OCR is not enabled. The original is safe. You can enter text manually or upload a text-based PDF.' : 'Resume uploaded, but no text was extracted. The original is safe; you can enter text manually or retry after checking the document.');
     } catch { setUploadMessage('Resume uploaded successfully. Parsed evidence could not be loaded yet; the original file is safe.'); setError('Resume saved, but parsed evidence could not be retrieved. Retry from your resume list; no duplicate upload is needed.'); }
   };
 
@@ -520,7 +520,7 @@ export default function ChatWorkspace() {
     <aside className="chat-history" aria-label="Chat history">
       <button className="button dark full" onClick={() => void newChat()}><MessageSquarePlus size={16}/> New chat</button>
       <label className="chat-search"><Search size={15}/><span className="sr-only">Search conversations</span><input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Search chats" /></label>
-      <div className="chat-history-list" role="list" aria-label="Conversations">
+      <div className="chat-history-list" role={visibleConversations.length ? 'list' : 'region'} aria-label="Conversations">
         {visibleConversations.length ? visibleConversations.map(c => <div className={`chat-history-row ${c.id === conversationId ? 'selected' : ''}`} key={c.id} role="listitem">
           <button className="chat-history-select" onClick={() => setConversationId(c.id)} aria-current={c.id === conversationId ? 'page' : undefined}>{c.title}</button>
           <button className="chat-mini-action" aria-label={`Rename ${c.title}`} onClick={() => void rename(c)}><Pencil size={13}/></button>

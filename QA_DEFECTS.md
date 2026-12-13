@@ -17,3 +17,11 @@ Updated: 2026-12-11. This log includes defects discovered during the current sta
 - The first isolated restore attempt used an unprivileged archive helper and failed on write permissions in the new restore volume. The harness was corrected to use a root-owned temporary archive helper against the restore volume only. The original volume remained mounted read-only and unchanged. The complete restore then passed.
 
 No unresolved P0/P1 product defects were identified within the executed test scope. Untested high-impact requirements remain acceptance gaps, not proven defects; see `QA_TEST_MATRIX.md` and `QA_FINAL_REPORT.md`.
+
+## Final QA closure additions — 2026-12-13
+
+| ID | Severity | Reproduction | Expected | Actual / root cause | Fix | Regression / retest |
+|---|---|---|---|---|---|---|
+| API-ERR-001 | P2 | On isolated API call GET /api/resumes/not-a-uuid/download as authenticated synthetic owner | Invalid path value returns controlled 4xx, not server error | Spring path conversion surfaced as HTTP 500 | ApiExceptionHandler maps method argument/type mismatch to generic HTTP 400 without echoing submitted value | ApiExceptionHandlerTest; full backend suite 114/114; isolated post-fix endpoint HTTP 400 BAD_REQUEST |
+| UI-A11Y-001 | P2 | Axe scan on chat empty state; inspect search/dismiss icon controls and text contrast | Named semantics, accessible controls and readable contrast/focus | Missing conversation-list semantics, unlabeled controls and low contrast reported by axe | Added accessible labels/list semantics, contrast-safe colors and visible focus outline; scanned PDF also announces local OCR limitation | Rebuilt web; axe 4.14.1 WCAG 2.1 A/AA across 10 pages reported 0 violations; 30 viewport checks no horizontal overflow; visible focus; frontend 51/51 |
+| DOC-OCR-001 | P2 limitation | Upload synthetic image-only scanned PDF | Extract text or clearly explain limitation | Parser extracts no OCR text | No inferred text; UI explicitly says local OCR is not enabled and preserves original | Scanned PDF upload returned empty extraction; frontend test confirms explanatory warning; OCR remains unsupported |

@@ -12,3 +12,7 @@
 .chat-confirm-skills{display:flex;gap:7px;flex-wrap:wrap;border:1px solid #dce5df;border-radius:8px;padding:9px}.chat-confirm-skills legend{font-size:12px;font-weight:650;color:#34483e}.chat-confirm-skills p{width:100%;margin:0;color:#596c62;font-size:11px}
 .chat-extension-context { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #93c5fd; border-radius: 8px; background: #eff6ff; color: #1e3a8a; font-size: 13px; }
 .chat-search-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 12px; }
+
+/* Accessibility contrast adjustments for chat helper and empty-state text. */
+.chat-history-empty,.chat-privacy-note{color:#5b6677}
+.chat-composer>small{color:#5b6677}

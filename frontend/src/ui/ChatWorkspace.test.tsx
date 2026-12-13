@@ -28,6 +28,12 @@ describe('chat workspace', () => {
     expect(screen.getByText(/Candidate information is not sent to a cloud AI provider/)).toBeTruthy();
   });
 
+  it('announces an empty conversation history as a named region rather than an invalid empty list', async () => {
+    render(<ChatWorkspace/>);
+    expect(await screen.findByRole('region', { name: 'Conversations' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Conversations' })).toBeNull();
+  });
+
   it('persists a conversation message and displays the executed account tool result', async () => {
     const conversation = { id: 'conv-1', title: 'New chat', createdAt: '2026-12-03T00:00:00Z', updatedAt: '2026-12-03T00:00:00Z' };
     const userMessage = { id: 'msg-u', role: 'USER', content: 'List my resumes', createdAt: '2026-12-03T00:00:00Z' };
@@ -109,6 +115,9 @@ describe('chat workspace', () => {
 
   it('uploads a resume into the private vault without sending file contents to Gemini', async () => {
     post.mockResolvedValue({ data: { id: 'resume-1' } } as any);
+    get.mockImplementation(async (path: string) => path === '/resumes/resume-1/versions'
+      ? { data: [{ version: 1, extractedText: 'Synthetic selectable resume text', structuredData: {}, evidence: [] }] } as any
+      : { data: [] } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
     const pdf = new File(['%PDF-1.4 synthetic'], 'synthetic-resume.pdf', { type: 'application/pdf' });
     await user.upload(screen.getByLabelText('Upload resume PDF or DOCX'), pdf);
@@ -135,6 +144,18 @@ describe('chat workspace', () => {
     await user.click(screen.getByRole('button', { name: 'Save reviewed version' }));
     expect(post).toHaveBeenCalledWith('/resumes/resume-review/versions/1/review', { extractedText: 'Synthetic candidate built and tested a Java service.', structuredData: { skills: ['Java'] }, evidence: [{ field: 'skill', value: 'Java', excerpt: 'built a sample Java service' }] });
     expect(await screen.findByText(/saved as a separate version 2/)).toBeTruthy();
+  });
+
+  it('clearly explains that scanned PDFs have no local OCR instead of implying the parser is pending', async () => {
+    post.mockResolvedValue({ data: { id: 'scan-resume' } } as any);
+    get.mockImplementation(async (path: string) => path === '/resumes/scan-resume/versions'
+      ? { data: [{ version: 1, extractedText: '', structuredData: {}, evidence: [] }] } as any
+      : { data: [] } as any);
+    const user = userEvent.setup(); render(<ChatWorkspace/>);
+    await user.upload(screen.getByLabelText('Upload resume PDF or DOCX'), new File(['%PDF-1.4 synthetic image-only fixture'], 'scanned-fixture.pdf', { type: 'application/pdf' }));
+    expect(await screen.findByText(/No selectable text was extracted.*local OCR is not enabled/)).toBeTruthy();
+    expect(screen.getByLabelText('Correct extracted resume text')).toBeTruthy();
+    expect(stream).not.toHaveBeenCalled();
   });
 
   it('requires the candidate to enter certification metadata and uploads through the private vault endpoint', async () => {
