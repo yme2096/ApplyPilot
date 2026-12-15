@@ -376,3 +376,9 @@ Extension regression: 24/24 tests and build PASS (no extension changes in this m
 Evidence: `QA_ARTIFACTS/agent-execution-continuation-2026-12-15.json`.
 
 Latest lightweight follow-up: browser receipt tests 2/2; Node syntax, PowerShell parser, Compose config, JSON parsing, and whitespace checks passed. Latest host free RAM was 1,003 MiB and Redis reported `CRITICAL`. No runtime or timed soak pass is added.
+
+## Runtime preflight continuation — 2026-12-15
+
+- **MEASURED / BLOCKED:** Two host samples were 1,391 MiB and 1,383 MiB free; a direct Redis read returned `CRITICAL`. This remains below the 2,500 MiB isolated build threshold and 4,608 MiB Ollama startup floor.
+- **PASS:** Docker inspection showed the only running containers are ApplyPilot API, web, PostgreSQL, Redis, and document worker. The previously authorized SupportIQ services and Ollama container are already stopped; their volumes remain present. No additional unrelated service was stopped, and no ApplyPilot service was interrupted.
+- **NOT RUN:** Fresh backup, V16 migration, API build, integrated fixture workflow, Ollama inference/unload, and timed stability tests were not started because memory guards are not satisfied.

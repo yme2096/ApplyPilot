@@ -651,3 +651,9 @@ Evidence: `QA_ARTIFACTS/agent-execution-continuation-2026-12-15.json`.
 - **PASS:** Browser receipt-store tests rerun: 2/2. Node syntax checks for the worker, durable store, and integrated Java-queue E2E script passed. PowerShell parser checks for startup, stop, resource watcher, and Ollama startup scripts passed. Main and isolated fixture Compose configs parsed. `git diff --check` passed.
 - **MEASURED / PAUSED:** Host free RAM was 1,003 MiB; a direct Redis read returned `applypilot:agent:host-resource=CRITICAL`. The queue remains safely held. No services, database, or volumes were started, stopped, migrated, or recreated in this follow-up.
 - **BLOCKED:** This memory reading is below the 2,500 MiB isolated API build floor and 4,608 MiB Ollama startup floor. Runtime integration, Ollama inference/unload, and timed stability tests remain unrun.
+
+## Runtime preflight continuation — 2026-12-15
+
+- **MEASURED / BLOCKED:** Two host samples were 1,391 MiB and 1,383 MiB free; a direct Redis read returned `CRITICAL`. This remains below the 2,500 MiB isolated build threshold and 4,608 MiB Ollama startup floor.
+- **PASS:** Docker inspection showed the only running containers are ApplyPilot API, web, PostgreSQL, Redis, and document worker. The previously authorized SupportIQ services and Ollama container are already stopped; their volumes remain present. No additional unrelated service was stopped, and no ApplyPilot service was interrupted.
+- **NOT RUN:** Fresh backup, V16 migration, API build, integrated fixture workflow, Ollama inference/unload, and timed stability tests were not started because memory guards are not satisfied.

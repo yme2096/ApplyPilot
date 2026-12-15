@@ -331,3 +331,9 @@ See `PHASE_TEST_REPORT.md`, `PHASE5_READINESS_AUDIT.md`, `SECURITY.md`, and `DEP
 - **NEXT:** Free at least 2,500 MiB RAM to run the isolated API/queue/Playwright integration safely; for the requested Ollama inference and idle-unload checks, reach the guarded 4,608 MiB minimum (preferably more for browser headroom). Then run the 30-minute integrated test first and the two-hour synthetic test only if it passes.
 
 **Follow-up verification:** Browser receipt tests rerun 2/2; worker/E2E Node syntax, PowerShell parser, both Compose configurations, JSON artifact parsing, and `git diff --check` passed. Latest host sample was 1,003 MiB free and Redis directly reported `CRITICAL`; no isolated or primary runtime work was started.
+
+## Runtime preflight continuation — 2026-12-15
+
+- **MEASURED / BLOCKED:** Two host samples were 1,391 MiB and 1,383 MiB free; a direct Redis read returned `CRITICAL`. This remains below the 2,500 MiB isolated build threshold and 4,608 MiB Ollama startup floor.
+- **PASS:** Docker inspection showed the only running containers are ApplyPilot API, web, PostgreSQL, Redis, and document worker. The previously authorized SupportIQ services and Ollama container are already stopped; their volumes remain present. No additional unrelated service was stopped, and no ApplyPilot service was interrupted.
+- **NOT RUN:** Fresh backup, V16 migration, API build, integrated fixture workflow, Ollama inference/unload, and timed stability tests were not started because memory guards are not satisfied.

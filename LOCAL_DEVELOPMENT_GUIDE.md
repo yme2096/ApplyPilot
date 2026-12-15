@@ -186,3 +186,9 @@ The Java queue now has source support for an optional Playwright executor agains
 The source and focused tests are in place, but live integration did not run: the build guard measured 1,484 MiB free, below the 2,500 MiB floor. No test service or volume was created and V16 remains unapplied to the primary database. Latest resource monitoring measured 1,003 MiB free and Redis `applypilot:agent:host-resource=CRITICAL`; queued background work remains paused. Ollama startup was also skipped at 1,505 MiB free against 4,608 MiB. No inference, model load, or idle-unload timing was tested.
 
 Once host memory is restored, first run the isolated integration only. Do not proceed to the 30-minute test unless the complete queue-to-fixture workflow passes; do not run the two-hour test unless the 30-minute run passes. Keep the worker internal-only, preserve all primary volumes, and leave real employer submission disabled. Current detailed results are in `QA_ARTIFACTS/agent-execution-continuation-2026-12-15.json`.
+
+## Runtime preflight continuation — 2026-12-15
+
+- **MEASURED / BLOCKED:** Two host samples were 1,391 MiB and 1,383 MiB free; a direct Redis read returned `CRITICAL`. This remains below the 2,500 MiB isolated build threshold and 4,608 MiB Ollama startup floor.
+- **PASS:** Docker inspection showed the only running containers are ApplyPilot API, web, PostgreSQL, Redis, and document worker. The previously authorized SupportIQ services and Ollama container are already stopped; their volumes remain present. No additional unrelated service was stopped, and no ApplyPilot service was interrupted.
+- **NOT RUN:** Fresh backup, V16 migration, API build, integrated fixture workflow, Ollama inference/unload, and timed stability tests were not started because memory guards are not satisfied.
