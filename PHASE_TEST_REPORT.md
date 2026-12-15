@@ -569,3 +569,13 @@ This dated section supersedes earlier entries that said the AI prompt campaign a
 - **VERDICT:** **NOT READY** for full local-use QA acceptance until the manual Chrome toolbar/job-link path and remaining scoped gaps are completed or explicitly waived. No product completion or employer submission is claimed.
 - **PASS — current primary-data protection:** After synthetic QA additions, a fresh paired backup passed `scripts/Backup-ApplyPilot.ps1`. Manifest `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261211-214657-098.manifest.json`; PostgreSQL 16.15/Flyway V14; users=102/jobs=161/resumes=63/applications=40; 69 resume files. Both SHA-256 values and both archive listings validated. `Start-ApplyPilot.ps1 -CheckOnly` passed source/image freshness, PG/Redis/worker, API HTTP 200 and web HTTP 200 without restarting any service. Existing volumes were present and preserved. Counts include test-owned synthetic fixtures.
 - **PASS — post-commit runtime:** Rebuilt the web and API from committed source; only those two application containers were recreated. The new API's first four-second readiness probe expired during startup, then bounded readiness returned HTTP 200. A repeated `Start-ApplyPilot.ps1 -CheckOnly` passed: backup valid, images current, PostgreSQL/Redis/worker ready, Flyway V14, counts users=102/jobs=161/resumes=63/applications=40 unchanged, API/web HTTP 200. Existing Postgres/Redis/resume volumes remain present and were not restarted or recreated.
+
+## Agent control-plane status
+
+**IMPLEMENTED in source:** owner-scoped preferences, queue, scheduled discovery, deterministic filters/eligibility, exact-version resume preparation, DRAFT bundle generation, idempotent tasks, bounded retry/lease recovery, pause/stop and dashboard.
+
+**PASS:** V15 DDL applied to disposable PostgreSQL 16 tmpfs; backend 120/120, frontend 55/55, production build.
+
+**NOT TESTED / NOT READY:** Primary migration (still V14), live agent API workflow, overnight reliability, browser automation, employer submission and submission confirmation/recovery. Employer submission is not implemented and is hard-denied. Model benchmark: qwen2.5:3b 6/10 and qwen3:4b 2/10; neither is approved for autonomous decisions. Keep manual candidate confirmation enabled and all real submissions out of the background worker.
+
+**Additional PASS:** Extension tests 24/24 and extension production build succeeded; no extension source was changed in this milestone. This verifies regression only, not native Chrome or ATS behavior.

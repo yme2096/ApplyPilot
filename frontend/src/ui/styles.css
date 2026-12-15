@@ -23,3 +23,19 @@
 .record-tabs button{color:#5b6677}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #3157a6;outline-offset:2px}
 .brandai,.workspace,.navcount,.userinfo small,.crumb,.topright>span:last-of-type,.eyebrow,.welcome p,.card p,.records-empty,.emptysearch span,.record-tabs button,.record-row small,.resumeitem small,.activityempty,.lower p,.helpbox small,.stat small,.step small,.authswitch,.integrity,.authbg footer,.chat-history-empty,.chat-privacy-note,.chat-composer>small{color:#4b5668!important}
+.agent-page{display:grid;gap:16px;max-width:1040px;margin:0 auto}
+.agent-hero{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center}
+.agent-title{display:flex;gap:12px;align-items:flex-start}.agent-title h2{margin:3px 0}.agent-title p{margin:4px 0}
+.agent-state{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:#f1f3f6;color:#344054;font-size:12px}
+.agent-state.active{background:#e7f5eb;color:#185d2c}
+.agent-controls,.agent-actions{display:flex;gap:8px;flex-wrap:wrap}
+.agent-warning{grid-column:1/-1;display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border:1px solid #e6d29d;border-radius:9px;background:#fff9e8;color:#594515;font-size:13px}
+.agent-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.agent-check{display:flex;gap:9px;align-items:center;margin:12px 0}
+.agent-check input{width:auto}
+.agent-task-list{display:grid;gap:8px}
+.agent-task{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #e8ebf0}
+.agent-task>div{display:grid;gap:4px;min-width:0}.agent-task small{overflow-wrap:anywhere}
+.agent-task time{font-size:11px;color:#4b5668}
+.danger{border-color:#bb4545;color:#8a2828}
+@media(max-width:680px){.agent-hero{grid-template-columns:1fr}.agent-state{justify-self:start}.agent-fields{grid-template-columns:1fr}.agent-controls .button,.agent-actions .button{flex:1;justify-content:center}}

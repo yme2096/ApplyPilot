@@ -12,4 +12,5 @@ public interface ApplicationBundleRepository extends JpaRepository<ApplicationBu
     Optional<ApplicationBundle> findByIdAndUserId(UUID id, UUID userId);
     boolean existsByUserIdAndJobId(UUID userId, UUID jobId);
     long countByUserId(UUID userId);
+    java.util.Optional<ApplicationBundle> findFirstByUserIdAndJobIdOrderByCreatedAtDesc(UUID userId, UUID jobId);
 }

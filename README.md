@@ -62,3 +62,7 @@ The stale local images have been rebuilt from current source with user authoriza
 ### Local conversational AI update — 2026-12-09
 
 Non-allowlisted accounts now use local Ollama when the configured model is installed. Live synthetic chat with `qwen2.5:3b` returned HTTP 200, streamed 26 deltas, persisted the reply, and executed an owner-scoped read tool. Gemini remains restricted to the synthetic allowlist; no paid fallback is configured. Start locally with `./scripts/Start-ApplyPilot.ps1` and open `http://localhost:5174`. Manual Chrome and live ATS verification remain **NOT TESTED**. This is not a production-readiness claim.
+
+### Application-agent control plane
+
+The new **Application automation** page provides manual discovery and preparation, target preferences, a durable queue, task history and safe stop controls. The backend migration is V15; source adds authenticated `/api/agent/**` settings, task, control and activity routes. A prepared opportunity is saved as a candidate-review DRAFT bundle and never marked ready/applied by the agent. Employer submission is absent and denied. The global background gate defaults off; the primary database is still V14 and V15 has only been checked in disposable PostgreSQL. Do not use this as an unattended submitter. See `API_DOCUMENTATION.md`, `DATABASE.md`, and `QA_FINAL_REPORT.md` for limitations.

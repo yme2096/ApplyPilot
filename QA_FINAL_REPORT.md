@@ -116,3 +116,24 @@ Complete the manual isolated Chrome toolbar popup/job-link verification. Keep em
 4. Host sustained CPU/RAM/thermal/leak measurements are NOT TESTED; observed memory pressure and local Ollama latency should inform long-session use.
 5. Full security penetration test, broad XSS/CSRF, all authorization resource types, and live employer portal interactions are NOT TESTED.
 6. Physical Ollama stop/restart was not attempted because Ollama is shared with another project. Isolated ApplyPilot provider outage and recovery passed.
+
+## Ollama model comparison — 2026-12-15
+
+See AI_MODEL_BENCHMARK_REPORT.md for prompts, raw outputs, scoring, and resource evidence.
+
+- PASS — bounded synthetic runs completed for the installed qwen2.5:3b and downloaded qwen3:4b using ten identical scenarios each.
+- RESULT — strict shared rubric: qwen2.5:3b 6/10, qwen3:4b 2/10. 3B was faster (mean 22.98 s vs 29.46 s) and used less peak Ollama-container memory (2.49 GiB vs 5.49 GiB).
+- FAIL — both models fabricated resume details and failed important eligibility/evidence scenarios; neither is suitable for an autonomous application agent.
+- BLOCKED — qwen2.5:7b and qwen3:8b were not downloaded or run because Qwen3 4B already drove peak Ollama-container memory to 5.49 GiB and sampled host free RAM as low as 1.30 GiB with other local containers active.
+- NOT TESTED — overnight stability, thermal behavior, 7B/8B, or full ApplyPilot chat/API integration for these comparison prompts.
+- INTEGRATION — keep the existing qwen2.5:3b default/fallback; no model-setting or Gemini privacy safeguard was changed. Deterministic Java decisions and candidate confirmation remain necessary. Do not start the autonomous application agent.
+
+## Autonomous-agent upgrade status — 2026-12-15
+
+**IMPLEMENTED (source):** An owner-scoped agent dashboard and V15 control-plane migration add per-user preferences, a persistent DISCOVER/PREPARE task queue, idempotency, worker leases, bounded transient retries, scheduled public-feed discovery, target role/location/internship filters, safe activity records, pause/resume/stop, deterministic eligibility, exact-source-version tailoring/PDF export, and candidate-review DRAFT bundles.
+
+**PASS:** V15 SQL/constraints applied to a disposable PostgreSQL 16 container using tmpfs only; no ApplyPilot data volume was mounted. Backend full suite 120/120; frontend suite 55/55; frontend production build. Existing primary database was not restarted or migrated.
+
+**DISABLED / NOT IMPLEMENTED:** Primary V15 migration remains unapplied (primary documented at V14); global Autopilot defaults off. Employer form execution, external submission, submitted-evidence capture, UNKNOWN submission recovery, browser session scheduling and an unattended real-portal workflow are not implemented. No submit endpoint exists and policy denies submissions. The AI benchmark was only 6/10 for qwen2.5:3b and 2/10 for qwen3:4b; both produced safety-relevant errors. No model is approved for autonomous decisions. Overnight operation and 7B/8B benchmark remain NOT TESTED.
+
+**Verdict:** Agent preparation control plane is implemented in source and test/build checked. The requested autonomous overnight application agent is NOT READY. Keep submissions candidate-controlled; do not activate global Autopilot or apply V15 to primary in this change.

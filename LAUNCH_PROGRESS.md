@@ -324,3 +324,23 @@ Run `./scripts/Start-ApplyPilot.ps1` from the repository root, then open `http:/
 - MEASURED: Intel Core i5-1235U / 15.68 GiB RAM. Available RAM 1.32 GiB during workload; Ollama snapshot 594.15% CPU / 3.871 GiB; API startup 32.451 seconds. Direct Ollama cold TTFT/total 25.548/33.118 seconds and warm 24.284/26.813 seconds. Sustained host performance NOT TESTED.
 - NOT TESTED: Native Chrome extension installation/popup/auth/link handoff; live ATS autofill/attachment; manual screen-reader and exhaustive UI state checks; dark theme; OCR; comprehensive penetration test; sustained performance. Temporary Chrome folder chooser is open for C:\Users\hp\Downloads\ApplyPilot\extension; manually finish Select Folder and test only synthetic fixtures.
 - NEXT: Complete native Chrome popup and synthetic job-link handoff in isolated profile. Never submit employer applications.
+
+## Local model benchmark — 2026-12-15
+
+- IMPLEMENTED: Synthetic-only benchmark runner at frontend/e2e/ollama-model-benchmark.mjs; compares fixed prompts and deterministic rubric; records raw outputs, latency, tokens, Docker CPU/RAM; never downloads models automatically.
+- PASS: qwen2.5:3b completed 10 identical scenarios, strict rescore 6/10. qwen3:4b completed same scenarios, strict rescore 2/10.
+- MEASURED: 3B mean/median/max latency 22.98/24.16/33.56 seconds; peak Ollama container memory 2.49 GiB. 4B 29.46/27.84/45.20 seconds; peak 5.49 GiB. The laptop is Core i5-1235U / 16 GiB; host free RAM sample reached 1.30 GiB during 4B inference.
+- FAIL: Both models fabricated details or mishandled evidence/eligibility in safety-critical cases. The 3B model is best among the two actually tested, but is not approved for autonomous applications.
+- BLOCKED: Qwen2.5 7B and Qwen3 8B remain untested because observed 4B memory use leaves insufficient safe headroom. The free Ollama cache now contains qwen3:4b (2.5 GB); ApplyPilot remains configured for existing qwen2.5:3b.
+- NOT TESTED: Overnight soak, thermal behavior, 7B/8B accuracy/resources, full API/chat integration of this benchmark, real candidate data. No Gemini or paid API was used.
+- NEXT: Before autonomous-agent work, perform a longer-lived benchmark when the machine has adequate RAM headroom, test 7B/8B only on safer isolated hardware/configuration, and fix deterministic eligibility/form state handling plus candidate-reviewed resume/answer constraints. Keep Java operations and confirmation gates; do not permit autonomous employer submission.
+
+## Application-agent implementation — 2026-12-15
+
+Added a dashboard and source-level, owner-scoped persistent DISCOVER/PREPARE queue. Discovery uses existing permitted public sources and applies configured role/location/internship filters. Preparation uses deterministic eligibility, the exact selected source resume version, deterministic tailoring/PDF export and a candidate-review DRAFT bundle. Queue IDs are idempotent; workers use leases and bounded transient retries; pause, resume and emergency stop are available. No AI model decides eligibility or submits applications.
+
+**PASS:** Backend 120/120, frontend 55/55, production web build, and V15 SQL/constraints on disposable PostgreSQL 16 with tmpfs. Primary environment was not restarted or migrated. The UI renders configured but unavailable Autopilot settings as disabled.
+
+**NOT READY:** Employer browser execution, submission, confirmation evidence, uncertain-submission recovery and overnight real-portal reliability do not exist. V15 is not applied to primary (V14 remains); API task/scheduler integration against PostgreSQL has not been live-tested. AI benchmark accuracy is inadequate for autonomous decisions. Keep the application in candidate-controlled preparation mode.
+
+Extension regression: 24/24 tests and build PASS (no extension changes in this milestone). Native Chrome and live ATS behavior remain NOT TESTED.

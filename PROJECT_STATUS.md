@@ -288,3 +288,11 @@ See `PHASE_TEST_REPORT.md`, `PHASE5_READINESS_AUDIT.md`, `SECURITY.md`, and `DEP
 - **DATA SAFETY:** Test journeys used synthetic identities. Primary database/resume data and named volumes were retained. Synthetic rows/documents created during these authorized tests remain; no broad cleanup was performed.
 - **PASS — latest backup/guard:** Fresh paired backup manifest `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261211-214657-098.manifest.json` validated with PostgreSQL 16.15/Flyway V14 and counts users=102/jobs=161/resumes=63/applications=40 (synthetic QA rows included). Guarded `-CheckOnly` validated both archives/checksums, image freshness, PG/Redis/worker readiness and API/web HTTP 200; no services restarted. Named volumes are unchanged.
 - **PASS — final source activation:** API rebuilt from `17628c4`, web rebuilt without cache, and only API/web containers recreated. After the API finished starting, the official `Start-ApplyPilot.ps1 -CheckOnly` passed backup validation, image freshness, data service readiness, Flyway V14, unchanged counts 102/161/63/40 and API/web HTTP 200. PostgreSQL, Redis, worker and all named volumes were preserved.
+
+## Application agent upgrade — 2026-12-15
+
+**IMPLEMENTED (source):** authenticated owner-scoped settings and dashboard; persistent DISCOVER/PREPARE queue; deduplication, leases, bounded retries, pause/stop; configured role/location/internship discovery filters; deterministic eligibility and exact-source resume version tailoring/PDF export into review-required DRAFT bundles.
+
+**PASS:** backend suite 120/120; frontend suite 55/55; frontend production build; V15 DDL and constraints validated in a disposable PostgreSQL 16 tmpfs container.
+
+**NOT READY:** V15 remains unapplied to primary (current primary documented at V14). Live agent API, restart recovery, overnight scheduler, browser form execution, employer submission and confirmation-evidence workflows are untested or unimplemented. Submission is hard-denied in the service policy. Qwen2.5:3b scored 6/10, Qwen3:4b scored 2/10; 7B/8B were not tested, and no model is cleared for autonomous decisions. Keep candidate review and all external submissions manual.
