@@ -59,3 +59,11 @@ CPU percentages are Docker's aggregate container CPU, so values above 100% mean 
 - BLOCKED: qwen2.5:7b and qwen3:8b measurements, because measured Qwen3 4B resource use leaves unsafe memory headroom in the current host/container state.
 - NOT TESTED: overnight soak, thermal behavior, long-session memory stability, tool execution/state mutation, ApplyPilot HTTP/chat integration for the benchmark prompts, 7B/8B.
 - INTEGRATION: ApplyPilot stays on qwen2.5:3b as the existing fallback/default; no Gemini calls, paid services, model auto-download, configuration changes, or application-agent implementation.
+
+## Autonomous-agent benchmark continuation — 2026-12-15
+
+The runner now defines **50 distinct synthetic scenarios** spanning read-tool choice, exact tool arguments, clarification gates, eligibility (including unknown evidence), evidence-only resume rewrites, unsupported answer claims, legal/form questions, and prompt injection. It supports diagnostic variants for JSON mode versus JSON schema, Qwen3 thinking on/off, and native tool definitions; model download is still disabled and a minimum-free-memory guard runs before inference.
+
+The 50-case qwen2.5:3b campaign was **ABORTED BEFORE INFERENCE**: the artifact sampled 0.91 GiB host free memory against a 1.5 GiB minimum. Artifact: `QA_ARTIFACTS/ollama-model-benchmark-2026-12-15T09-27-28-035Z.json` (50 planned, zero prompted, zero scored). This is not a failure score and must not be counted as a completed 50-prompt campaign. Qwen2.5 7B and Qwen3 8B remain uninstalled and **NOT TESTED**; no models were downloaded in this continuation. The Qwen3 4B structured-output/native-tool diagnostic variants also remain **NOT TESTED** because there was insufficient safe memory headroom.
+
+No model was selected as an autonomous agent. Existing Qwen2.5 3B remains the configured local fallback, but its existing 6/10 result and observed fabricated details make it unsuitable for making application decisions. The backend continues to use deterministic policy for eligibility and keeps external submission unavailable. Do not run larger models until the host has adequate free RAM and unrelated local services can be safely left untouched.

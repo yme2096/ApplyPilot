@@ -344,3 +344,13 @@ Added a dashboard and source-level, owner-scoped persistent DISCOVER/PREPARE que
 **NOT READY:** Employer browser execution, submission, confirmation evidence, uncertain-submission recovery and overnight real-portal reliability do not exist. V15 is not applied to primary (V14 remains); API task/scheduler integration against PostgreSQL has not been live-tested. AI benchmark accuracy is inadequate for autonomous decisions. Keep the application in candidate-controlled preparation mode.
 
 Extension regression: 24/24 tests and build PASS (no extension changes in this milestone). Native Chrome and live ATS behavior remain NOT TESTED.
+
+## Autonomous application agent continuation — 2026-12-15
+
+- **PASS:** Created paired backup before V15 startup/rebuild; normal guarded startup applied V15 to primary. Final paired backup `applypilot-20261215-152011-831.manifest.json` validates PostgreSQL dump, resume archive, checksums, Flyway 15 and database counts (users107/jobs163/resumes65/applications40); 72 resume files.
+- **PASS:** V15 live synthetic API smoke (24 assertions) exercised default-off settings, guarded submission denial, duplicate discovery idempotency, pause/resume/emergency stop, exact-version preparation to DRAFT, resume version identifiers and PDF hash; no application was submitted. Result `QA_ARTIFACTS/live-agent-smoke-fb68e2cb.json`.
+- **FIXED:** Duplicate task retries previously returned HTTP500 due to a unique-constraint exception aborting the active PostgreSQL transaction. Changed to PostgreSQL `ON CONFLICT DO NOTHING RETURNING` and added regression test.
+- **PASS:** Backend 121/121; frontend55/55; extension24/24; frontend/extension builds and Compose config validation passed. API readiness and web each HTTP200.
+- **BLOCKED:** 50 prompt campaign did not run: 0.91 GiB host free RAM below the 1.5 GiB guard. Qwen2.5 7B and Qwen3 8B were not installed/run. Prior 10-case Qwen2.5 3B/ Qwen3 4B results remain 6/10 and 2/10. No AI model is safety-approved for autonomous eligibility, answers, or submission.
+- **NOT TESTED:** scheduled discovery activation, API crash/lease recovery, overnight sustained execution, real browser/ATS automation, employer submission or confirmation evidence. Those are not implemented/qualified; all external submissions remain candidate-controlled and backend submission policy hard-denies automation.
+- **Current decision:** Agent preparation control plane is active and tested on primary V15. The requested autonomous overnight application agent remains **NOT READY**. Do not claim end-to-end autonomous execution; current safe workflow prepares candidate-review DRAFT bundles only.

@@ -1,0 +1,188 @@
+{
+  "runAt": "2026-12-15T09:25:27.232Z",
+  "syntheticOnly": true,
+  "externalSubmission": false,
+  "account": "agent-smoke-fb68e2cb-247@example.test",
+  "jobId": "db214286-e580-4ac0-acd7-83a8247ef8c2",
+  "resumeId": "a92ca9f5-836c-4d4d-99e8-58b6db4cf22c",
+  "sourceResumeVersion": 1,
+  "preparedResumeVersion": 3,
+  "bundleId": "aaf6074e-ad9c-4d1b-833f-8a41ac535df2",
+  "bundleStatus": "DRAFT",
+  "preparedPdfSha256": "89bc19f53e306d181ef68df8b7ca088f68120a52ab8e3301e0cfc63c374cf970",
+  "discoveryTaskId": "63d54758-3d94-4e04-9c75-d58e419174da",
+  "discoveryRetrySameId": true,
+  "discoveryTaskStatus": "CANCELLED",
+  "preparationTaskId": "1797675f-2876-4e6c-b7ff-8752a2502dd8",
+  "preparationTaskStatus": "SUCCEEDED",
+  "checks": [
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "status": 201,
+      "expected": 201,
+      "pass": true
+    },
+    {
+      "method": "GET",
+      "path": "/agent/settings",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "PUT",
+      "path": "/agent/settings",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "PUT",
+      "path": "/profile",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "PUT",
+      "path": "/agent/settings",
+      "status": 409,
+      "expected": 409,
+      "pass": true
+    },
+    {
+      "method": "PUT",
+      "path": "/agent/settings",
+      "status": 409,
+      "expected": 409,
+      "pass": true
+    },
+    {
+      "method": "POST",
+      "path": "/agent/tasks/discover",
+      "status": 202,
+      "expected": 202,
+      "pass": true
+    },
+    {
+      "method": "POST",
+      "path": "/agent/tasks/discover",
+      "status": 202,
+      "expected": 202,
+      "pass": true
+    },
+    {
+      "method": "POST",
+      "path": "/agent/pause",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "POST",
+      "path": "/agent/resume",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "POST",
+      "path": "/agent/stop",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "POST",
+      "path": "/agent/resume",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "POST",
+      "path": "/resumes",
+      "status": 201,
+      "expected": 201,
+      "pass": true
+    },
+    {
+      "method": "POST",
+      "path": "/jobs",
+      "status": 201,
+      "expected": 201,
+      "pass": true
+    },
+    {
+      "method": "POST",
+      "path": "/agent/tasks/prepare",
+      "status": 202,
+      "expected": 202,
+      "pass": true
+    },
+    {
+      "method": "GET",
+      "path": "/agent/tasks",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "GET",
+      "path": "/agent/tasks",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "GET",
+      "path": "/agent/tasks",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "GET",
+      "path": "/agent/tasks",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "GET",
+      "path": "/bundles",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "GET",
+      "path": "/resumes/a92ca9f5-836c-4d4d-99e8-58b6db4cf22c/versions",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "GET",
+      "path": "/resumes/a92ca9f5-836c-4d4d-99e8-58b6db4cf22c/versions/3/download",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "GET",
+      "path": "/applications",
+      "status": 200,
+      "expected": "2xx",
+      "pass": true
+    },
+    {
+      "method": "GET",
+      "path": "http://localhost:5174/",
+      "status": 200,
+      "expected": 200,
+      "pass": true
+    }
+  ]
+}

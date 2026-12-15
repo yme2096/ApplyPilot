@@ -137,3 +137,13 @@ See AI_MODEL_BENCHMARK_REPORT.md for prompts, raw outputs, scoring, and resource
 **DISABLED / NOT IMPLEMENTED:** Primary V15 migration remains unapplied (primary documented at V14); global Autopilot defaults off. Employer form execution, external submission, submitted-evidence capture, UNKNOWN submission recovery, browser session scheduling and an unattended real-portal workflow are not implemented. No submit endpoint exists and policy denies submissions. The AI benchmark was only 6/10 for qwen2.5:3b and 2/10 for qwen3:4b; both produced safety-relevant errors. No model is approved for autonomous decisions. Overnight operation and 7B/8B benchmark remain NOT TESTED.
 
 **Verdict:** Agent preparation control plane is implemented in source and test/build checked. The requested autonomous overnight application agent is NOT READY. Keep submissions candidate-controlled; do not activate global Autopilot or apply V15 to primary in this change.
+
+## Superseding continuation — 2026-12-15
+
+V15 was safely activated on the primary PostgreSQL 16.15 database through normal Flyway startup after paired backup validation. The latest paired backup is `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261215-152011-831.manifest.json`; its PostgreSQL and resume archives, checksums, listing, Flyway 15, counts (107 users, 163 jobs, 65 resumes, 40 applications) and 72 resume files validated. Original Postgres/Redis/resume named volumes remain present.
+
+The live synthetic API smoke passed 24 assertions for safe settings, submission denial, idempotent duplicate enqueue, pause/resume/stop, exact source resume selection, prepared DRAFT and PDF hash; it created no application submission. A duplicate enqueue HTTP500 was fixed using `ON CONFLICT DO NOTHING RETURNING` and covered by a new regression test. Backend 121/121, frontend55/55, extension24/24, frontend/extension builds, benchmark/smoke syntax, Compose parse and API/web HTTP200 passed.
+
+The larger Qwen benchmark was safely **BLOCKED** before inference: free host RAM sampled at 0.89 GiB, below the 1.5 GiB guard. Qwen2.5 7B and Qwen3 8B were not installed or measured. Existing 10-prompt scores (3B 6/10; 4B 2/10) are insufficient for autonomous decisions. The 50-prompt campaign remains NOT TESTED.
+
+Autonomous ATS execution, scheduled discovery trigger, persistent lease recovery after API crash, submission evidence, ambiguity recovery and overnight soak remain NOT TESTED or NOT IMPLEMENTED. Backend policy still denies employer submission, and prepared bundles remain DRAFT. **Final agent verdict: NOT READY for unattended/automatic applications; candidate-controlled preparation only.**

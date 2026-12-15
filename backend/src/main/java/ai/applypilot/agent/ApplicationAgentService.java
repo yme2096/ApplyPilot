@@ -131,8 +131,14 @@ public class ApplicationAgentService {
 
     private UUID enqueue(UUID user,String type,String key,Map<String,Object> payload) {
         UUID id=UUID.randomUUID();
-        try{jdbc.update("INSERT INTO application_agent_tasks(id,user_id,task_type,status,idempotency_key,payload,max_attempts) VALUES(?,?,?,'QUEUED',? ,?::jsonb,3)",id,user,type,key,write(payload));}
-        catch(DuplicateKeyException duplicate){return jdbc.queryForObject("SELECT id FROM application_agent_tasks WHERE user_id=? AND task_type=? AND idempotency_key=?",UUID.class,user,type,key);}
+        var inserted=jdbc.query("""
+            INSERT INTO application_agent_tasks(id,user_id,task_type,status,idempotency_key,payload,max_attempts)
+            VALUES(?,?,?,'QUEUED',?,?::jsonb,3)
+            ON CONFLICT(user_id,task_type,idempotency_key) DO NOTHING
+            RETURNING id
+            """,(rs,n)->rs.getObject(1,UUID.class),id,user,type,key,write(payload));
+        if(inserted.isEmpty())
+            return jdbc.queryForObject("SELECT id FROM application_agent_tasks WHERE user_id=? AND task_type=? AND idempotency_key=?",UUID.class,user,type,key);
         activity(user,id,"TASK_QUEUED",type,"A local discovery or preparation task was queued.");
         return id;
     }

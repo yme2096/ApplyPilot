@@ -578,4 +578,21 @@ This dated section supersedes earlier entries that said the AI prompt campaign a
 
 **NOT TESTED / NOT READY:** Primary migration (still V14), live agent API workflow, overnight reliability, browser automation, employer submission and submission confirmation/recovery. Employer submission is not implemented and is hard-denied. Model benchmark: qwen2.5:3b 6/10 and qwen3:4b 2/10; neither is approved for autonomous decisions. Keep manual candidate confirmation enabled and all real submissions out of the background worker.
 
+## Application agent activation and live smoke — 2026-12-15
+
+### PASS
+- Fresh paired backup created and validated before/around activation: `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261215-144841-835.manifest.json` was used before API rebuild/restart; an additional final snapshot is `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261215-152011-831.manifest.json`. Latest manifest reports PostgreSQL 16.15, Flyway 15, users=107/jobs=163/resumes=65/applications=40, 72 resume files. PostgreSQL dump `pg_restore --list`, resume archive listing and SHA-256 validation passed.
+- V15 applied by normal Flyway startup. API logs recorded successful migration; later direct SQL returned version `15`.
+- Live synthetic smoke artifact: `QA_ARTIFACTS/live-agent-smoke-fb68e2cb.json` (24 assertions passed). It verified settings default-off, blocked unsafe submission configuration, same discovery task ID for repeated idempotency key, pause/resume/stop actions, fictional job and synthetic resume preparation, DRAFT output, exact resume ID/version, downloaded prepared PDF signature/hash, no application creation, and local frontend response. No external employer was contacted for submission.
+- API `GET http://localhost:8081/api/health`: HTTP 200, `{"status":"UP"}`. Frontend `GET http://localhost:5174/`: HTTP 200. Direct Postgres returned 16.15/V15 and current counts as above. Original named volumes `applypilot_postgres_data`, `applypilot_redis_data`, `applypilot_resume_data` were verified present.
+- `mvn -B test`: 121 tests, 0 failures/errors/skips. Frontend `npm test -- --run`: 55 passed. Extension `npm test -- --run`: 24 passed. Frontend `npm run build` and extension `npm run build` passed. `docker compose config --quiet`, `node --check` on benchmark and smoke scripts passed.
+- Fixed a live duplicate-task HTTP 500: PostgreSQL transaction was aborted by catching a unique violation and then querying in the same transaction. Enqueue now uses `INSERT .. ON CONFLICT .. DO NOTHING RETURNING id`, then fetches the existing ID; regression test `ApplicationAgentIdempotencyTest` passes.
+
+### BLOCKED / NOT TESTED
+- Expanded 50-case model run aborted before the first prompt because available host RAM was 0.91 GiB and the runner requires 1.5 GiB. Artifact: `QA_ARTIFACTS/ollama-model-benchmark-2026-12-15T09-27-28-035Z.json`. No Qwen2.5 7B or Qwen3 8B model was installed or tested. Existing 10-case results remain Qwen2.5 3B 6/10 and Qwen3 4B 2/10; neither meets the safety bar.
+- Actual public job discovery endpoint completed but returned zero records in one smoke; another queued discovery was intentionally cancelled by emergency-stop validation. Live automatic scheduled discovery was not triggered or verified. Queue recovery after API crash, browser automation, real ATS compatibility, submission confirmation, deduplication after ambiguous external submission, and sustained/overnight execution remain NOT TESTED.
+- Employer submission is not implemented and remains hard-denied by backend policy. No automatic submit button or external submission was attempted.
+
+**Verdict:** V15 and synthetic preparation control plane PASS. Autonomous browser execution and model-driven unattended decisions remain NOT READY.
+
 **Additional PASS:** Extension tests 24/24 and extension production build succeeded; no extension source was changed in this milestone. This verifies regression only, not native Chrome or ATS behavior.
