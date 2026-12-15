@@ -41,7 +41,7 @@ class ApplicationAgentIdempotencyTest {
         ApplicationAgentService service=new ApplicationAgentService(jdbc,new ObjectMapper(),
                 mock(PublicJobDiscoveryService.class),mock(SavedJobRepository.class),mock(JobMatchService.class),
                 mock(ResumeService.class),mock(BundleService.class),mock(ApplicationBundleRepository.class),
-                mock(AgentResourceBudget.class),false,false);
+                mock(AgentResourceBudget.class),mock(FixtureBrowserExecutorClient.class),false,false,false);
 
         UUID first=service.queueDiscovery(user,"same-key-for-test");
         UUID second=service.queueDiscovery(user,"same-key-for-test");

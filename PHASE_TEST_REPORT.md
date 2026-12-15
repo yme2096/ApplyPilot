@@ -614,3 +614,40 @@ This dated section supersedes earlier entries that said the AI prompt campaign a
 - Frontend and extension test suites/builds were not rerun because their application source was unchanged; the new fixture harness itself passed syntax and execution checks.
 
 **Verdict:** Container memory usage improved measurably, and the monitor now pauses agent work under memory pressure. Overall laptop resource stability is not established; autonomous real-employer execution remains NOT READY.
+
+## Persistent Java queue to Playwright fixture integration — 2026-12-15
+
+### IMPLEMENTED (source)
+- V16 extends the persistent task queue with `EXECUTE_FIXTURE`, a cancellation flag, task lookup index, and a unique per-owner/per-bundle execution index.
+- Authenticated `POST /api/agent/tasks/execute-fixture` requires an owned READY bundle with an exact approved PDF version and synthetic `@example.test` account. The only accepted targets are local Greenhouse-style and Lever-style fixtures. The external ATS submission path remains disabled.
+- Java retrieves the exact resume version and compares its SHA-256 to stored metadata before sending it to the worker. The Playwright worker verifies the actual file-input bytes in-browser, writes an atomic persistent receipt, and Java validates the task key, exact resume ID/version/hash, exact answer snapshot, and confirmation ID before recording fixture-only `NOT_SUBMITTED` evidence.
+- Recovery logic is implemented for duplicate requests, crash-before-submit retry, lost response after fixture receipt, pause/resource pause, emergency stop, and API/worker restart. Legal declarations are held for candidate attention. The fixture browser service is on an internal-only Docker network and accepts no employer URLs.
+- Ollama requests use configured `keep_alive` (default `5m`). The ApplyPilot startup guard starts only the existing local container when the model is already installed and host free RAM is at least 4,608 MiB; it never downloads a model. The safe-stop script stops only an Ollama container started and marked by ApplyPilot.
+
+### PASS
+- Focused backend tests: **10 passed**, 0 failures/errors. Covers resource gates, synthetic account/bundle checks, confirmation evidence, fixed worker destination, and queue idempotency.
+- Worker durable receipt tests: **2 passed**, 0 failures. Fifty concurrent JSON receipt updates were retained; repeated idempotency updates kept the first confirmation.
+- `node --check` passed for the worker, durable store, and integrated API test script. Main and isolated Compose configurations parsed; PowerShell scripts parsed; `git diff --check` passed.
+- Playwright worker image `applypilot-browser-executor:latest` built successfully for linux/amd64. It was not started.
+- Live host-resource gate: actual watcher run at 1,566 MiB free published `CRITICAL`; a later host sample was 1,100 MiB. The persistent watcher remained running and its PID marker survived another one-shot check after the marker bug fix.
+- Ollama startup guard ran at 1,505 MiB free against a 4,608 MiB minimum, skipped startup, and left `vetassist-ollama-rc` stopped.
+
+### BLOCKED / NOT TESTED
+- **BLOCKED:** Isolated API image build did not start: a pre-build guard measured 1,484 MiB free, below the 2,500 MiB minimum selected for safe isolated build/startup. No E2E containers or new test volumes were created.
+- **NOT TESTED:** V16 runtime migration, live API queue-to-browser execution, public scheduled discovery trigger, task crash/restart/ambiguous receipt runtime recovery, actual simulated fixture submission, exact file-input hash in a live browser, 30-minute stability, and two-hour unattended synthetic workload.
+- **BLOCKED:** No live Ollama generation or idle-unload observation; the service remained stopped below its RAM startup floor. AI latency is therefore not measured in this continuation.
+- Full backend/frontend/extension suites and production API/web builds were not rerun. This continuation ran focused backend/worker tests only.
+
+### Safety
+- No primary app container or database was restarted. V16 was not applied to the primary V15 database. No user records, resume files, backups, or named volumes were deleted, recreated, or reset.
+- No real employer website was visited and no external application was submitted.
+
+**Verdict:** Queue-to-fixture execution is **IMPLEMENTED in source, NOT RUNTIME VERIFIED**. Real employer automation remains disabled. Do not declare autonomous execution ready until isolated runtime and timed stability gates pass.
+
+Evidence: `QA_ARTIFACTS/agent-execution-continuation-2026-12-15.json`.
+
+### Lightweight follow-up check — 2026-12-15
+
+- **PASS:** Browser receipt-store tests rerun: 2/2. Node syntax checks for the worker, durable store, and integrated Java-queue E2E script passed. PowerShell parser checks for startup, stop, resource watcher, and Ollama startup scripts passed. Main and isolated fixture Compose configs parsed. `git diff --check` passed.
+- **MEASURED / PAUSED:** Host free RAM was 1,003 MiB; a direct Redis read returned `applypilot:agent:host-resource=CRITICAL`. The queue remains safely held. No services, database, or volumes were started, stopped, migrated, or recreated in this follow-up.
+- **BLOCKED:** This memory reading is below the 2,500 MiB isolated API build floor and 4,608 MiB Ollama startup floor. Runtime integration, Ollama inference/unload, and timed stability tests remain unrun.

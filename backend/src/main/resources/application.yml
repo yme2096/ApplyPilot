@@ -53,6 +53,11 @@ app:
     overnight-task-interval-ms: ${APP_AGENT_OVERNIGHT_TASK_INTERVAL_MS:5000}
     scheduler:
       enabled: ${APP_AGENT_SCHEDULER_ENABLED:true}
+    synthetic-only: ${APP_AGENT_SYNTHETIC_ONLY:false}
+    fixture-execution:
+      enabled: ${AP_BROWSER_EXECUTOR_ENABLED:false}
+      url: ${AP_BROWSER_EXECUTOR_URL:http://browser-executor:8090}
+      token: ${AP_BROWSER_EXECUTOR_TOKEN:}
   origin: ${APP_ORIGIN:http://localhost:5173}
   extension-origin: ${APP_EXTENSION_ORIGIN:}
   rate-limit:

@@ -138,6 +138,31 @@ See AI_MODEL_BENCHMARK_REPORT.md for prompts, raw outputs, scoring, and resource
 
 **Verdict:** Agent preparation control plane is implemented in source and test/build checked. The requested autonomous overnight application agent is NOT READY. Keep submissions candidate-controlled; do not activate global Autopilot or apply V15 to primary in this change.
 
+## Persistent queue/browser fixture continuation — 2026-12-15
+
+### IMPLEMENTED
+
+- Source integration connects the persistent Java application-agent queue to an optional Playwright service on an internal Docker network. Execution is restricted to synthetic accounts, owned READY bundles, fixed local Greenhouse/Lever-style fixtures, and the exact candidate-approved PDF/version. The worker records durable fixture receipts; Java checks exact answer and resume evidence. No employer URL or external submission capability exists.
+- Added V16 source migration and test script `frontend/e2e/persistent-agent-execution.mjs` for scheduled discovery, eligibility, preparation, duplicate prevention, exact attachment, crash and ambiguous-receipt recovery, API/worker restart, pause/resume, memory gate, legal hold, and emergency stop.
+- Fixed three source defects found during review: missing receipt key/resume identity fields, concurrent JSON receipt lost-update risk, and one-shot resource watcher PID-marker clobber.
+
+### PASS
+
+- Focused backend tests 10/10; Node durable receipt tests 2/2; worker/E2E syntax; main and isolated Compose config; PowerShell parse; Docker worker image build.
+- Resource watcher set live Redis state to CRITICAL at 1,566 MiB free; subsequent host memory reached 1,100 MiB. The persistent watcher remained active and its PID marker survived a one-shot check after the fix.
+- Ollama startup guard correctly skipped at 1,505 MiB free (required 4,608 MiB) and left the existing container stopped.
+
+### BLOCKED / NOT TESTED
+
+- API build/runtime blocked before build at 1,484 MiB free, below the 2,500 MiB isolated-build guard. No test Compose services or test volumes were created.
+- V16 remains unapplied to the primary V15 database. The Java-to-Playwright workflow, scheduled discovery activation, real browser fixture receipt, recovery scenarios, 30-minute stability run, and two-hour unattended test were **NOT TESTED**.
+- Ollama inference and idle unload were **BLOCKED** by the 4,608 MiB guard. AI latency is not measured.
+- Full backend/frontend/extension suites and production API/web builds were not rerun in this continuation; no broad suite pass is claimed here.
+
+**Current verdict:** Source integration is **IMPLEMENTED**, focused tests **PASS**, runtime integration **BLOCKED/NOT TESTED**, autonomous employer submission **DISABLED**. Local autonomous readiness remains **NOT READY**.
+
+Evidence: `QA_ARTIFACTS/agent-execution-continuation-2026-12-15.json`.
+
 ## Superseding continuation — 2026-12-15
 
 V15 was safely activated on the primary PostgreSQL 16.15 database through normal Flyway startup after paired backup validation. The latest paired backup is `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261215-152011-831.manifest.json`; its PostgreSQL and resume archives, checksums, listing, Flyway 15, counts (107 users, 163 jobs, 65 resumes, 40 applications) and 72 resume files validated. Original Postgres/Redis/resume named volumes remain present.
@@ -147,3 +172,5 @@ The live synthetic API smoke passed 24 assertions for safe settings, submission 
 The larger Qwen benchmark was safely **BLOCKED** before inference: free host RAM sampled at 0.89 GiB, below the 1.5 GiB guard. Qwen2.5 7B and Qwen3 8B were not installed or measured. Existing 10-prompt scores (3B 6/10; 4B 2/10) are insufficient for autonomous decisions. The 50-prompt campaign remains NOT TESTED.
 
 Autonomous ATS execution, scheduled discovery trigger, persistent lease recovery after API crash, submission evidence, ambiguity recovery and overnight soak remain NOT TESTED or NOT IMPLEMENTED. Backend policy still denies employer submission, and prepared bundles remain DRAFT. **Final agent verdict: NOT READY for unattended/automatic applications; candidate-controlled preparation only.**
+
+**Follow-up:** Lightweight source/config checks passed, including browser receipt tests 2/2. A fresh host sample (1,003 MiB free) and direct Redis read (`CRITICAL`) confirm background tasks should remain paused. No runtime or soak-test pass is added.

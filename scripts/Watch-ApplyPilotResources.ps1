@@ -13,17 +13,26 @@ $pidPath = Join-Path $stateDir 'resource-watcher.pid'
 $resourceKey = 'applypilot:agent:host-resource'
 New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
 Set-Location $repoRoot
-$lastState = 'UNKNOWN'
-Set-Content -LiteralPath $pidPath -Value $PID -NoNewline
+$lastState = 'CRITICAL'
+if (-not $RunOnce) { Set-Content -LiteralPath $pidPath -Value $PID -NoNewline }
 Write-Host "ApplyPilot resource watch started (pause <$PauseBelowMiB MiB; resume >=$ResumeAboveMiB MiB)."
 try {
+    # Preserve the Redis hysteresis state across watcher restarts. If no valid
+    # state exists, stay paused in the middle band until memory reaches the
+    # explicit recovery threshold.
+    try {
+        $storedState = (& docker compose exec -T redis redis-cli GET $resourceKey 2>$null)
+        if ($LASTEXITCODE -eq 0 -and ([string]$storedState).Trim() -in @('NORMAL','CRITICAL')) {
+            $lastState = ([string]$storedState).Trim()
+        }
+    } catch { $lastState = 'CRITICAL' }
     while ($true) {
         try {
             $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
             $freeMiB = [int][math]::Floor($os.FreePhysicalMemory / 1024)
             if ($freeMiB -lt $PauseBelowMiB) { $next = 'CRITICAL' }
             elseif ($freeMiB -ge $ResumeAboveMiB) { $next = 'NORMAL' }
-            else { $next = if ($lastState -eq 'UNKNOWN') { 'NORMAL' } else { $lastState } }
+            else { $next = $lastState }
             docker compose exec -T redis redis-cli SETEX $resourceKey 30 $next *> $null
             if ($LASTEXITCODE -eq 0) {
                 if ($next -ne $lastState) { Write-Host ("Resource state: {0}; free RAM {1:N0} MiB" -f $next,$freeMiB) }
@@ -34,7 +43,7 @@ try {
         Start-Sleep -Seconds ([math]::Max(2,$IntervalSeconds))
     }
 } finally {
-    if (Test-Path -LiteralPath $pidPath) {
+    if (-not $RunOnce -and (Test-Path -LiteralPath $pidPath)) {
         $recorded = Get-Content -LiteralPath $pidPath -Raw -ErrorAction SilentlyContinue
         if ($recorded -eq [string]$PID) { Remove-Item -LiteralPath $pidPath -Force -ErrorAction SilentlyContinue }
     }

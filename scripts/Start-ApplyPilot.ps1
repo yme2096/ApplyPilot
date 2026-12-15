@@ -4,8 +4,21 @@ param([int]$TimeoutSeconds = 180, [switch]$CheckOnly, [int]$PauseBelowMiB = 1792
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Push-Location $repoRoot
+function Get-EnvValue([string]$Name,[string]$Default) {
+    $escaped=[regex]::Escape($Name)
+    $line=Get-Content -LiteralPath '.env' | Where-Object { $_ -match "^\s*$escaped\s*=" } | Select-Object -First 1
+    if (-not $line) { return $Default }
+    $value=([string]$line).Substring(([string]$line).IndexOf('=')+1).Trim()
+    if (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'"))) { $value=$value.Substring(1,$value.Length-2) }
+    return $value
+}
 try {
     if (-not (Test-Path '.env')) { throw 'The .env file is missing. Copy .env.example to .env and set unique local secrets; do not share the file.' }
+    $fixtureExecutorEnabled=(Get-EnvValue 'AP_BROWSER_EXECUTOR_ENABLED' 'false') -eq 'true'
+    $fixtureExecutorToken=Get-EnvValue 'AP_BROWSER_EXECUTOR_TOKEN' ''
+    if ($fixtureExecutorEnabled -and $fixtureExecutorToken.Length -lt 32) { throw 'Fixture execution is enabled, but AP_BROWSER_EXECUTOR_TOKEN is missing or too short. No service was started.' }
+    $llmProvider=Get-EnvValue 'LLM_PROVIDER' 'none'
+    $ollamaStartMinimum=[int](Get-EnvValue 'AP_OLLAMA_START_MIN_FREE_MIB' '4608')
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Docker CLI is missing. Install Docker Desktop, then rerun this script.' }
     docker info --format '{{.ServerVersion}}' *> $null
     if ($LASTEXITCODE -ne 0) {
@@ -76,11 +89,26 @@ try {
     if (-not $CheckOnly) {
         docker compose up -d --no-build postgres redis document-worker
         if ($LASTEXITCODE -ne 0) { throw 'Could not start PostgreSQL, Redis, and document worker.' }
+        if ($fixtureExecutorEnabled) {
+            docker compose --profile fixture-execution up -d --no-build browser-executor
+            if ($LASTEXITCODE -ne 0) { throw 'The optional controlled-fixture Playwright executor is enabled but its prebuilt image/service could not start.' }
+            $fixtureDeadline=[DateTime]::UtcNow.AddSeconds(30);$fixtureReady=$false
+            while([DateTime]::UtcNow -lt $fixtureDeadline){
+                docker compose --profile fixture-execution exec -T browser-executor node -e "fetch('http://localhost:8090/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" *> $null
+                if($LASTEXITCODE -eq 0){$fixtureReady=$true;break}
+                Start-Sleep -Seconds 2
+            }
+            if(-not $fixtureReady){throw 'The controlled-fixture browser executor did not become healthy.'}
+        }
     } else {
         $runningServices = @(& docker compose ps --status running --services)
         if ($LASTEXITCODE -ne 0) { throw 'Could not inspect existing Compose services.' }
         foreach ($service in @('postgres','redis','document-worker','api','web')) {
             if ($runningServices -notcontains $service) { throw "CheckOnly requires existing service '$service' to be running; no service was started." }
+        }
+        if ($fixtureExecutorEnabled) {
+            $fixtureServices=@(& docker compose --profile fixture-execution ps --status running --services)
+            if ($LASTEXITCODE -ne 0 -or $fixtureServices -notcontains 'browser-executor') { throw 'CheckOnly requires the configured browser-executor to already be running; no service was started.' }
         }
         Write-Host 'PASS: CheckOnly will verify existing services without starting, rebuilding, or restarting them.' -ForegroundColor Green
     }
@@ -137,6 +165,10 @@ try {
         Start-Sleep -Seconds 2
     }
     if (-not ($apiReady -and $webReady)) { throw 'API/web did not become healthy within the timeout. Run Get-ApplyPilotStatus.ps1 and inspect redacted service logs.' }
+    if (-not $CheckOnly -and $llmProvider -eq 'ollama') {
+        try { & (Join-Path $PSScriptRoot 'Start-ApplyPilotOllama.ps1') -MinFreeMiB $ollamaStartMinimum }
+        catch { Write-Host ("Ollama was not started; ApplyPilot remains available with local AI unavailable: " + $_.Exception.Message) -ForegroundColor Yellow }
+    }
     $watcherPath = Join-Path $PSScriptRoot 'Watch-ApplyPilotResources.ps1'
     $watcherProcesses = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
         Where-Object { $_.CommandLine -and $_.CommandLine.Contains('Watch-ApplyPilotResources.ps1') })

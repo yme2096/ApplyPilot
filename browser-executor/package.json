@@ -1,0 +1,11 @@
+{
+  "name": "applypilot-local-fixture-executor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "playwright": "1.64.1"
+  }
+}

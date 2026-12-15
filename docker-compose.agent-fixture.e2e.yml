@@ -1,0 +1,61 @@
+# Overlay for the persistent Java queue + Playwright fixture integration test.
+# Always use a unique AP_AGENT_TEST_ID and verify its three named volumes before starting.
+services:
+  postgres:
+    ports: !override ["127.0.0.1:55434:5432"]
+    mem_limit: 256m
+    cpus: 0.35
+  redis:
+    ports: !override ["127.0.0.1:56380:6379"]
+    mem_limit: 128m
+    cpus: 0.20
+  document-worker:
+    mem_limit: 256m
+    cpus: 0.25
+  api:
+    environment:
+      APP_AGENT_AUTOPILOT_ENABLED: "true"
+      APP_AGENT_SCHEDULER_ENABLED: "true"
+      APP_AGENT_RUNTIME_MODE: OVERNIGHT
+      APP_AGENT_SYNTHETIC_ONLY: "true"
+      AP_BROWSER_EXECUTOR_ENABLED: "true"
+      AP_BROWSER_EXECUTOR_URL: http://browser-executor:8090
+      AP_BROWSER_EXECUTOR_TOKEN: ${AP_BROWSER_EXECUTOR_TOKEN:?A temporary in-memory worker token is required}
+      LLM_PROVIDER: none
+      GEMINI_ENABLED: "false"
+      APP_RATE_LIMIT_AUTH_MAX: 1000
+      APP_RATE_LIMIT_IMPORT_MAX: 1000
+    ports: !override ["127.0.0.1:18082:8080"]
+    networks: [default, agent-fixture]
+    mem_limit: 768m
+    cpus: 0.75
+  browser-executor:
+    profiles: [fixture-execution]
+    image: applypilot-browser-executor:latest
+    environment:
+      AP_BROWSER_EXECUTOR_TOKEN: ${AP_BROWSER_EXECUTOR_TOKEN:?A temporary in-memory worker token is required}
+      AP_BROWSER_EXECUTOR_DATA: /data
+      AP_BROWSER_EXECUTOR_PORT: 8090
+    expose: ["8090"]
+    volumes: ["agent_fixture_data:/data"]
+    networks: [agent-fixture]
+    mem_limit: 640m
+    cpus: 0.35
+    init: true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+volumes:
+  e2e_postgres_data:
+    name: ${AP_AGENT_TEST_ID:?A unique isolated test ID is required}-postgres
+  e2e_redis_data:
+    name: ${AP_AGENT_TEST_ID:?A unique isolated test ID is required}-redis
+  e2e_resume_data:
+    name: ${AP_AGENT_TEST_ID:?A unique isolated test ID is required}-resumes
+  agent_fixture_data:
+    name: ${AP_AGENT_TEST_ID:?A unique isolated test ID is required}-fixtures
+networks:
+  agent-fixture:
+    internal: true

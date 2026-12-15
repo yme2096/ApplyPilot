@@ -1,0 +1,150 @@
+{
+  "scope": "persistent Java queue to controlled local Playwright fixtures",
+  "date": "2026-12-15",
+  "primaryDataModified": false,
+  "primaryContainersRestarted": false,
+  "primaryMigrationApplied": false,
+  "realEmployerSitesVisited": false,
+  "externalSubmissions": 0,
+  "source": {
+    "browserExecutor": "IMPLEMENTED",
+    "javaQueueIntegration": "IMPLEMENTED",
+    "migrationV16": "IMPLEMENTED_IN_SOURCE_NOT_APPLIED",
+    "syntheticAccountGate": "IMPLEMENTED",
+    "fixedFixtureAllowlist": [
+      "greenhouse",
+      "lever"
+    ],
+    "externalSubmissionPath": "DISABLED"
+  },
+  "checks": [
+    {
+      "name": "focused backend tests",
+      "verdict": "PASS",
+      "tests": 10,
+      "failures": 0,
+      "command": "mvn -B -Dtest=AgentResourceBudgetTest,ApplicationAgentFixtureQueueTest,ApplicationAgentFixtureConfirmationTest,FixtureBrowserExecutorClientTest,ApplicationAgentIdempotencyTest test"
+    },
+    {
+      "name": "fixture receipt persistence tests",
+      "verdict": "PASS",
+      "tests": 2,
+      "failures": 0,
+      "command": "npm test"
+    },
+    {
+      "name": "worker and integrated E2E JavaScript syntax",
+      "verdict": "PASS",
+      "command": "node --check browser-executor/server.mjs; node --check browser-executor/durable-json-store.mjs; node --check frontend/e2e/persistent-agent-execution.mjs"
+    },
+    {
+      "name": "main and isolated fixture Compose configuration",
+      "verdict": "PASS",
+      "primary volumes referenced by test overlay": false,
+      "fixture network internal": true
+    },
+    {
+      "name": "Playwright executor container image",
+      "verdict": "PASS",
+      "image": "applypilot-browser-executor:latest",
+      "platform": "linux/amd64",
+      "imageId": "sha256:123e5e64b451f84af0fb7d64c80ca0461b8999dc0983ec3cc99ad6d7cd8cda03"
+    },
+    {
+      "name": "PowerShell scripts parse",
+      "verdict": "PASS",
+      "scripts": [
+        "Watch-ApplyPilotResources.ps1",
+        "Start-ApplyPilotOllama.ps1",
+        "Start-ApplyPilot.ps1",
+        "Stop-ApplyPilot.ps1"
+      ]
+    },
+    {
+      "name": "live resource gate",
+      "verdict": "PASS",
+      "hostFreeMiB": 1100,
+      "redisState": "CRITICAL",
+      "watcherPidPreservedAcrossRunOnce": true
+    },
+    {
+      "name": "Ollama safe startup guard",
+      "verdict": "PASS",
+      "hostFreeMiBAtDecision": 1505,
+      "minimumMiB": 4608,
+      "result": "skipped; existing Ollama container remained stopped"
+    },
+    {
+      "name": "isolated API image build and runtime",
+      "verdict": "BLOCKED",
+      "hostFreeMiBAtGuardMiB": 1484,
+      "minimumBuildMiB": 2500,
+      "result": "build command stopped before Docker build; no test container or test volume was created"
+    },
+    {
+      "name": "live V16 API queue/Playwright submission workflow",
+      "verdict": "NOT TESTED",
+      "reason": "isolated API image build was blocked by host memory guard"
+    },
+    {
+      "name": "30-minute and two-hour unattended stability",
+      "verdict": "BLOCKED",
+      "reason": "requires the isolated runtime; current host memory is below the task execution pause threshold"
+    },
+    {
+      "name": "actual Ollama inference and five-minute unload observation",
+      "verdict": "BLOCKED",
+      "reason": "Ollama startup guard requires 4608 MiB free; available memory was 1100-1584 MiB during checks"
+    },
+    {
+      "name": "full backend suite and production image builds",
+      "verdict": "NOT TESTED",
+      "reason": "only focused backend tests and the Playwright worker image were run in this continuation"
+    },
+    {
+      "name": "lightweight follow-up receipt regression",
+      "verdict": "PASS",
+      "tests": 2,
+      "failures": 0,
+      "command": "npm test (browser-executor)"
+    },
+    {
+      "name": "lightweight source and configuration checks",
+      "verdict": "PASS",
+      "checks": [
+        "Node syntax: worker, durable store, integrated E2E",
+        "PowerShell parser: startup, stop, watcher, Ollama startup",
+        "main Compose config",
+        "isolated fixture Compose config",
+        "git diff --check"
+      ]
+    },
+    {
+      "name": "latest resource guard state",
+      "verdict": "PASS",
+      "hostFreeMiB": 1003,
+      "redisState": "CRITICAL",
+      "expected": "Background queue remains paused below 1792 MiB"
+    }
+  ],
+  "integratedRuntimeTest": "frontend/e2e/persistent-agent-execution.mjs",
+  "isolatedComposeOverlay": "docker-compose.agent-fixture.e2e.yml",
+  "notes": [
+    "V16 was not applied to the primary database or any database during this continuation.",
+    "No database, Redis, resume, or fixture volume was created, deleted, replaced, or reset.",
+    "The isolated runtime script checks scheduled discovery, eligibility, resume preparation, exact PDF version/hash, duplicate keys, retry, ambiguous-receipt recovery, API/worker restart, DAYTIME, pause/resume, memory gate, legal hold, and emergency stop against the real Java queue.",
+    "That script passed syntax checks only; its live endpoint assertions have not run."
+  ],
+  "latestFollowUp": {
+    "date": "2026-12-15",
+    "hostFreeMiB": 1003,
+    "redisState": "CRITICAL",
+    "runtimeStarted": false,
+    "volumesCreated": false,
+    "browserReceiptTestsPassed": 2,
+    "browserReceiptTestsFailed": 0,
+    "v16Applied": false,
+    "ollamaInference": "BLOCKED",
+    "timedStability": "NOT TESTED"
+  }
+}

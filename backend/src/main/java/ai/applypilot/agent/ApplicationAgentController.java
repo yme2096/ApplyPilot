@@ -7,13 +7,19 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/agent")
 public class ApplicationAgentController {
     private final ApplicationAgentService service;
-    public ApplicationAgentController(ApplicationAgentService service){this.service=service;}
+    private final byte[] workerToken;
+    public ApplicationAgentController(ApplicationAgentService service,@Value("${app.agent.fixture-execution.token:}") String workerToken){this.service=service;this.workerToken=workerToken.getBytes(StandardCharsets.UTF_8);}
     private UUID owner(Authentication auth){return (UUID)auth.getPrincipal();}
 
     @GetMapping("/settings")
@@ -40,6 +46,11 @@ public class ApplicationAgentController {
         UUID id=service.queuePreparation(owner(auth),request);
         return Map.of("taskId",id,"status","QUEUED");
     }
+    @PostMapping("/tasks/execute-fixture") @ResponseStatus(HttpStatus.ACCEPTED)
+    public Map<String,Object> executeFixture(Authentication auth,@RequestBody ApplicationAgentService.FixtureExecutionRequest request){
+        UUID id=service.queueFixtureExecution(owner(auth),request);
+        return Map.of("taskId",id,"status","QUEUED","fixtureOnly",true);
+    }
     @GetMapping("/tasks")
     public List<Map<String,Object>> tasks(Authentication auth,@RequestParam(defaultValue="50") int limit){
         return service.listTasks(owner(auth),limit);
@@ -47,5 +58,13 @@ public class ApplicationAgentController {
     @GetMapping("/activity")
     public List<Map<String,Object>> activity(Authentication auth,@RequestParam(defaultValue="50") int limit){
         return service.listActivity(owner(auth),limit);
+    }
+    @GetMapping("/internal/fixture-tasks/{taskId}/active")
+    public Map<String,Object> fixtureTaskActive(@PathVariable UUID taskId,@RequestHeader(name="X-Agent-Worker-Token",required=false) String supplied){
+        byte[] provided=Objects.requireNonNullElse(supplied,"").getBytes(StandardCharsets.UTF_8);
+        if(workerToken.length<32||provided.length!=workerToken.length||!MessageDigest.isEqual(workerToken,provided))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Worker authentication failed.");
+        String state=service.fixtureTaskState(taskId);
+        return Map.of("active","ACTIVE".equals(state),"state",state);
     }
 }

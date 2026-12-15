@@ -363,3 +363,16 @@ Extension regression: 24/24 tests and build PASS (no extension changes in this m
 - **AUTHORIZED:** Idle Ollama and SupportIQ containers were stopped to reclaim their memory/CPU when unused. Their existing model and database volumes were preserved. Restart Ollama when needed with `docker start vetassist-ollama-rc`; live inference and recovery after this stop are **NOT TESTED**.
 - **LIMITATION:** Local browser execution remains a fixture harness and is not attached to the Java persistent execution queue. Real ATS autofill/submission, physical Ollama outage recovery, and overnight unattended operation remain **NOT TESTED**; no real employer submission path is enabled.
 - **NEXT:** Use DAYTIME mode until free RAM stays above 2,304 MiB over a longer observation. Then separately test Ollama startup/inference/unload and connect browser execution to the persistent Java queue using only controlled fixtures. Do not enable external submission.
+
+## Persistent execution integration continuation — 2026-12-15
+
+- **IMPLEMENTED:** Java persistent queue integration for fixture-only Playwright execution; V16 source migration; exact version/hash and answer-snapshot confirmation; durable receipt updates; synthetic-account and fixed-fixture network restrictions; controlled crash/retry, ambiguity, pause/resource gate, emergency-stop, and restart recovery logic.
+- **PASS:** Backend targeted tests 10/10, worker store tests 2/2, syntax/config/PowerShell checks, and Playwright worker image build. Actual memory gate was observed setting CRITICAL; active watcher PID marker now survives one-shot checks. Ollama guard skipped startup below 4,608 MiB and did not download or load a model.
+- **BLOCKED:** API isolated build/runtime was held at 1,484 MiB free (<2,500 MiB build safety floor). No isolated services/test volumes started, and primary V16 migration was not applied. The current host later measured 1,100 MiB free.
+- **NOT TESTED:** Actual persistent queue-to-browser runtime, scheduled discovery, simulated fixture receipts through Java, crash/ambiguous restart recovery in live services, 30-minute test, two-hour unattended run, and live Ollama inference/unload. Full suites were not rerun.
+- **SAFETY:** Primary data, backups, and volumes remain untouched. No real employer sites/submissions. Real submission remains disabled.
+- **NEXT:** Resume only when free RAM is at least 2,500 MiB for the isolated API/worker runtime and at least 4,608 MiB for Ollama testing. Run live synthetic integration, then 30 minutes; run the two-hour test only if that passes. Do not apply V16 to primary until isolated migration/workflow passes and a fresh paired backup is available.
+
+Evidence: `QA_ARTIFACTS/agent-execution-continuation-2026-12-15.json`.
+
+Latest lightweight follow-up: browser receipt tests 2/2; Node syntax, PowerShell parser, Compose config, JSON parsing, and whitespace checks passed. Latest host free RAM was 1,003 MiB and Redis reported `CRITICAL`. No runtime or timed soak pass is added.

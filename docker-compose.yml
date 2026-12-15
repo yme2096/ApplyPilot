@@ -28,6 +28,10 @@ services:
       APP_AGENT_RUNTIME_MODE: ${APP_AGENT_RUNTIME_MODE:-DAYTIME}
       APP_AGENT_DAYTIME_TASK_INTERVAL_MS: ${APP_AGENT_DAYTIME_TASK_INTERVAL_MS:-60000}
       APP_AGENT_OVERNIGHT_TASK_INTERVAL_MS: ${APP_AGENT_OVERNIGHT_TASK_INTERVAL_MS:-5000}
+      APP_AGENT_SYNTHETIC_ONLY: ${APP_AGENT_SYNTHETIC_ONLY:-false}
+      AP_BROWSER_EXECUTOR_ENABLED: ${AP_BROWSER_EXECUTOR_ENABLED:-false}
+      AP_BROWSER_EXECUTOR_URL: ${AP_BROWSER_EXECUTOR_URL:-http://browser-executor:8090}
+      AP_BROWSER_EXECUTOR_TOKEN: ${AP_BROWSER_EXECUTOR_TOKEN:-}
       LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-30000}
       SPRING_MVC_ASYNC_REQUEST_TIMEOUT: ${SPRING_MVC_ASYNC_REQUEST_TIMEOUT:-150s}
       LLM_RETRY_COUNT: ${LLM_RETRY_COUNT:-1}
@@ -60,6 +64,7 @@ services:
       document-worker: {condition: service_started}
     mem_limit: ${APPLYPILOT_API_MEMORY_LIMIT:-1024m}
     cpus: ${APPLYPILOT_API_CPU_LIMIT:-1.25}
+    networks: [default, agent-fixture]
   web:
     build:
       context: ./frontend
@@ -99,7 +104,30 @@ services:
       retries: 5
     mem_limit: ${APPLYPILOT_WORKER_MEMORY_LIMIT:-512m}
     cpus: ${APPLYPILOT_WORKER_CPU_LIMIT:-0.50}
+  browser-executor:
+    profiles: [fixture-execution]
+    image: applypilot-browser-executor:latest
+    build: ./browser-executor
+    environment:
+      AP_BROWSER_EXECUTOR_TOKEN: ${AP_BROWSER_EXECUTOR_TOKEN:-}
+      AP_BROWSER_EXECUTOR_DATA: /data
+      AP_BROWSER_EXECUTOR_PORT: 8090
+    expose: ["8090"]
+    volumes: ["browser_fixture_data:/data"]
+    networks: [agent-fixture]
+    mem_limit: ${AP_BROWSER_EXECUTOR_MEMORY_LIMIT:-768m}
+    cpus: ${AP_BROWSER_EXECUTOR_CPU_LIMIT:-0.50}
+    init: true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 volumes:
   postgres_data:
   redis_data:
   resume_data:
+  browser_fixture_data:
+networks:
+  agent-fixture:
+    internal: true

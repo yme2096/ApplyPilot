@@ -1,6 +1,7 @@
 package ai.applypilot.agent;
 
 import ai.applypilot.bundles.ApplicationBundleRepository;
+import ai.applypilot.bundles.ApplicationBundle;
 import ai.applypilot.bundles.BundleService;
 import ai.applypilot.jobs.JobIngestionService;
 import ai.applypilot.jobs.JobMatchService;
@@ -22,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Base64;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
@@ -37,18 +39,24 @@ public class ApplicationAgentService {
     private final BundleService bundles;
     private final ApplicationBundleRepository bundleRepo;
     private final AgentResourceBudget resourceBudget;
+    private final FixtureBrowserExecutorClient fixtureExecutor;
     private final boolean autopilotGate;
     private final boolean schedulerEnabled;
+    private final boolean syntheticOnly;
 
     public ApplicationAgentService(JdbcTemplate jdbc, ObjectMapper mapper, PublicJobDiscoveryService discovery,
             SavedJobRepository jobs, JobMatchService matching, ResumeService resumes, BundleService bundles,
             ApplicationBundleRepository bundleRepo, AgentResourceBudget resourceBudget,
+            FixtureBrowserExecutorClient fixtureExecutor,
             @Value("${app.agent.autopilot.enabled:false}") boolean autopilotGate,
-            @Value("${app.agent.scheduler.enabled:true}") boolean schedulerEnabled) {
+            @Value("${app.agent.scheduler.enabled:true}") boolean schedulerEnabled,
+            @Value("${app.agent.synthetic-only:false}") boolean syntheticOnly) {
         this.jdbc=jdbc; this.mapper=mapper; this.discovery=discovery; this.jobs=jobs; this.matching=matching;
         this.resumes=resumes; this.bundles=bundles; this.bundleRepo=bundleRepo; this.autopilotGate=autopilotGate;
         this.resourceBudget=resourceBudget;
+        this.fixtureExecutor=fixtureExecutor;
         this.schedulerEnabled=schedulerEnabled;
+        this.syntheticOnly=syntheticOnly;
     }
 
     public record Settings(UUID userId, String mode, boolean enabled, boolean discoveryEnabled,
@@ -61,6 +69,7 @@ public class ApplicationAgentService {
             List<String> targetRoles, List<String> targetLocations, Integer graduationYear,
             Boolean internshipsOnly, Integer discoveryIntervalMinutes) {}
     public record TaskRequest(String idempotencyKey, UUID jobId, UUID resumeId, Integer resumeVersion) {}
+    public record FixtureExecutionRequest(String idempotencyKey, UUID bundleId, String fixtureKind, String scenario) {}
 
     public Settings getSettings(UUID user) {
         var rows=jdbc.query("""
@@ -131,6 +140,42 @@ public class ApplicationAgentService {
         return enqueue(user,"PREPARE",key,Map.of("jobId",request.jobId().toString(),"resumeId",request.resumeId().toString(),"resumeVersion",request.resumeVersion()));
     }
 
+    @Transactional
+    public UUID queueFixtureExecution(UUID user, FixtureExecutionRequest request) {
+        if (!fixtureExecutor.enabled()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Controlled fixture execution is disabled.");
+        if (request==null||request.bundleId()==null) throw bad("Choose an approved preparation bundle.");
+        String kind=Objects.toString(request.fixtureKind(),"").toLowerCase(Locale.ROOT);
+        if (!Set.of("greenhouse","lever").contains(kind)) throw bad("Choose a supported local fixture.");
+        String scenario=Objects.toString(request.scenario(),"STANDARD").trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("STANDARD","LEGAL_REVIEW","AMBIGUOUS_COMMIT","CRASH_BEFORE_SUBMIT").contains(scenario)) throw bad("Unknown local fixture scenario.");
+        Map<String,Object> profile=syntheticProfile(user);
+        ApplicationBundle bundle=bundleRepo.findByIdAndUserId(request.bundleId(),user)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Application bundle not found."));
+        if (!"READY".equals(bundle.getStatus())||bundle.getResumeId()==null||bundle.getResumeVersionNumber()==null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Only a READY bundle with an exact approved resume version can enter the controlled fixture.");
+        if (!bundle.isCertificationsApproved()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Approve the certification snapshot before fixture execution.");
+        String key=validKey(request.idempotencyKey(),"fixture:"+bundle.getId()+":"+kind+":"+scenario);
+        return enqueueFixture(user,key,Map.of("bundleId",bundle.getId().toString(),"fixtureKind",kind,"scenario",scenario));
+    }
+
+    private UUID enqueueFixture(UUID user,String key,Map<String,Object> payload) {
+        UUID id=UUID.randomUUID();
+        var inserted=jdbc.query("""
+            INSERT INTO application_agent_tasks(id,user_id,task_type,status,idempotency_key,payload,max_attempts)
+            VALUES(?,?,'EXECUTE_FIXTURE','QUEUED',?,?::jsonb,3) ON CONFLICT DO NOTHING RETURNING id
+            """,(rs,n)->rs.getObject(1,UUID.class),id,user,key,write(payload));
+        if(!inserted.isEmpty()){
+            activity(user,id,"TASK_QUEUED","EXECUTE_FIXTURE","A synthetic local fixture task was queued; employer websites cannot be used.");
+            return inserted.getFirst();
+        }
+        var existing=jdbc.query("""
+            SELECT id FROM application_agent_tasks WHERE user_id=? AND task_type='EXECUTE_FIXTURE'
+              AND (idempotency_key=? OR payload->>'bundleId'=?) ORDER BY created_at LIMIT 1
+            """,(rs,n)->rs.getObject(1,UUID.class),user,key,String.valueOf(payload.get("bundleId")));
+        if(existing.isEmpty())throw new ResponseStatusException(HttpStatus.CONFLICT,"Fixture task conflicts with an existing task and could not be recovered.");
+        return existing.getFirst();
+    }
+
     private UUID enqueue(UUID user,String type,String key,Map<String,Object> payload) {
         UUID id=UUID.randomUUID();
         var inserted=jdbc.query("""
@@ -179,6 +224,7 @@ public class ApplicationAgentService {
             ON CONFLICT(user_id) DO UPDATE SET enabled=FALSE,discovery_enabled=FALSE,paused=TRUE,updated_at=CURRENT_TIMESTAMP
             """,user);
         jdbc.update("UPDATE application_agent_tasks SET status='CANCELLED',updated_at=CURRENT_TIMESTAMP,completed_at=CURRENT_TIMESTAMP WHERE user_id=? AND status='QUEUED'",user);
+        jdbc.update("UPDATE application_agent_tasks SET status='NEEDS_ATTENTION',cancel_requested=TRUE,lease_until=NULL,last_error_code='STOP_REQUESTED_DURING_EXECUTION',updated_at=CURRENT_TIMESTAMP,completed_at=CURRENT_TIMESTAMP WHERE user_id=? AND task_type='EXECUTE_FIXTURE' AND status='RUNNING'",user);
         activity(user,null,"EMERGENCY_STOP","STOPPED","Queued work was cancelled; no employer submission is performed.");
     }
     @Transactional(readOnly=true)
@@ -193,13 +239,14 @@ public class ApplicationAgentService {
     @Scheduled(fixedDelayString="${app.agent.scheduler.discovery-poll-ms:30000}",initialDelayString="${app.agent.scheduler.initial-delay-ms:15000}")
     @Transactional
     public void enqueueScheduledDiscovery(){
-        if(!schedulerEnabled||!resourceBudget.canScheduleDiscovery())return;
+        if(!schedulerEnabled||!autopilotGate||!resourceBudget.canScheduleDiscovery())return;
         var rows=jdbc.queryForList("""
           SELECT user_id,search_query,discovery_interval_minutes FROM application_agent_settings
           WHERE mode='AUTOPILOT' AND enabled=TRUE AND paused=FALSE AND discovery_enabled=TRUE
+            AND (?=FALSE OR EXISTS(SELECT 1 FROM users u WHERE u.id=application_agent_settings.user_id AND lower(u.email) LIKE '%@example.test'))
             AND (next_discovery_at IS NULL OR next_discovery_at<=CURRENT_TIMESTAMP)
           ORDER BY next_discovery_at NULLS FIRST LIMIT 10
-          """);
+          """,syntheticOnly);
         for(var row:rows){
             UUID user=(UUID)row.get("user_id");String query=Objects.toString(row.get("search_query"),"java internship");
             enqueue(user,"DISCOVER","scheduled:"+LocalDate.now()+":"+hash(query),Map.of("query",query));
@@ -211,10 +258,14 @@ public class ApplicationAgentService {
     public void processOneQueuedTask(){
         if(!schedulerEnabled||!resourceBudget.resourcesNormal()||!resourceBudget.canStartBackgroundTask())return;
         Task task;
-        try{task=claim();}catch(Exception ignored){return;}
+        try{task=claim(resourceBudget.mode());}catch(Exception ignored){return;}
         if(task==null)return;
         resourceBudget.markTaskStarted();
-        try{if("DISCOVER".equals(task.type()))processDiscovery(task);else if("PREPARE".equals(task.type()))processPreparation(task);else fail(task,"UNSUPPORTED_TASK",false);}
+        try{if("DISCOVER".equals(task.type()))processDiscovery(task);else if("PREPARE".equals(task.type()))processPreparation(task);else if("EXECUTE_FIXTURE".equals(task.type()))processFixtureExecution(task);else fail(task,"UNSUPPORTED_TASK",false);}
+        catch(FixtureBrowserExecutorClient.ExecutorException ex){
+            if(task.attempts()<3)fail(task,ex.code(),true);
+            else needsAttention(task,"AMBIGUOUS_FIXTURE_RESULT",Map.of("reason","The local fixture result could not be verified after bounded retries.","lastErrorCode",ex.code()));
+        }
         catch(ResponseStatusException ex){
             boolean transientFailure=ex.getStatusCode().is5xxServerError();
             fail(task,transientFailure?"DEPENDENCY_UNAVAILABLE":"REQUEST_REJECTED",transientFailure&&task.attempts()<3);
@@ -222,16 +273,21 @@ public class ApplicationAgentService {
         catch(Exception ex){fail(task,"TASK_FAILED",task.attempts()<3);}
     }
 
-    private Task claim(){
+    private Task claim(String runtimeMode){
         var rows=jdbc.query("""
           UPDATE application_agent_tasks SET status='RUNNING',attempt_count=attempt_count+1,
             lease_until=CURRENT_TIMESTAMP + INTERVAL '5 minutes',updated_at=CURRENT_TIMESTAMP
           WHERE id=(SELECT id FROM application_agent_tasks WHERE
-            (status='QUEUED' AND available_at<=CURRENT_TIMESTAMP) OR
-            (status='RUNNING' AND lease_until<CURRENT_TIMESTAMP AND attempt_count<max_attempts)
+            ((status='QUEUED' AND available_at<=CURRENT_TIMESTAMP) OR
+            (status='RUNNING' AND lease_until<CURRENT_TIMESTAMP AND attempt_count<max_attempts))
+            AND cancel_requested=FALSE
+            AND NOT EXISTS(SELECT 1 FROM application_agent_settings s WHERE s.user_id=application_agent_tasks.user_id
+                AND (s.paused OR (s.mode='AUTOPILOT' AND NOT s.enabled)))
+            AND (task_type<>'EXECUTE_FIXTURE' OR ?='OVERNIGHT')
+            AND (?=FALSE OR EXISTS(SELECT 1 FROM users u WHERE u.id=application_agent_tasks.user_id AND lower(u.email) LIKE '%@example.test'))
             ORDER BY available_at,created_at FOR UPDATE SKIP LOCKED LIMIT 1)
           RETURNING id,user_id,task_type,payload::text,attempt_count
-          """,(rs,n)->new Task(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getInt(5)));
+          """,(rs,n)->new Task(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getInt(5)),runtimeMode,syntheticOnly);
         return rows.isEmpty()?null:rows.getFirst();
     }
     private record Task(UUID id,UUID userId,String type,String payload,int attempts){}
@@ -292,6 +348,93 @@ public class ApplicationAgentService {
         var bundle=bundles.createBundle(task.userId(),req);
         complete(task,Map.of("bundleId",bundle.id().toString(),"resumeId",resumeId.toString(),"resumeVersion",pdf.version(),
             "status",bundle.status(),"candidateReviewRequired",true));
+    }
+
+    private void processFixtureExecution(Task task) throws Exception {
+        String initialState=fixtureTaskState(task.id());
+        if ("PAUSED".equals(initialState)||"RESOURCE_PAUSED".equals(initialState)) { requeuePausedFixtureTask(task); return; }
+        if (!"ACTIVE".equals(initialState)) { cancel(task); return; }
+        Map<String,Object> request=mapper.readValue(task.payload(),new TypeReference<>(){});
+        UUID bundleId=UUID.fromString(String.valueOf(request.get("bundleId")));
+        ApplicationBundle bundle=bundleRepo.findByIdAndUserId(bundleId,task.userId())
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Application bundle not found."));
+        if (!"READY".equals(bundle.getStatus())||bundle.getResumeId()==null||bundle.getResumeVersionNumber()==null) {
+            needsAttention(task,"BUNDLE_NOT_APPROVED",Map.of("bundleId",bundleId.toString())); return;
+        }
+        Map<String,Object> profile=syntheticProfile(task.userId());
+        var resume=resumeServiceDetails(task.userId(),bundle.getResumeId(),bundle.getResumeVersionNumber());
+        String checkUrl="http://api:8080/api/agent/internal/fixture-tasks/"+task.id()+"/active";
+        Map<String,Object> payload=Map.of(
+                "taskId",task.id().toString(),"idempotencyKey",task.id().toString(),
+                "fixtureKind",String.valueOf(request.get("fixtureKind")),"scenario",String.valueOf(request.get("scenario")),
+                "candidate",profile,"answerSnapshot",bundle.getApplicationAnswers(),"resume",resume,
+                "cancelCheckUrl",checkUrl);
+        Map<String,Object> result=fixtureExecutor.execute(payload);
+        String status=Objects.toString(result.get("status"),"");
+        if ("PAUSED".equals(status)||"RESOURCE_PAUSED".equals(status)) { requeuePausedFixtureTask(task); return; }
+        if ("CANCELLED".equals(status)) { cancel(task); return; }
+        if ("NEEDS_ATTENTION".equals(status)) { needsAttention(task,Objects.toString(result.get("reason"),"FIXTURE_REVIEW_REQUIRED"),Map.of("bundleId",bundleId.toString(),"resumeId",bundle.getResumeId().toString(),"resumeVersion",bundle.getResumeVersionNumber(),"resumeSha256",resume.get("sha256"))); return; }
+        String expectedHash=String.valueOf(resume.get("sha256"));
+        if (!fixtureConfirmationMatches(task.id(),bundle.getResumeId(),bundle.getResumeVersionNumber(),expectedHash,
+                bundle.getApplicationAnswers(),result,mapper)) {
+            needsAttention(task,"FIXTURE_CONFIRMATION_UNVERIFIED",Map.of("bundleId",bundleId.toString(),"resumeId",bundle.getResumeId().toString(),"resumeVersion",bundle.getResumeVersionNumber(),"resumeSha256",expectedHash)); return;
+        }
+        complete(task,Map.of("fixtureOnly",true,"bundleId",bundleId.toString(),"resumeId",bundle.getResumeId().toString(),
+                "resumeVersion",bundle.getResumeVersionNumber(),"resumeSha256",expectedHash,
+                "answerSnapshot",bundle.getApplicationAnswers(),"confirmationId",result.get("confirmationId"),
+                "confirmedAt",result.get("confirmedAt"),"recoveredExistingReceipt",Boolean.TRUE.equals(result.get("recoveredExistingReceipt")),
+                "applicationStatus","NOT_SUBMITTED"));
+    }
+
+    static boolean fixtureConfirmationMatches(UUID taskId, UUID resumeId, int resumeVersion, String expectedHash,
+                                               List<Map<String,Object>> expectedAnswers, Map<String,Object> result,
+                                               ObjectMapper mapper) {
+        return "CONFIRMED".equals(result.get("status"))
+                && expectedHash.equals(result.get("resumeSha256"))
+                && taskId.toString().equals(result.get("idempotencyKey"))
+                && resumeId.toString().equals(result.get("resumeId"))
+                && Integer.toString(resumeVersion).equals(Objects.toString(result.get("resumeVersion"),""))
+                && mapper.valueToTree(expectedAnswers).equals(mapper.valueToTree(result.get("answerSnapshot")))
+                && !Objects.toString(result.get("confirmationId"),"").isBlank();
+    }
+
+    private Map<String,Object> syntheticProfile(UUID user) {
+        Map<String,Object> profile=jdbc.queryForMap("""
+                SELECT u.email,p.full_name,p.phone FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?
+                """,user);
+        String email=Objects.toString(profile.get("email"),"").toLowerCase(Locale.ROOT);
+        if (!email.endsWith("@example.test")) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Controlled browser execution is restricted to synthetic test accounts.");
+        String name=Objects.toString(profile.get("full_name"),"").trim();
+        String phone=Objects.toString(profile.get("phone"),"").trim();
+        if (name.isBlank()||phone.isBlank()) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Complete the synthetic profile name and phone before fixture execution.");
+        return Map.of("email",email,"name",name,"phone",phone);
+    }
+
+    private Map<String,Object> resumeServiceDetails(UUID user,UUID resumeId,int version) throws Exception {
+        var versionInfo=resumes.versions(user,resumeId).stream().filter(v->v.version()==version).findFirst()
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Exact resume version not found."));
+        var file=resumes.downloadVersion(user,resumeId,version);
+        String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.bytes()));
+        if (!hash.equalsIgnoreCase(versionInfo.sha256())||!"pdf".equalsIgnoreCase(file.extension()))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Approved PDF version hash or format did not match metadata.");
+        return Map.of("id",resumeId.toString(),"version",version,"filename",safeFilename("resume-v"+version+".pdf"),
+                "sha256",hash,"base64",Base64.getEncoder().encodeToString(file.bytes()));
+    }
+    private static String safeFilename(String value){return value.replaceAll("[^A-Za-z0-9_.-]","_");}
+    public String fixtureTaskState(UUID taskId) {
+        return jdbc.query("SELECT t.cancel_requested,t.status,s.paused,s.mode,s.enabled,u.email FROM application_agent_tasks t JOIN users u ON u.id=t.user_id LEFT JOIN application_agent_settings s ON s.user_id=t.user_id WHERE t.id=? AND t.task_type='EXECUTE_FIXTURE'",
+                rs->{
+                    if(!rs.next())return "MISSING";
+                    if(!Objects.toString(rs.getString("email"),"").toLowerCase(Locale.ROOT).endsWith("@example.test"))return "FORBIDDEN";
+                    if(rs.getBoolean("cancel_requested")||!"RUNNING".equals(rs.getString("status")))return "STOPPED";
+                    if(rs.getBoolean("paused")||("AUTOPILOT".equals(rs.getString("mode"))&&!rs.getBoolean("enabled")))return "PAUSED";
+                    if(!resourceBudget.resourcesNormal())return "RESOURCE_PAUSED";
+                    return "ACTIVE";
+                },taskId);
+    }
+    private void requeuePausedFixtureTask(Task task) {
+        jdbc.update("UPDATE application_agent_tasks SET status='QUEUED',attempt_count=GREATEST(0,attempt_count-1),lease_until=NULL,available_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND status='RUNNING'",task.id(),task.userId());
+        activity(task.userId(),task.id(),"TASK_PAUSED","PAUSED_BEFORE_FIXTURE_SUBMIT","The local fixture task is queued until resources and candidate controls allow it to continue.");
     }
 
     private boolean isStopped(UUID user){
