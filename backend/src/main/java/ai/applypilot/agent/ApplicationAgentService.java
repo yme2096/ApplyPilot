@@ -36,16 +36,18 @@ public class ApplicationAgentService {
     private final ResumeService resumes;
     private final BundleService bundles;
     private final ApplicationBundleRepository bundleRepo;
+    private final AgentResourceBudget resourceBudget;
     private final boolean autopilotGate;
     private final boolean schedulerEnabled;
 
     public ApplicationAgentService(JdbcTemplate jdbc, ObjectMapper mapper, PublicJobDiscoveryService discovery,
             SavedJobRepository jobs, JobMatchService matching, ResumeService resumes, BundleService bundles,
-            ApplicationBundleRepository bundleRepo,
+            ApplicationBundleRepository bundleRepo, AgentResourceBudget resourceBudget,
             @Value("${app.agent.autopilot.enabled:false}") boolean autopilotGate,
             @Value("${app.agent.scheduler.enabled:true}") boolean schedulerEnabled) {
         this.jdbc=jdbc; this.mapper=mapper; this.discovery=discovery; this.jobs=jobs; this.matching=matching;
         this.resumes=resumes; this.bundles=bundles; this.bundleRepo=bundleRepo; this.autopilotGate=autopilotGate;
+        this.resourceBudget=resourceBudget;
         this.schedulerEnabled=schedulerEnabled;
     }
 
@@ -191,7 +193,7 @@ public class ApplicationAgentService {
     @Scheduled(fixedDelayString="${app.agent.scheduler.discovery-poll-ms:30000}",initialDelayString="${app.agent.scheduler.initial-delay-ms:15000}")
     @Transactional
     public void enqueueScheduledDiscovery(){
-        if(!schedulerEnabled)return;
+        if(!schedulerEnabled||!resourceBudget.canScheduleDiscovery())return;
         var rows=jdbc.queryForList("""
           SELECT user_id,search_query,discovery_interval_minutes FROM application_agent_settings
           WHERE mode='AUTOPILOT' AND enabled=TRUE AND paused=FALSE AND discovery_enabled=TRUE
@@ -207,10 +209,11 @@ public class ApplicationAgentService {
 
     @Scheduled(fixedDelayString="${app.agent.scheduler.worker-poll-ms:5000}",initialDelayString="${app.agent.scheduler.initial-delay-ms:15000}")
     public void processOneQueuedTask(){
-        if(!schedulerEnabled)return;
+        if(!schedulerEnabled||!resourceBudget.resourcesNormal()||!resourceBudget.canStartBackgroundTask())return;
         Task task;
         try{task=claim();}catch(Exception ignored){return;}
         if(task==null)return;
+        resourceBudget.markTaskStarted();
         try{if("DISCOVER".equals(task.type()))processDiscovery(task);else if("PREPARE".equals(task.type()))processPreparation(task);else fail(task,"UNSUPPORTED_TASK",false);}
         catch(ResponseStatusException ex){
             boolean transientFailure=ex.getStatusCode().is5xxServerError();

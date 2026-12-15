@@ -25,6 +25,7 @@ public class OllamaLanguageModelProvider implements LanguageModelProvider {
     private final HttpClient client;
     private final int retryCount;
     private final Duration retryDelay;
+    private final String keepAlive;
 
     @Autowired
     public OllamaLanguageModelProvider(
@@ -34,7 +35,8 @@ public class OllamaLanguageModelProvider implements LanguageModelProvider {
         @Value("${app.ai.timeout-ms:30000}") long timeoutMs,
         ObjectMapper mapper,
         @Value("${app.ai.retry-count:1}") int retryCount,
-        @Value("${app.ai.retry-delay-ms:500}") long retryDelayMs
+        @Value("${app.ai.retry-delay-ms:500}") long retryDelayMs,
+        @Value("${app.ai.keep-alive:5m}") String keepAlive
     ) {
         this.provider = provider == null ? "none" : provider.trim().toLowerCase();
         this.baseUrl = baseUrl == null || baseUrl.isBlank() ? "http://localhost:11434" : baseUrl.trim();
@@ -44,10 +46,11 @@ public class OllamaLanguageModelProvider implements LanguageModelProvider {
         this.client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
         this.retryCount = Math.max(0, Math.min(retryCount, 2));
         this.retryDelay = Duration.ofMillis(Math.max(0, Math.min(retryDelayMs, 3000)));
+        this.keepAlive = keepAlive == null || keepAlive.isBlank() ? "5m" : keepAlive.trim();
     }
 
     public OllamaLanguageModelProvider(String provider, String baseUrl, String model, long timeoutMs, ObjectMapper mapper) {
-        this(provider, baseUrl, model, timeoutMs, mapper, 1, 500);
+        this(provider, baseUrl, model, timeoutMs, mapper, 1, 500, "5m");
     }
 
     @Override
@@ -89,6 +92,7 @@ public class OllamaLanguageModelProvider implements LanguageModelProvider {
             var payload = Map.of(
                 "model", model,
                 "stream", false,
+                "keep_alive", keepAlive,
                 "format", "json",
                 "messages", List.of(
                     Map.of("role", "system", "content", systemPrompt),
@@ -128,7 +132,7 @@ public class OllamaLanguageModelProvider implements LanguageModelProvider {
         if (!isConfigured()) throw new AiProviderException(AiProviderException.Kind.DISABLED, "Local AI is disabled or no model is configured.");
         try {
             URI endpoint = endpoint();
-            String body = mapper.writeValueAsString(Map.of("model", model, "stream", true,
+            String body = mapper.writeValueAsString(Map.of("model", model, "stream", true, "keep_alive", keepAlive,
                     "messages", List.of(Map.of("role", "system", "content", systemPrompt), Map.of("role", "user", "content", userPrompt)),
                     "options", Map.of("temperature", 0.2)));
             HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(timeout).header("Content-Type", "application/json")

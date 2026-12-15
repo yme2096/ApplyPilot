@@ -596,3 +596,21 @@ This dated section supersedes earlier entries that said the AI prompt campaign a
 **Verdict:** V15 and synthetic preparation control plane PASS. Autonomous browser execution and model-driven unattended decisions remain NOT READY.
 
 **Additional PASS:** Extension tests 24/24 and extension production build succeeded; no extension source was changed in this milestone. This verifies regression only, not native Chrome or ATS behavior.
+
+## Resource optimization and local browser fixture — 2026-12-15
+
+### PASS
+- `mvn -B test`: 124 tests, 0 failures/errors/skips; full backend suite passed after resource-gate integration. The earlier targeted resource/Ollama/idempotency run passed 13/13.
+- `docker compose config --quiet` passed. PowerShell AST parsing passed for `Start-ApplyPilot.ps1`, `Stop-ApplyPilot.ps1`, `Get-ApplyPilotStatus.ps1`, `Watch-ApplyPilotResources.ps1`, and `Set-ApplyPilotMode.ps1`.
+- `node --check frontend/e2e/local-browser-execution.mjs` and `node frontend/e2e/local-browser-execution.mjs` passed. The local-only report `QA_ARTIFACTS/local-browser-execution.json` records 8 scenarios: 6 synthetic fixture confirmations, 1 legal question held at NEEDS_ATTENTION, and 1 cancelled task. Duplicate enqueue returned the same task ID; separate-process recovery reused the receipt; crash recovery did not resubmit; confirmation evidence remained durable. All confirmed fixture tasks used the same synthetic resume hash `78eddeda16c7e3733f6cb75cd46c84572f4b202c161317be8ce2fd00a0f040e8`. External network use and real submissions: 0.
+- `./scripts/Get-ApplyPilotStatus.ps1` returned API, document worker, PostgreSQL, and Redis healthy; web HTTP 200 (no Compose healthcheck is configured for web); original named volumes present; Flyway V15; users=107/jobs=163/resumes=65/applications=40; resource gate NORMAL, DAYTIME; free RAM 2,102 MiB.
+- ApplyPilot container working-set means measured 562.36 MiB before limits and 435.19 MiB after limits and idle other-project services were stopped: 127.17 MiB / 22.6% lower. API mean was 406.64 to 288.30 MiB; worker 74.99 to 63.54 MiB. Measurements and samples are in `QA_ARTIFACTS/resource-optimization-2026-12-15.json`.
+- User-approved `docker stop` was used on idle Ollama and SupportIQ containers. No named volumes were deleted or recreated; the Ollama model and SupportIQ database volumes remain present.
+
+### BLOCKED / NOT TESTED
+- Short free-RAM samples varied from 2,606 to 2,066 MiB; the latest status was 2,102 MiB. Those values are below the 2,304 MiB recovery threshold but above the 1,792 MiB pause threshold, so the existing NORMAL state remains and tasks are not paused by the resource gate. The forced-threshold check of CRITICAL behavior passed separately. Sustained stability and overnight operation are **NOT TESTED**.
+- Ollama was stopped while idle; request payload tests verify `keep_alive: 5m`, but no live inference, five-minute unload observation, or physical outage/restart inference cycle was run.
+- The Playwright browser worker is a controlled local-fixture harness, not integrated with the Java API persistent queue. Real employer ATS execution, automatic submission and submission confirmation are **NOT IMPLEMENTED / NOT TESTED**; policy continues to deny automated employer submission.
+- Frontend and extension test suites/builds were not rerun because their application source was unchanged; the new fixture harness itself passed syntax and execution checks.
+
+**Verdict:** Container memory usage improved measurably, and the monitor now pauses agent work under memory pressure. Overall laptop resource stability is not established; autonomous real-employer execution remains NOT READY.

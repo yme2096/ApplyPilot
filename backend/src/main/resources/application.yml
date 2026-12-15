@@ -46,6 +46,13 @@ app:
   access-minutes: ${JWT_ACCESS_MINUTES:15}
   upload-dir: ${UPLOAD_DIR:./data/uploads}
   worker-url: ${WORKER_URL:http://localhost:8000}
+  agent:
+    runtime:
+      mode: ${APP_AGENT_RUNTIME_MODE:DAYTIME}
+    daytime-task-interval-ms: ${APP_AGENT_DAYTIME_TASK_INTERVAL_MS:60000}
+    overnight-task-interval-ms: ${APP_AGENT_OVERNIGHT_TASK_INTERVAL_MS:5000}
+    scheduler:
+      enabled: ${APP_AGENT_SCHEDULER_ENABLED:true}
   origin: ${APP_ORIGIN:http://localhost:5173}
   extension-origin: ${APP_EXTENSION_ORIGIN:}
   rate-limit:
@@ -60,6 +67,7 @@ app:
     timeout-ms: ${LLM_TIMEOUT_MS:30000}
     retry-count: ${LLM_RETRY_COUNT:1}
     retry-delay-ms: ${LLM_RETRY_DELAY_MS:500}
+    keep-alive: ${OLLAMA_KEEP_ALIVE:5m}
     gemini:
       enabled: ${GEMINI_ENABLED:false}
       api-key: ${GEMINI_API_KEY:}

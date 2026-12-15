@@ -119,6 +119,31 @@ Non-Gemini accounts now use the installed local `qwen2.5:3b` model when `/api/ta
 
 The startup guard was corrected to compare Docker's parsed UTC image timestamp without converting it through the Windows regional date format. Current live synthetic chat returned HTTP 200, streamed 26 deltas, persisted a response and executed an owner-scoped read tool. Full evidence is in [PHASE_TEST_REPORT.md](PHASE_TEST_REPORT.md). Manual Chrome and employer portal checks remain **NOT TESTED**.
 
+## Resource-aware local operation — 2026-12-15
+
+The API is capped at 1.25 CPU and 1 GiB RAM; the document worker is capped at 0.50 CPU and 512 MiB. These are ceilings, not targets. A hidden Windows watcher started by `Start-ApplyPilot.ps1` samples host free RAM every 10 seconds and publishes a short-lived status to ApplyPilot Redis. Below 1,792 MiB it marks the host `CRITICAL`; it returns to `NORMAL` only at or above 2,304 MiB. If the monitor or Redis status is missing, the background queue fails closed. The status script reports the gate and host memory. Safe shutdown stops only this watcher and the ApplyPilot Compose containers; it preserves every named volume.
+
+Switch deterministic queue pacing without a service restart:
+
+```powershell
+./scripts/Set-ApplyPilotMode.ps1 -Mode DAYTIME
+./scripts/Set-ApplyPilotMode.ps1 -Mode OVERNIGHT
+```
+
+Daytime permits at most one background task start per minute. Overnight uses a five-second minimum interval and enables scheduled discovery checks. Overnight discovery still requires the global `APP_AGENT_AUTOPILOT_ENABLED=true` setting plus the candidate's own Autopilot/discovery settings; defaults remain off. Automatic employer submission is rejected by backend policy in every mode.
+
+Ollama requests now include `keep_alive: "5m"`, so a model is asked to unload five minutes after the request. This only takes effect when a request actually reaches Ollama. The existing shared Ollama container was idle (`/api/ps` reported no loaded models) and has been stopped to return its approximately 2.3 GiB idle container allocation; its `vetassist-ollama-models` volume and models were preserved. Start it on demand with `docker start vetassist-ollama-rc`; stop it again after `/api/ps` reports no loaded models. ApplyPilot remains configured for local `qwen2.5:3b`, and no cloud provider is used for private candidate information.
+
+By user authorization, idle SupportIQ containers were also stopped with `docker stop` after the backend had no recent log lines and both databases reported zero active queries. Their volumes `supportiq_mvp_supportiq_pgdata` and `supportiq-phase1_supportiq_postgres_data` remain present. To resume them, start the two PostgreSQL containers first and then `supportiq_mvp-backend-1`; no data restore is needed.
+
+### Measured local resource effect
+
+Five-sample Docker windows before and after the ApplyPilot caps showed combined ApplyPilot container working set falling from about 562 MiB to 435 MiB (about 127 MiB / 22.6%). API average fell from 407 MiB to 288 MiB; document worker from 75 MiB to 64 MiB. API CPU samples stayed below 1%; the worker was normally below 0.4% with one short 33% sample. Host CPU sample averages were 15.9% before and 13.5% after; these short windows include unrelated desktop activity and are not a controlled performance benchmark.
+
+Host free RAM did not show a sustained increase over the original baseline. It averaged 3,165 MiB before optimization, 2,432 MiB after stopping the idle other-project containers, and later fell to roughly 1,500–2,100 MiB while Maven/Playwright verification ran. The memory watcher set `CRITICAL` and paused queued background work. At last measurement it had not yet crossed its 2,304 MiB recovery threshold. Do not describe the laptop as resource-stable until `Get-ApplyPilotStatus.ps1` reports `NORMAL` after free RAM stays above the recovery threshold.
+
+For performance/recovery scope, `frontend/e2e/local-browser-execution.mjs` is a **local controlled-fixture harness only**. It runs Greenhouse/Lever-style pages on loopback, with isolated Playwright profiles, synthetic answers, exact resume hash verification, local-only fixture receipts, duplicate keys, browser/worker crash injection, lease recovery, a background timer, legal-question hold, pause/resume and emergency stop. Its report is `QA_ARTIFACTS/local-browser-execution.json`. It does not connect to the Java API queue or an employer site and is not a production execution worker. Ollama was stopped during the run; only a localhost availability probe was made, not model inference.
+
 After the three synthetic chat/browser checks, current PostgreSQL counts are users=67, jobs=122, resumes=29, applications=8, and conversations=11 at Flyway V14. Those three synthetic users/threads remain in the database for audit; all existing user records, resumes, and document volumes were preserved.
 
 ## Current personal workflow verification — 2026-12-11
@@ -132,3 +157,24 @@ Latest post-check counts are users=71, jobs=126, resumes=33, applications=12. Th
 The exact unpacked extension folder is `C:\Users\hp\Downloads\ApplyPilot\extension` (the folder containing `manifest.json`). To install manually, open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select that folder. After rebuilding the extension, use its **Reload** button. Sign in through the popup with the local ApplyPilot account, prepare and approve a job-specific READY bundle in ApplyPilot, open a supported application form, review the mappings and exact resume version, then choose **Prepare fields for final review** or **Attach approved resume version**. Review all fields and submit manually on the employer site. Do not use a real employer portal as a test target.
 
 Current automated extension tests/build pass, and prior isolated Chromium testing verified exact-version attachment and preservation of an already selected file. Installation in the existing Chrome profile, popup/session handling, and live employer ATS acceptance are still **NOT TESTED**; do not treat automated browser results as live Chrome compatibility.
+
+### Current resource and service state — 2026-12-15
+
+The latest `./scripts/Get-ApplyPilotStatus.ps1` run reports resource gate `NORMAL` at 2,102 MiB free RAM and runtime mode `DAYTIME`. Short samples varied from 2,606 to 2,066 MiB. They are below the 2,304 MiB recovery threshold but above the 1,792 MiB pause threshold, so the existing NORMAL state has not transitioned to CRITICAL. Treat overnight stability as **NOT TESTED** until free RAM remains at/above 2,304 MiB over a sustained observation.
+
+Use these commands for ordinary local operation:
+
+```powershell
+./scripts/Start-ApplyPilot.ps1
+./scripts/Get-ApplyPilotStatus.ps1
+./scripts/Set-ApplyPilotMode.ps1 -Mode DAYTIME
+./scripts/Stop-ApplyPilot.ps1
+```
+
+DAYTIME is the default safe pacing. Only select `OVERNIGHT` after checking host headroom; this does not turn on global or per-candidate Autopilot and cannot submit an employer application. The resource watcher pauses queued work under memory pressure and requires memory to recover to 2,304 MiB before resuming.
+
+Ollama is intentionally stopped while unused to release about 2.3 GiB. Start the existing container on demand using `docker start vetassist-ollama-rc`, verify the local model is available, and stop it again when finished. `OLLAMA_KEEP_ALIVE=5m` asks Ollama to unload an idle model after requests; it does not stop the container. Live generation/unload after this configuration update is **NOT TESTED**. Its existing `vetassist-ollama-models` volume is preserved.
+
+By your authorization, the idle SupportIQ backend and PostgreSQL containers are stopped. Their data volumes remain present. To resume that project, start its PostgreSQL containers first (`supportiq_mvp-postgres-1`, then `supportiq-postgres`) and then `supportiq_mvp-backend-1`; do not remove or recreate the volumes.
+
+Current measurement summary: ApplyPilot container working set fell from 562 MiB to 435 MiB on average (22.6%). Host free RAM averaged 3,165 MiB before optimization; the latest short sample ended at 2,102 MiB, below recovery but above the critical pause threshold. Full samples and limitations are in `QA_ARTIFACTS/resource-optimization-2026-12-15.json`. Resource reduction is measurable, but sustained host stability has not been established.

@@ -57,6 +57,12 @@ try {
         $countsExitCode=$LASTEXITCODE
         $data=(($dataOutput -join "`n")).Trim()
         if($countsExitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace($data)){Write-Host "Database aggregate counts (read-only): $data"}else{Write-Host 'Database aggregate counts: UNAVAILABLE (query returned no value)'}
+        $resourceState = (& docker compose exec -T redis redis-cli GET applypilot:agent:host-resource 2>$null)
+        $runtimeMode = (& docker compose exec -T redis redis-cli GET applypilot:agent:runtime-mode 2>$null)
+        if ([string]::IsNullOrWhiteSpace([string]$resourceState)) { $resourceState = 'UNKNOWN (background queue fails closed)' }
+        if ([string]::IsNullOrWhiteSpace([string]$runtimeMode)) { $runtimeMode = 'DAYTIME (configured default)' }
+        Write-Host "Agent resource gate: $resourceState | runtime mode: $runtimeMode"
+        try { $freeMiB=[int][math]::Floor((Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).FreePhysicalMemory/1024); Write-Host ("Host free RAM: {0:N0} MiB" -f $freeMiB) } catch { Write-Host 'Host free RAM: unavailable' }
     }
     Write-Host ''
     Write-Host 'URLs: web http://localhost:5174 | API http://localhost:8081 | PostgreSQL localhost:5434 | Redis localhost:6379'

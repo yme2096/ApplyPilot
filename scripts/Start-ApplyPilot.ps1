@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([int]$TimeoutSeconds = 180, [switch]$CheckOnly)
+param([int]$TimeoutSeconds = 180, [switch]$CheckOnly, [int]$PauseBelowMiB = 1792, [int]$ResumeAboveMiB = 2304)
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -137,11 +137,23 @@ try {
         Start-Sleep -Seconds 2
     }
     if (-not ($apiReady -and $webReady)) { throw 'API/web did not become healthy within the timeout. Run Get-ApplyPilotStatus.ps1 and inspect redacted service logs.' }
+    $watcherPath = Join-Path $PSScriptRoot 'Watch-ApplyPilotResources.ps1'
+    $watcherProcesses = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -and $_.CommandLine.Contains('Watch-ApplyPilotResources.ps1') })
+    if ($watcherProcesses.Count -eq 0) {
+        Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -WorkingDirectory $repoRoot -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$watcherPath`"",'-PauseBelowMiB',"$PauseBelowMiB",'-ResumeAboveMiB',"$ResumeAboveMiB") | Out-Null
+        Start-Sleep -Seconds 2
+    }
+    $resourceState = (& docker compose exec -T redis redis-cli GET applypilot:agent:host-resource 2>$null)
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace([string]$resourceState)) {
+        Write-Host 'WARNING: host resource monitor has not published state; background agent tasks will remain paused until it reports.' -ForegroundColor Yellow
+    } else { Write-Host "Host resource gate: $resourceState" }
     Write-Host ''
     Write-Host 'ApplyPilot is ready.' -ForegroundColor Green
     Write-Host 'Web:       http://localhost:5174'
     Write-Host 'API health http://localhost:8081/api/health'
     Write-Host 'PostgreSQL localhost:5434 | Redis localhost:6379 | worker internal port 8000'
+    Write-Host 'Host-memory watcher: active; agent queue pauses below 1792 MiB and resumes above 2304 MiB.'
     Write-Host "Flyway before API startup: V$flyway | Counts before startup: $counts"
 } finally {
     Pop-Location

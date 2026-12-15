@@ -1,0 +1,147 @@
+{
+  "runAt": "2026-12-15T10:45:00.256Z",
+  "scope": "LOCAL_FIXTURES_ONLY",
+  "externalNetworkUsed": false,
+  "externalSubmissions": 0,
+  "adapters": [
+    "GREENHOUSE_STYLE_FIXTURE",
+    "LEVER_STYLE_FIXTURE"
+  ],
+  "tasks": [
+    {
+      "id": "6ceea60d-cdcd-4e73-a951-ae690e2b4358",
+      "kind": "greenhouse",
+      "status": "CONFIRMED",
+      "attempts": 1,
+      "answers": {
+        "name": "Synthetic Candidate",
+        "email": "fixture-candidate@example.test",
+        "phone": "000-000-0000"
+      },
+      "resumeSha256": "78eddeda16c7e3733f6cb75cd46c84572f4b202c161317be8ce2fd00a0f040e8",
+      "recoveredExistingReceipt": true,
+      "evidenceConfirmationId": "fixture-23160926-1019-45cb-8293-d23a454710f6",
+      "evidenceAt": "2026-12-15T10:44:56.152Z"
+    },
+    {
+      "id": "759ab8ab-a8d1-49cc-8ffd-3759d1d42589",
+      "kind": "greenhouse",
+      "status": "CONFIRMED",
+      "attempts": 2,
+      "answers": {
+        "name": "Synthetic Candidate",
+        "email": "fixture-candidate@example.test",
+        "phone": "000-000-0000"
+      },
+      "resumeSha256": "78eddeda16c7e3733f6cb75cd46c84572f4b202c161317be8ce2fd00a0f040e8",
+      "recoveredExistingReceipt": false,
+      "evidenceConfirmationId": "fixture-de0973e8-bac3-4d76-b183-fe330b0784d4",
+      "evidenceAt": "2026-12-15T10:44:57.388Z"
+    },
+    {
+      "id": "eb6986ff-f578-4a2d-a072-1a98607aea75",
+      "kind": "lever",
+      "status": "CONFIRMED",
+      "attempts": 1,
+      "answers": {
+        "name": "Synthetic Candidate",
+        "email": "fixture-candidate@example.test",
+        "phone": "000-000-0000"
+      },
+      "resumeSha256": "78eddeda16c7e3733f6cb75cd46c84572f4b202c161317be8ce2fd00a0f040e8",
+      "recoveredExistingReceipt": false,
+      "evidenceConfirmationId": "fixture-808376e9-e1a4-4dd7-9f00-12c0f822c115",
+      "evidenceAt": "2026-12-15T10:44:58.204Z"
+    },
+    {
+      "id": "90131c0b-fa47-4919-a119-13915155acbe",
+      "kind": "legal-review",
+      "status": "NEEDS_ATTENTION",
+      "attempts": 1,
+      "answers": null,
+      "resumeSha256": null,
+      "recoveredExistingReceipt": false,
+      "evidenceConfirmationId": null,
+      "evidenceAt": null
+    },
+    {
+      "id": "dbebde82-5956-41e5-b680-10650ed97a5c",
+      "kind": "greenhouse",
+      "status": "CONFIRMED",
+      "attempts": 1,
+      "answers": {
+        "name": "Synthetic Candidate",
+        "email": "fixture-candidate@example.test",
+        "phone": "000-000-0000"
+      },
+      "resumeSha256": "78eddeda16c7e3733f6cb75cd46c84572f4b202c161317be8ce2fd00a0f040e8",
+      "recoveredExistingReceipt": false,
+      "evidenceConfirmationId": "fixture-f295e8d9-702d-4380-b79d-3b0852391871",
+      "evidenceAt": "2026-12-15T10:44:58.835Z"
+    },
+    {
+      "id": "55c9a370-2709-4281-98b5-490f80b3aaf9",
+      "kind": "greenhouse",
+      "status": "CONFIRMED",
+      "attempts": 1,
+      "answers": {
+        "name": "Synthetic Candidate",
+        "email": "fixture-candidate@example.test",
+        "phone": "000-000-0000"
+      },
+      "resumeSha256": "78eddeda16c7e3733f6cb75cd46c84572f4b202c161317be8ce2fd00a0f040e8",
+      "recoveredExistingReceipt": false,
+      "evidenceConfirmationId": "fixture-437370f8-60c1-4027-92b7-9797b14c6fbd",
+      "evidenceAt": "2026-12-15T10:44:59.484Z"
+    },
+    {
+      "id": "af53851b-0427-429e-9733-e110ec6dd599",
+      "kind": "lever",
+      "status": "CONFIRMED",
+      "attempts": 1,
+      "answers": {
+        "name": "Synthetic Candidate",
+        "email": "fixture-candidate@example.test",
+        "phone": "000-000-0000"
+      },
+      "resumeSha256": "78eddeda16c7e3733f6cb75cd46c84572f4b202c161317be8ce2fd00a0f040e8",
+      "recoveredExistingReceipt": false,
+      "evidenceConfirmationId": "fixture-022c351c-0ada-4058-9785-0f00f95a14d6",
+      "evidenceAt": "2026-12-15T10:45:00.119Z"
+    },
+    {
+      "id": "4b635fc6-cad4-425e-acd3-26823a0c77b5",
+      "kind": "greenhouse",
+      "status": "CANCELLED",
+      "attempts": 0,
+      "answers": null,
+      "resumeSha256": null,
+      "recoveredExistingReceipt": false,
+      "evidenceConfirmationId": null,
+      "evidenceAt": null
+    }
+  ],
+  "exactResumeSha256": "78eddeda16c7e3733f6cb75cd46c84572f4b202c161317be8ce2fd00a0f040e8",
+  "fixtureSubmissionRequests": 6,
+  "duplicateEnqueueSameTaskId": true,
+  "processRestartRecovery": true,
+  "backgroundSchedulerPassed": true,
+  "crashRecoveryNoResubmit": true,
+  "confirmationEvidenceDurable": true,
+  "queueStateBytes": 6113,
+  "cpuUserMs": 969,
+  "cpuSystemMs": 219,
+  "rssPeakBytes": 151289856,
+  "wallMs": 4721.2,
+  "ollamaProbe": {
+    "checked": true,
+    "available": false,
+    "latencyMs": 9.89,
+    "inferenceRun": false
+  },
+  "notes": [
+    "Synthetic candidate data only.",
+    "Fixture receipt is not evidence of a real employer application.",
+    "Ollama latency is a local version-endpoint probe only; no inference was run."
+  ]
+}

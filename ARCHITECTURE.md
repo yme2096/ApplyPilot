@@ -47,3 +47,8 @@ Latest action extension: V14 also supports chat tracking creation from an owned 
 ## Agent control-plane boundaries
 
 V15 source adds an authenticated, per-user settings page and persistent queue for permitted public job discovery and candidate-reviewed exact-version preparation. It does not submit to employers. V15 SQL was validated on disposable PostgreSQL 16 only; primary is still V14. Global Autopilot defaults off; scheduled discovery can be disabled with `app.agent.scheduler.enabled=false`. Due to model benchmark hallucination/eligibility errors and missing browser submission recovery, do not enable unattended real applications. Local personal workflows remain candidate-controlled.
+# Runtime resource guard — 2026-12-15
+
+The persistent application-agent queue checks `AgentResourceBudget` before claiming work. It reads host-resource and runtime-mode keys from the existing Redis service. The Windows watcher refreshes the host state key with a 30-second TTL: `NORMAL` allows background work; `CRITICAL`, expired/missing status, or Redis errors hold tasks unclaimed. It uses 1,792 MiB pause and 2,304 MiB resume thresholds. Daytime task starts are separated by 60 seconds; overnight starts by five seconds; scheduled discovery is gated to overnight. Global and per-candidate Autopilot remain disabled by default, and the submission policy still denies all submissions.
+
+Ollama calls include the configurable `OLLAMA_KEEP_ALIVE` request field (default `5m`) to unload an idle model. This does not change the separately managed Ollama container's lifetime. Compose caps ApplyPilot API at 1.25 CPU / 1 GiB and the document worker at 0.50 CPU / 512 MiB.

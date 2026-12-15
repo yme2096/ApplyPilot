@@ -69,7 +69,7 @@ class OllamaLanguageModelProviderTest {
         var result = provider("ollama", "qwen2.5:3b", 5000).generateJson("system", "user");
         assertThat(result.path("answer").asText()).isEqualTo("Grounded draft");
         assertThat(requestPath.get()).isEqualTo("/api/chat");
-        assertThat(requestBody.get()).contains("qwen2.5:3b", "\"format\":\"json\"");
+        assertThat(requestBody.get()).contains("qwen2.5:3b", "\"format\":\"json\"", "\"keep_alive\":\"5m\"");
         assertThat(requestPath.get()).doesNotContain("pull");
     }
 
@@ -131,7 +131,7 @@ class OllamaLanguageModelProviderTest {
         var tokens = new java.util.ArrayList<String>();
         provider("ollama", "qwen2.5:3b", 5000).streamText("system", "private synthetic prompt", tokens::add);
         assertThat(tokens).containsExactly("Local ", "response");
-        assertThat(requestBody.get()).contains("\"stream\":true", "private synthetic prompt");
+        assertThat(requestBody.get()).contains("\"stream\":true", "\"keep_alive\":\"5m\"", "private synthetic prompt");
     }
 
     @Test

@@ -1,0 +1,107 @@
+{
+  "date": "2026-12-15",
+  "hardware": {
+    "cpu": "Intel Core i5-1235U",
+    "installedMemoryGiB": 15.68
+  },
+  "changes": {
+    "applyPilotApiLimit": "1.25 CPU, 1 GiB RAM",
+    "documentWorkerLimit": "0.50 CPU, 512 MiB RAM",
+    "ollamaKeepAlive": "5m",
+    "hostMemoryPauseMiB": 1792,
+    "hostMemoryResumeMiB": 2304,
+    "watchIntervalSeconds": 10,
+    "daytimeTaskStartIntervalSeconds": 60,
+    "overnightTaskStartIntervalSeconds": 5
+  },
+  "measurements": {
+    "before": {
+      "hostFreeMemorySamplesMiB": [3233, 3200, 3124, 3091, 3178],
+      "hostFreeMemoryAverageMiB": 3165,
+      "hostCpuSamplesPercent": [12.53, 11.09, 22.52, 27.26, 6.11],
+      "hostCpuAveragePercent": 15.9,
+      "applyPilotContainerMemoryMiB": {
+        "api": 406.64,
+        "documentWorker": 74.99,
+        "web": 11.59,
+        "postgres": 61.13,
+        "redis": 8.01,
+        "total": 562.36
+      }
+    },
+    "afterLimitsAndIdleOtherProjectServicesStopped": {
+      "hostFreeMemorySamplesMiB": [2453, 2408, 2435, 2436, 2430],
+      "hostFreeMemoryAverageMiB": 2432,
+      "hostCpuSamplesPercent": [9.72, 14.18, 24.71, 9.96, 9.11],
+      "hostCpuAveragePercent": 13.5,
+      "applyPilotContainerMemoryMiB": {
+        "api": 288.30,
+        "documentWorker": 63.54,
+        "web": 12.42,
+        "postgres": 62.45,
+        "redis": 8.48,
+        "total": 435.19
+      },
+      "applyPilotMemoryReductionMiB": 127.17,
+      "applyPilotMemoryReductionPercent": 22.6
+    },
+    "laterUnderVerificationLoad": {
+      "hostFreeMemorySamplesMiB": [2109, 2126, 2163],
+      "gate": "NORMAL (above pause threshold, below resume threshold)",
+      "action": "Hysteresis keeps prior NORMAL state until free RAM falls below 1792 MiB"
+    },
+    "latestShortObservation": {
+      "hostFreeMemorySamplesMiB": [2485, 2614, 2606, 2135, 2066],
+      "statusScriptFreeMemoryMiB": 2102,
+      "statusScriptGate": "NORMAL",
+      "runtimeMode": "DAYTIME",
+      "interpretation": "Variable and below the 2304 MiB recovery threshold, but above the 1792 MiB critical pause threshold; sustained stability not established"
+    },
+    "latestStatusScriptSnapshot": {
+      "hostFreeMemoryMiB": 2102,
+      "gate": "NORMAL",
+      "runtimeMode": "DAYTIME",
+      "api": "healthy, HTTP 200",
+      "web": "HTTP 200",
+      "postgres": "healthy",
+      "redis": "healthy",
+      "documentWorker": "healthy",
+      "flyway": 15,
+      "databaseCounts": {
+        "users": 107,
+        "jobs": 163,
+        "resumes": 65,
+        "applications": 40
+      }
+    }
+  },
+  "ollama": {
+    "container": "vetassist-ollama-rc",
+    "idleContainerMemoryMiB": 2358,
+    "loadedModelsBeforeStop": 0,
+    "stoppedWithUserAuthorization": true,
+    "modelVolumePreserved": "vetassist-ollama-models",
+    "liveInferenceAfterConfigurationChange": "NOT TESTED"
+  },
+  "otherProjectServicesStoppedWithUserAuthorization": [
+    "supportiq_mvp-backend-1",
+    "supportiq_mvp-postgres-1",
+    "supportiq-postgres"
+  ],
+  "otherProjectVolumesPreserved": [
+    "supportiq_mvp_supportiq_pgdata",
+    "supportiq-phase1_supportiq_postgres_data"
+  ],
+  "browserExecution": {
+    "scope": "LOCAL_FIXTURES_ONLY",
+    "artifact": "QA_ARTIFACTS/local-browser-execution.json",
+    "productionQueueIntegrated": false,
+    "externalSubmission": false
+  },
+  "limitations": [
+    "Host free RAM was not sustainably higher than the original baseline; a separate earlier model benchmark aborted at 0.91 GiB available before inference.",
+    "The latest status is below the recovery threshold but remains above the pause threshold; short samples varied by more than 500 MiB and do not establish sustained stability.",
+    "No overnight soak or physical Ollama unavailable/restart inference cycle was run.",
+    "The browser execution harness is isolated fixture testing and is not a production Java/API execution worker."
+  ]
+}
