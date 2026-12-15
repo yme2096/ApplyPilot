@@ -336,4 +336,14 @@ See `PHASE_TEST_REPORT.md`, `PHASE5_READINESS_AUDIT.md`, `SECURITY.md`, and `DEP
 
 - **MEASURED / BLOCKED:** Two host samples were 1,391 MiB and 1,383 MiB free; a direct Redis read returned `CRITICAL`. This remains below the 2,500 MiB isolated build threshold and 4,608 MiB Ollama startup floor.
 - **PASS:** Docker inspection showed the only running containers are ApplyPilot API, web, PostgreSQL, Redis, and document worker. The previously authorized SupportIQ services and Ollama container are already stopped; their volumes remain present. No additional unrelated service was stopped, and no ApplyPilot service was interrupted.
-- **NOT RUN:** Fresh backup, V16 migration, API build, integrated fixture workflow, Ollama inference/unload, and timed stability tests were not started because memory guards are not satisfied.
+- **PASS:** Fresh paired backup validation, API image build, primary and isolated V16 migrations, and primary/isolated API health checks completed. Candidate row counts and original volume mounts were preserved.
+- **BLOCKED / NOT TESTED:** Integrated queue tasks, form filling/attachment receipts, crash and duplicate recovery, Ollama inference/unload, and 30-minute/two-hour stability did not run because host RAM fell to 1,517 MiB and the gate was CRITICAL; a later lightweight follow-up measured 1,425 MiB free and Redis CRITICAL.
+
+## Superseding runtime update — 2026-12-15
+
+- **PASS:** Fresh paired backup validated at `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261215-193653-072.manifest.json`; PostgreSQL 16.15/Flyway V15 before migration; counts 107/163/65/40; 72 resume files; manifest SHA-256 checks match and the backup script passed `pg_restore --list` plus tar read validation.
+- **PASS:** API image built from current source. Guarded startup applied exactly V16 to primary; API health HTTP 200; Flyway V16 and counts 107/163/65/40 verified directly. Original PostgreSQL, Redis, and resume volume mounts were unchanged.
+- **PASS / BLOCKED:** Isolated API and browser service became healthy; isolated PostgreSQL applied V1–V16 and API health was HTTP 200. Host memory fell to 1,517 MiB before the E2E driver started; no test task was queued and live isolated gate behavior was not exercised. Test containers were stopped without deleting the four unique test volumes.
+- **PASS:** Host-aware isolated resource guard tests 3/3; syntax checks passed.
+- **NOT TESTED / BLOCKED:** Queue-to-browser form filling, exact attachment receipt, duplicate/crash/restart task scenarios, scheduled discovery, Ollama inference/unload, 30-minute test, and two-hour test. Latest host sample after focused checks is 1,425 MiB free and primary Redis is CRITICAL. Do not launch workload until host headroom recovers above the 2,500 MiB test threshold; Ollama requires 4,608 MiB.
+- **STOP OBSERVATION:** The isolated document-worker container exited with code 137 during Compose stop, but `OOMKilled=false` and its logs show `Application shutdown complete`; it processed no test resume. No data or volume was lost. Use a longer stop grace period on the next isolated run.

@@ -5,6 +5,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { freemem } from 'node:os';
+import { createHostResourceGate } from './host-resource-gate.mjs';
 
 const api=(process.env.APPLYPILOT_API??'http://127.0.0.1:18082/api').replace(/\/$/,'');
 const project=process.env.AP_AGENT_TEST_PROJECT??'';
@@ -24,7 +26,16 @@ async function request(path,{method='GET',body,form,expected,auth=true}={}){
   if(!pass)throw new Error(`${method} ${path}: HTTP ${response.status}; ${Buffer.isBuffer(data)?'binary response':String(data?.message??data?.error??'request failed').slice(0,180)}`);
   return {response,data,bytes};
 }
-function redisSet(key,value){execFileSync('docker',['exec',`${project}-redis-1`,'redis-cli','SET',key,value],{stdio:'ignore'});}
+const hostResourceKey='applypilot:agent:host-resource';
+const hostGate=createHostResourceGate({
+  readFreeMiB:()=>Math.floor(freemem()/(1024*1024)),
+  publish:value=>execFileSync('docker',['exec',`${project}-redis-1`,'redis-cli','SETEX',hostResourceKey,'30',value],{stdio:'ignore',timeout:3000})
+});
+hostGate.start();
+function redisSet(key,value){
+  if(key===hostResourceKey){if(value==='CRITICAL')hostGate.forceCritical();else if(value==='NORMAL')hostGate.releaseCritical();else throw new Error('Unsupported test resource state.');return;}
+  execFileSync('docker',['exec',`${project}-redis-1`,'redis-cli','SET',key,value],{stdio:'ignore'});
+}
 function compose(...args){execFileSync('docker',['compose','-p',project,'-f','docker-compose.e2e.yml','-f','docker-compose.agent-fixture.e2e.yml','--profile','fixture-execution',...args],{stdio:'ignore'});}
 function makePdf(){
   const lines=['Synthetic Test Candidate','Java Spring Boot SQL verified in synthetic resume','Fictional coursework: Student Task Tracker'];
@@ -156,4 +167,4 @@ try{
   console.log(JSON.stringify({artifact:path,account:email,runId:runId.slice(0,8),checksPassed:checks.filter(c=>c.verdict==='PASS').length,checksFailed:checks.filter(c=>c.verdict==='FAIL').length,fixtureOnly:true,externalSubmissions:0}));
 }catch(error){
   console.error(JSON.stringify({runId:runId.slice(0,8),failed:true,message:String(error.message).slice(0,300),checksPassed:checks.filter(c=>c.verdict==='PASS').length,checks}));process.exitCode=1;
-}
+}finally{hostGate.stop();}

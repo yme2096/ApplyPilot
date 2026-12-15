@@ -174,3 +174,12 @@ The larger Qwen benchmark was safely **BLOCKED** before inference: free host RAM
 Autonomous ATS execution, scheduled discovery trigger, persistent lease recovery after API crash, submission evidence, ambiguity recovery and overnight soak remain NOT TESTED or NOT IMPLEMENTED. Backend policy still denies employer submission, and prepared bundles remain DRAFT. **Final agent verdict: NOT READY for unattended/automatic applications; candidate-controlled preparation only.**
 
 **Follow-up:** Lightweight source/config checks passed, including browser receipt tests 2/2. A fresh host sample (1,003 MiB free) and direct Redis read (`CRITICAL`) confirm background tasks should remain paused. No runtime or soak-test pass is added.
+
+## Superseding runtime update — 2026-12-15
+
+- **PASS:** Fresh paired backup validated at `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261215-193653-072.manifest.json`; PostgreSQL 16.15/Flyway V15 before migration; counts 107/163/65/40; 72 resume files; manifest SHA-256 checks match and the backup script passed `pg_restore --list` plus tar read validation.
+- **PASS:** API image built from current source. Guarded startup applied exactly V16 to primary; API health HTTP 200; Flyway V16 and counts 107/163/65/40 verified directly. Original PostgreSQL, Redis, and resume volume mounts were unchanged.
+- **PASS / BLOCKED:** Isolated API and browser service became healthy; isolated PostgreSQL applied V1–V16 and API health was HTTP 200. Host memory fell to 1,517 MiB before the E2E driver started; no test task was queued and live isolated gate behavior was not exercised. Test containers were stopped without deleting the four unique test volumes.
+- **PASS:** Host-aware isolated resource guard tests 3/3; syntax checks passed.
+- **NOT TESTED / BLOCKED:** Queue-to-browser form filling, exact attachment receipt, duplicate/crash/restart task scenarios, scheduled discovery, Ollama inference/unload, 30-minute test, and two-hour test. Latest host sample after focused checks is 1,425 MiB free and primary Redis is CRITICAL. Do not launch workload until host headroom recovers above the 2,500 MiB test threshold; Ollama requires 4,608 MiB.
+- **STOP OBSERVATION:** The isolated document-worker container exited with code 137 during Compose stop, but `OOMKilled=false` and its logs show `Application shutdown complete`; it processed no test resume. No data or volume was lost. Use a longer stop grace period on the next isolated run.

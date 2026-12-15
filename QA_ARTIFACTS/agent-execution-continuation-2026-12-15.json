@@ -1,15 +1,15 @@
 {
   "scope": "persistent Java queue to controlled local Playwright fixtures",
   "date": "2026-12-15",
-  "primaryDataModified": false,
-  "primaryContainersRestarted": false,
-  "primaryMigrationApplied": false,
+  "primaryDataModified": true,
+  "primaryContainersRestarted": true,
+  "primaryMigrationApplied": true,
   "realEmployerSitesVisited": false,
   "externalSubmissions": 0,
   "source": {
     "browserExecutor": "IMPLEMENTED",
     "javaQueueIntegration": "IMPLEMENTED",
-    "migrationV16": "IMPLEMENTED_IN_SOURCE_NOT_APPLIED",
+    "migrationV16": "APPLIED_TO_PRIMARY_AND_ISOLATED",
     "syntheticAccountGate": "IMPLEMENTED",
     "fixedFixtureAllowlist": [
       "greenhouse",
@@ -125,26 +125,141 @@
       "hostFreeMiB": 1003,
       "redisState": "CRITICAL",
       "expected": "Background queue remains paused below 1792 MiB"
+    },
+    {
+      "name": "fresh paired primary backup",
+      "verdict": "PASS",
+      "manifest": "applypilot-20261215-193653-072.manifest.json",
+      "postgresVersion": "16.15",
+      "flywayBefore": "15",
+      "recordCounts": {
+        "users": 107,
+        "jobs": 163,
+        "resumes": 65,
+        "applications": 40
+      },
+      "resumeFileCount": 72,
+      "databaseSha256": "e8f2509ed1c188956c4647565d8e1beeeba7921b0e7e7ea678c0d74d72e82951",
+      "resumeSha256": "62f2888102b5690c5384257b335657d8aae558d94e207e6a6130fae4e050020d",
+      "pgRestoreList": "PASS",
+      "tarRead": "PASS"
+    },
+    {
+      "name": "primary V16 guarded startup",
+      "verdict": "PASS",
+      "flywayAfter": 16,
+      "apiHealthHttp": 200,
+      "countsUnchanged": true,
+      "originalVolumesPreserved": true
+    },
+    {
+      "name": "isolated V16 API startup",
+      "verdict": "PASS",
+      "flyway": 16,
+      "apiHealthHttp": 200,
+      "syntheticUsersBeforeWorkflow": 0,
+      "uniqueVolumes": [
+        "applypilot-agent-fixture-20261215-0af66eaf-postgres",
+        "applypilot-agent-fixture-20261215-0af66eaf-redis",
+        "applypilot-agent-fixture-20261215-0af66eaf-resumes",
+        "applypilot-agent-fixture-20261215-0af66eaf-fixtures"
+      ]
+    },
+    {
+      "name": "isolated queue-to-browser workflow",
+      "verdict": "BLOCKED",
+      "reason": "Host RAM fell to 1517 MiB and host-aware Redis gate remained CRITICAL; no queue task was started."
+    },
+    {
+      "name": "isolated runtime stop",
+      "verdict": "PASS",
+      "method": "docker compose stop",
+      "namedVolumesDeleted": false,
+      "namedVolumesStillPresent": 4
+    },
+    {
+      "name": "host-aware isolated resource gate tests",
+      "verdict": "PASS",
+      "tests": 3,
+      "failures": 0
+    },
+    {
+      "name": "Ollama inference and idle unload",
+      "verdict": "BLOCKED",
+      "reason": "Startup guard observed 1401 MiB free; requires 4608 MiB; model remained unloaded/stopped."
+    },
+    {
+      "name": "30-minute and two-hour stability",
+      "verdict": "NOT TESTED",
+      "reason": "Integrated queue workload did not start."
+    },
+    {
+      "name": "isolated runtime retry preflight",
+      "verdict": "BLOCKED",
+      "hostFreeMiB": 1957,
+      "requiredMiB": 2500,
+      "result": "No containers started; existing isolated containers and volumes remained stopped and intact."
+    },
+    {
+      "name": "isolated host-aware resource gate runtime",
+      "verdict": "NOT TESTED",
+      "reason": "The E2E driver was not started after host memory fell below the pause threshold; only the 3 unit tests ran."
+    },
+    {
+      "name": "isolated document worker stop",
+      "verdict": "PASS",
+      "exitCode": 137,
+      "oomKilled": false,
+      "applicationShutdownComplete": true,
+      "testFilesProcessed": 0,
+      "volumesDeleted": false
     }
   ],
   "integratedRuntimeTest": "frontend/e2e/persistent-agent-execution.mjs",
   "isolatedComposeOverlay": "docker-compose.agent-fixture.e2e.yml",
   "notes": [
-    "V16 was not applied to the primary database or any database during this continuation.",
-    "No database, Redis, resume, or fixture volume was created, deleted, replaced, or reset.",
-    "The isolated runtime script checks scheduled discovery, eligibility, resume preparation, exact PDF version/hash, duplicate keys, retry, ambiguous-receipt recovery, API/worker restart, DAYTIME, pause/resume, memory gate, legal hold, and emergency stop against the real Java queue.",
-    "That script passed syntax checks only; its live endpoint assertions have not run."
+    "Primary user/job/resume/application rows were not changed; the only primary database change was the forward-only V16 migration.",
+    "Fresh paired PostgreSQL/resume backups validated before primary V16. Primary PostgreSQL, Redis, and resume volumes were retained.",
+    "A separate uniquely named isolated test database, Redis, resume, and fixture receipt volume set was created. The API applied V1-V16 and returned HTTP 200. It had zero users before the E2E workload.",
+    "The E2E driver did not start, so no task was queued and the live isolated host gate was not exercised. Temporary containers were stopped; all four isolated volumes remain.",
+    "No queue-to-browser form fill, receipt confirmation, restart recovery, 30-minute run, two-hour run, or Ollama inference/unload result is claimed.",
+    "No real employer site or submission was involved.",
+    "A later restart preflight measured 1957 MiB free, below the 2500 MiB runtime floor, and did not start any services.",
+    "The isolated document worker exited 137 during compose stop despite shutdown-complete logs; OOMKilled was false, it had processed no test file, and no volumes were deleted.",
+    "Latest follow-up after focused tests: 1425 MiB free; primary Redis host-resource gate is CRITICAL. Queue/soak/Ollama workloads remain paused."
   ],
   "latestFollowUp": {
     "date": "2026-12-15",
-    "hostFreeMiB": 1003,
-    "redisState": "CRITICAL",
-    "runtimeStarted": false,
-    "volumesCreated": false,
-    "browserReceiptTestsPassed": 2,
-    "browserReceiptTestsFailed": 0,
-    "v16Applied": false,
-    "ollamaInference": "BLOCKED",
-    "timedStability": "NOT TESTED"
-  }
+    "latestHostFreeMiB": 1425,
+    "primaryRedisGate": "CRITICAL",
+    "primaryFlyway": 16,
+    "primaryApiHealthHttp": 200,
+    "primaryCountsUnchanged": true,
+    "apiBuild": "PASS",
+    "backupManifest": "applypilot-20261215-193653-072.manifest.json",
+    "isolatedStackHealth": "PASS",
+    "isolatedFlyway": 16,
+    "isolatedApiHealthHttp": 200,
+    "hostGateTestsPassed": 3,
+    "isolatedQueue": "BLOCKED_BEFORE_TASK_EXECUTION",
+    "isolatedContainersStopped": true,
+    "isolatedVolumesCreatedAndPreserved": 4,
+    "ollama": "BLOCKED_AT_1401_MIB",
+    "stability": "NOT_TESTED"
+  },
+  "latestRuntimeActivation": {
+    "date": "2026-12-15",
+    "latestHostFreeMiB": 1425,
+    "primaryRedisGate": "CRITICAL",
+    "primaryFlyway": 16,
+    "primaryApiHealthHttp": 200,
+    "isolatedFlyway": 16,
+    "isolatedApiHealthHttp": 200,
+    "isolatedContainersStopped": true,
+    "isolatedVolumesDeleted": false,
+    "integratedQueue": "BLOCKED",
+    "ollama": "BLOCKED",
+    "stability": "NOT TESTED"
+  },
+  "primaryCandidateRowsModified": false
 }
