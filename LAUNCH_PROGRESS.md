@@ -392,3 +392,9 @@ Latest lightweight follow-up: browser receipt tests 2/2; Node syntax, PowerShell
 - **PASS:** Host-aware isolated resource guard tests 3/3; syntax checks passed.
 - **NOT TESTED / BLOCKED:** Queue-to-browser form filling, exact attachment receipt, duplicate/crash/restart task scenarios, scheduled discovery, Ollama inference/unload, 30-minute test, and two-hour test. Latest host sample after focused checks is 1,425 MiB free and primary Redis is CRITICAL. Do not launch workload until host headroom recovers above the 2,500 MiB test threshold; Ollama requires 4,608 MiB.
 - **STOP OBSERVATION:** The isolated document-worker container exited with code 137 during Compose stop, but `OOMKilled=false` and its logs show `Application shutdown complete`; it processed no test resume. No data or volume was lost. Use a longer stop grace period on the next isolated run.
+
+## Cloud-first strategy — 15 December 2026
+
+The preferred ₹0 pilot is an isolated private Oracle Always Free A1 VM. This supersedes the local-only hosting preference. [Provider comparison and VM procedure](deploy/always-free/README.md) and [test evidence](DEPLOYMENT.md) describe the configuration, free limits and risks. The existing laptop installation remains authoritative for personal records.
+
+**PASS** for both Compose renders, shell and memory checks, simulated smoke client, local Nginx syntax and stateless local synthetic PDF parsing. **BLOCKED** for cloud activation without an approved free VM. **NOT TESTED** for actual ARM runtime, SSH access, storage recovery, queued execution, AI and unattended reliability on that VM. No cloud account changes, data transfers or employer submissions.

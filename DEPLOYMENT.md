@@ -1,12 +1,25 @@
-# Local operations and deployment readiness
+# Cloud-first deployment and local operations
 
 ## Current state
 
-ApplyPilot's Compose stack is for local development only. It is not a production deployment. The current local services are published on loopback (127.0.0.1); PostgreSQL, Redis, the API and document worker must not be exposed directly to the public internet. Use TLS termination and private service networking in any separately designed production environment.
+Use the [private VM deployment guide and provider comparison](deploy/always-free/README.md) for the ₹0 pilot. The target is one unupgraded Oracle Always Free A1 VM with 2 OCPUs, 12 GB RAM and a separate persistent data disk. Start with a clean synthetic environment. Keep the laptop as the authoritative data store until the owner approves a separate migration. The existing public Caddy profile is independent of the SSH-only pilot. Never combine the three Compose projects.
+
+### Validation on 15 December 2026
+
+| Check | Result | Evidence and scope |
+| --- | --- | --- |
+| Compose configurations | PASS | `sh deploy/always-free/vm.sh check` and `sh deploy/always-free/vm.sh check ai` succeeded with Git for Windows shell. Both resolved configurations restrict published ports to VM loopback. |
+| Repeatable offline tests | PASS 10/10 | `node --test deploy/always-free/config.test.mjs deploy/always-free/smoke.test.mjs` covers two rendered topologies, shell syntax and synthetic low-memory transitions, and seven simulated client scenarios. No cloud credentials needed. |
+| Linux memory parser | PASS | `watch-memory.sh --sample` in the existing Redis Alpine container with synthetic available memory of 1,700 / 2,000 / 2,304 MiB produced CRITICAL / CRITICAL / NORMAL. This mode never connects to Redis. Live VM heartbeat writes remain unverified. |
+| Image compatibility | PASS for manifests only | Registry indexes for Maven/Temurin, Java runtime, Node, Nginx, Python, PostgreSQL, Redis, Playwright and Ollama advertised Linux Arm64. The PyMuPDF 1.25.5 release includes an aarch64 wheel. |
+| Proxy syntax | PASS | `nginx -t` with the pilot server block in a temporary config on the existing local Nginx 1.27.5 instance. No live config replacement or reload. |
+| Document parsing | PASS locally | Existing worker `POST /v1/resumes/parse-raw?filename=synthetic.pdf` returned HTTP 200 for the shared 721-byte synthetic PDF. The name was extracted and `needsReview` was true. File SHA-256 `a3fd130fd7b48b75335baadf8effd423a0c58b5d31bf1f3f85933b8e4aefcd08`. No database write. |
+| Provisioning and native VM validation | BLOCKED | No approved VM target or configured OCI access. No account, billing, tenant, storage or networking changes. Laptop RAM was below the existing stack startup floor. |
+| Native builds, live VM smoke, offline inference, overnight runs and recovery | NOT TESTED | The smoke client uses simulated responses in the offline suite. Actual VM, queue, disk and inference results require a separate run on the approved target. No employer submission is enabled. |
 
 ## Local startup and health checks
 
-Use [LOCAL_DEVELOPMENT_GUIDE.md](LOCAL_DEVELOPMENT_GUIDE.md) and its guarded PowerShell scripts. The startup script verifies Docker Engine, `.env`, Compose configuration, the existing primary named volumes, and the latest database archive. It starts PostgreSQL/Redis/worker first, waits for health, confirms Flyway V11 and reads aggregate counts, creates a new paired database/resume backup, then builds and starts API/web. It stops before API startup if any prerequisite fails. The shutdown script uses `docker compose stop`; it retains containers and volumes.
+Use [LOCAL_DEVELOPMENT_GUIDE.md](LOCAL_DEVELOPMENT_GUIDE.md) and its guarded PowerShell scripts for the existing local installation. The primary database reached V16 before this pilot. The local scripts use the Windows backup directory, existing named volumes and Windows memory watcher. The shutdown script uses `docker compose stop` and retains containers and volumes.
 
 Do not substitute `docker compose down -v`, volume removal, or database reset commands. The anonymous API readiness route is `http://localhost:8081/api/health`; the local web app is `http://localhost:5174`. Ollama is optional and disabled by default.
 
@@ -16,7 +29,7 @@ The API exposes anonymous `GET /api/health`, which checks PostgreSQL, Redis, and
 
 Historical verified database backup: `C:\Users\hp\AppData\Local\ApplyPilot\backups\applypilot-pre-phase5-20261103-182146.dump`. Its custom archive was independently accepted by `pg_restore --list`; the earlier isolated restore matched Flyway V11 and the recorded counts. Use `pwsh -NoProfile -File .\scripts\Backup-ApplyPilot.ps1` to create new timestamped database and resume-volume archives plus SHA-256 metadata. The script refuses to overwrite prior backups.
 
-The earlier restore drill restored PostgreSQL only. The new backup helper creates a read-only archive of the resume volume and validates its tar structure and SHA-256, but a complete paired restore has not yet been executed. Store backups outside database volumes with restricted access and encryption appropriate to the data. Do not test restores against working volumes.
+The local paired restore drill is recorded in [QA_FINAL_REPORT.md](QA_FINAL_REPORT.md). Store backups outside database volumes with restricted access and encryption appropriate to the data. Test restores only on isolated storage. The VM needs its own verified recovery drill.
 
 ## Change and incident procedure
 
@@ -27,7 +40,7 @@ The earlier restore drill restored PostgreSQL only. The new backup helper create
 
 ## Production gaps
 
-The production topology is prepared but not deployed. There is still no configured cloud secret manager, monitoring/alerting, automated encrypted off-host backup, or full paired resume-volume restore drill. The backend Trivy scan retains two documented Spring CVE exceptions; worker `pip-audit` and frontend/extension `npm audit` now report zero findings after the worker dependency updates. On 2026-11-06, the isolated browser suite passed 7/7, recovery checks 7/7, and local synthetic Ollama answer generation passed. Live Chrome popup/auth/ATS/attachment remain NOT TESTED. No production load or penetration test was performed. ApplyPilot is not production-ready.
+The public production topology is prepared but undeployed. There is no configured cloud secret manager, external monitoring, automated encrypted off-host backup or cloud recovery evidence. Historical local regression and security findings are recorded in [QA_FINAL_REPORT.md](QA_FINAL_REPORT.md). ApplyPilot is not production-ready.
 
 ## Production deployment profile (prepared; NOT DEPLOYED)
 
