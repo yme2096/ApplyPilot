@@ -27,6 +27,14 @@ class EligibilityAnalyzerTest {
     }
 
     @Test
+    void matchingGraduationWindowDoesNotOverrideUnverifiedLegalRequirements() {
+        var result=analyzer.analyze("Software Intern",
+            "Graduation year 2027 to 2028. Work authorization is required.",2028);
+        assertThat(result.status()).isEqualTo("UNKNOWN");
+        assertThat(result.reasons()).anyMatch(reason->reason.contains("confirmation"));
+    }
+
+    @Test
     void missingCriteriaNeverDefaultsToEligible() {
         var result = analyzer.analyze("Software Engineer", "Build backend services with Java.", null);
         assertThat(result.status()).isEqualTo("UNKNOWN");

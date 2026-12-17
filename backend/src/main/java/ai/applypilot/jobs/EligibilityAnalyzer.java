@@ -10,6 +10,10 @@ import java.util.regex.Pattern;
 final class EligibilityAnalyzer {
     record Result(String status, List<String> reasons) {}
     private static final Pattern YEAR_WINDOW = Pattern.compile("(?:graduat\\w*|class of|degree completion)[^0-9]{0,35}(20\\d{2})\\D{0,20}(20\\d{2})", Pattern.CASE_INSENSITIVE);
+    private static final Pattern OTHER_ATTESTATIONS = Pattern.compile(
+        "work authori[sz]ation|authori[sz]ed to work|sponsor(?:ship|ed)?|visa|citizenship|citizen|security clearance|" +
+        "currently enrolled|must be enrolled|\\d+ years? of (?:relevant )?experience|(?:bachelor|master|doctoral)'?s? degree required",
+        Pattern.CASE_INSENSITIVE);
 
     Result analyze(String title, String description, Integer graduationYear) {
         String text = ((title == null ? "" : title) + " " + (description == null ? "" : description)).toLowerCase(Locale.ROOT);
@@ -24,6 +28,10 @@ final class EligibilityAnalyzer {
             }
             if (graduationYear >= low && graduationYear <= high) {
                 reasons.add("Verified graduation year " + graduationYear + " is within the stated range " + low + "–" + high + ".");
+                if (OTHER_ATTESTATIONS.matcher(text).find()) {
+                    reasons.add("Other eligibility conditions require candidate confirmation.");
+                    return new Result("UNKNOWN", List.copyOf(reasons));
+                }
                 return new Result("ELIGIBLE", List.copyOf(reasons));
             }
             reasons.add("Verified graduation year " + graduationYear + " is outside the stated range " + low + "–" + high + ".");
