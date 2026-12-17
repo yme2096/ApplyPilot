@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import pg from 'pg'
+import { dpapi } from '../../../local-bridge/dpapi.mjs'
 
 if (process.platform !== 'win32') throw new Error('Windows DPAPI is required.')
 const url = new URL((await readFile(process.argv[2], 'utf8')).trim())
@@ -67,11 +68,7 @@ try {
   temp=await mkdtemp(join(tmpdir(),'applypilot-bridge-smoke-'))
   const home=join(temp,'ApplyPilot','browser-bridge')
   await mkdir(home,{recursive:true})
-  const protect='$s=[Console]::In.ReadToEnd()|ConvertTo-SecureString -AsPlainText -Force; [Console]::Write(($s|ConvertFrom-SecureString))'
-  const encrypted=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',protect],
-    {input:JSON.stringify({refreshToken:session.refreshToken,email}),encoding:'utf8',windowsHide:true})
-  if (encrypted.status!==0 || !encrypted.stdout.trim()) throw new Error('DPAPI protection failed.')
-  await writeFile(join(home,'session.dpapi'),encrypted.stdout.trim())
+  await writeFile(join(home,'session.dpapi'),dpapi(JSON.stringify({refreshToken:session.refreshToken,email})))
   const bridge=spawnSync(process.execPath,[resolve('local-bridge/bridge.mjs'),'verify',bundle.id],
     {env:{...process.env,LOCALAPPDATA:temp},encoding:'utf8',windowsHide:true,timeout:180000})
   if (bridge.status!==0 || !bridge.stdout.includes('PASS')) throw new Error('Authenticated bridge verification failed.')

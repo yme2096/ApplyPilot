@@ -2,7 +2,7 @@ import { chromium } from 'playwright'
 import { mkdir, readFile, writeFile, rename, open, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import { spawnSync } from 'node:child_process'
+import { dpapi } from './dpapi.mjs'
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { supportedUrl, exactResumePath, pdfHash, reviewable, samePostingScope, reviewFingerprint } from './safety.mjs'
@@ -20,16 +20,6 @@ let accountEmail
 let activeContext
 const permitted = createPortalPolicy()
 
-function dpapi(value, decrypt = false) {
-  if (process.platform !== 'win32') throw new Error('Secure session storage requires Windows.')
-  const command = decrypt
-    ? '$s=[Console]::In.ReadToEnd()|ConvertTo-SecureString; $p=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try {[Console]::Write([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p))} finally {[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p)}'
-    : '$s=[Console]::In.ReadToEnd()|ConvertTo-SecureString -AsPlainText -Force; [Console]::Write(($s|ConvertFrom-SecureString))'
-  const result = spawnSync('powershell.exe', ['-NoProfile','-NonInteractive','-Command',command],
-    { input:value, encoding:'utf8', windowsHide:true, timeout:15000 })
-  if (result.status !== 0 || !result.stdout) throw new Error('Windows secure storage failed.')
-  return result.stdout.trim()
-}
 async function saveSession(token, email) {
   await writeFile(sessionFile + '.tmp', dpapi(JSON.stringify({refreshToken:token,email})), { mode:0o600 })
   await rename(sessionFile + '.tmp', sessionFile)
