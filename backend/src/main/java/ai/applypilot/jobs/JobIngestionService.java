@@ -272,6 +272,11 @@ public class JobIngestionService {
     // Structured Job URL Import (detects Greenhouse, Lever, JSON-LD JobPosting, or OpenGraph)
     @Transactional
     public IngestResult importStructuredJobUrl(UUID userId, String jobUrl) {
+        if (realCloud) {
+            String supported=cloudBoardJobUrl(jobUrl);
+            if (supported.contains("greenhouse.io")) return ingestGreenhouse(userId,supported);
+            return ingestLever(userId,supported);
+        }
         requireRemoteImport();
         validateSafePublicUrl(jobUrl);
 
@@ -327,6 +332,25 @@ public class JobIngestionService {
             recordLog(userId, "URL Import", jobUrl, "FAILED", 0, 0, "Public page could not be parsed or retrieved.");
             return new IngestResult("URL Import", jobUrl, 0, 0, List.of(), "FAILED", "The public page could not be parsed or retrieved. Try another permitted URL or enter the job manually.");
         }
+    }
+
+    /** Cloud imports use fixed public ATS APIs and never fetch arbitrary user-supplied hosts. */
+    static String cloudBoardJobUrl(String raw) {
+        try {
+            URI uri=URI.create(Objects.requireNonNull(raw).trim());
+            String host=Objects.toString(uri.getHost(),"").toLowerCase(Locale.ROOT);
+            String path=Objects.toString(uri.getPath(),"");
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getUserInfo()!=null || uri.getPort()!=-1)
+                throw new IllegalArgumentException();
+            if (Set.of("boards.greenhouse.io","job-boards.greenhouse.io").contains(host) &&
+                path.matches("/[A-Za-z0-9_-]{1,100}/jobs/[0-9]{1,20}/?"))
+                return "https://"+host+path.replaceAll("/$","");
+            if (host.equals("jobs.lever.co") &&
+                path.matches("/[A-Za-z0-9_-]{1,100}/[a-f0-9-]{36}(?:/apply)?/?"))
+                return "https://"+host+path.replaceAll("/apply/?$|/$","");
+        } catch (RuntimeException ignored) { }
+        throw new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.BAD_REQUEST,"Use a public Greenhouse or Lever job posting URL, or enter the job manually.");
     }
 
     // Helper: Greenhouse parser

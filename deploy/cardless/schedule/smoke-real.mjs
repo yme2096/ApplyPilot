@@ -26,7 +26,8 @@ async function request(path,method='GET',body,token,headers={}) {
 async function json(path,method,body,token,expected,headers) {
   const r=await request(path,method,body,token,headers)
   if (r.status!==expected) throw new Error(path+' HTTP '+r.status+' expected '+expected)
-  return r.status===204?null:r.json()
+  const text=await r.text()
+  return text ? JSON.parse(text) : null
 }
 function pdf() {
   const stream='BT /F1 12 Tf 50 740 Td (Fictional Test Candidate - Java Backend Internship) Tj 0 -20 Td (Java Spring Boot SQL. Graduation 2028.) Tj ET'
@@ -86,6 +87,10 @@ try {
   const bytes=Buffer.from(await tailored.arrayBuffer())
   if(tailored.status!==200 || bytes.subarray(0,5).toString()!=='%PDF-') throw new Error('Tailored PDF invalid')
   log('Scheduled preparation and exact PDF version','PASS')
+  const ready=await json('/bundles/'+bundle.id,'PATCH',{status:'READY',resumeVersionApproved:true},a.token,200)
+  const {checkCloudExtension}=await import('../../../frontend/e2e/cloud-extension-check.mjs')
+  await checkCloudExtension({email:a.email,password:a.password,bundle:ready, resumeHash:hash(bytes)})
+  log('Isolated Chromium cloud extension, fixture fill and attachment','PASS')
   const discovered=await json('/jobs/discover','POST',{query:'java'},a.token,200)
   if(!Array.isArray(discovered.jobs)||!discovered.jobs.length) throw new Error('Public discovery returned no matches')
   log('Public job discovery','PASS')
