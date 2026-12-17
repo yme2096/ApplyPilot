@@ -38,4 +38,15 @@ class ApplicationAgentPreferenceTest {
         assertTrue(ApplicationAgentService.matchesPreferences(settings(List.of(), List.of(), false),
                 job("Backend Engineer", "Remote", "Java and Spring Boot.")));
     }
+
+    @Test
+    void matchesRoleVariantsWithoutConfusingJavaAndJavaScript() {
+        var target = settings(List.of("full-stack engineer"), List.of(), true);
+        assertTrue(ApplicationAgentService.matchesPreferences(target,
+                job("Full Stack Engineering Intern", "India", "Build services.")));
+        assertFalse(ApplicationAgentService.matchesPreferences(target,
+                job("Sales Intern", "India", "Customer outreach.")));
+        assertFalse(ApplicationAgentService.matchesPreferences(settings(List.of("Java intern"), List.of(), true),
+                job("JavaScript Intern", "India", "Frontend work.")));
+    }
 }

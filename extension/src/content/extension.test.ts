@@ -50,7 +50,8 @@ describe('portal detection and safe field preparation', () => {
   it.each([
     ['Lever', '<form id="application-form"><input name="name"></form>', 'lever'],
     ['Ashby', '<form data-test="application-form"><input name="email"></form>', 'ashby'],
-    ['Workday', '<div data-automation-id="applyFlow"><input name="email"></div>', 'workday']
+    ['Workday', '<div data-automation-id="applyFlow"><input name="email"></div>', 'workday'],
+    ['SmartRecruiters', '<form data-test="application-form-smartrecruiters"><input type="email"></form>', 'smartrecruiters']
   ])('recognizes the %s detector pattern without claiming portal runtime support', (_name, markup, expected) => {
     document.body.innerHTML = markup;
     expect(detectAtsForm(document).ats).toBe(expected);

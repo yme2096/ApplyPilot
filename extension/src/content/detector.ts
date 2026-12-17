@@ -73,6 +73,18 @@ export function detectAtsForm(rootDoc: Document = document): DetectedForm {
     };
   }
 
+  // SmartRecruiters application pages use standard labelled controls.
+  if (url.includes('jobs.smartrecruiters.com') || rootDoc.querySelector('[data-test="application-form-smartrecruiters"]')) {
+    const form = rootDoc.querySelector<HTMLFormElement>('form');
+    const catalog = catalogFields(form || rootDoc.body);
+    const resumeEl = rootDoc.querySelector<HTMLInputElement>('input[type="file"]');
+    return {
+      ats: 'smartrecruiters', formElement: form, detectedFields: catalog,
+      isApplicationPage: Boolean(form && (form.querySelector('input[type="email"], input[name*="email" i], input[type="file"]'))),
+      hasResumeUpload: Boolean(resumeEl), resumeInputElement: resumeEl,
+      jobTitle: rootDoc.querySelector('h1')?.textContent?.trim()
+    };
+  }
   // 5. Generic Form Heuristic
   const genericForm = rootDoc.querySelector<HTMLFormElement>('form');
   const catalog = catalogFields(genericForm || rootDoc.body);

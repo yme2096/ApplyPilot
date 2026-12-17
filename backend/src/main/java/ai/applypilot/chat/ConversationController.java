@@ -65,11 +65,12 @@ public class ConversationController {
     private final BundleService bundles;
     private final ProfileRepository profiles;
     private final Phase4Controller applications;
+    private final ai.applypilot.agent.ApplicationAgentService agent;
 
     public ConversationController(JdbcTemplate jdbc, ObjectMapper mapper, UserRepository users, GeminiChatProvider gemini, OllamaLanguageModelProvider ollama,
                                   SavedJobRepository jobs, JobMatchService matching, ResumeService resumes,
                                   JobIngestionService ingestion, BundleService bundles, ProfileRepository profiles,
-                                  Phase4Controller applications) {
+                                  Phase4Controller applications, ai.applypilot.agent.ApplicationAgentService agent) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.users = users;
@@ -82,6 +83,7 @@ public class ConversationController {
         this.bundles = bundles;
         this.profiles = profiles;
         this.applications = applications;
+        this.agent = agent;
     }
 
     public record CreateConversation(@Size(max = 160) String title) {}
@@ -150,7 +152,7 @@ public class ConversationController {
         try { actionKey = UUID.fromString(request.actionKey()); }
         catch (IllegalArgumentException ex) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Action confirmation key is invalid."); }
         String type = request.type().trim().toUpperCase(Locale.ROOT);
-        if (!Set.of("IMPORT_JOB_URL", "IMPORT_GREENHOUSE", "IMPORT_LEVER", "IMPORT_RSS", "CREATE_BUNDLE", "UPDATE_PROFILE", "TAILOR_RESUME", "CREATE_APPLICATION", "UPDATE_APPLICATION_STATUS").contains(type))
+        if (!Set.of("IMPORT_JOB_URL", "IMPORT_GREENHOUSE", "IMPORT_LEVER", "IMPORT_RSS", "CREATE_BUNDLE", "UPDATE_PROFILE", "TAILOR_RESUME", "CREATE_APPLICATION", "UPDATE_APPLICATION_STATUS", "AGENT_DISCOVER", "AGENT_PREPARE_ELIGIBLE", "AGENT_STOP", "AGENT_RESUME").contains(type))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This chat action is not supported.");
         if (type.startsWith("IMPORT_") && (request.url() == null || request.url().isBlank()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A public job URL or feed is required.");
@@ -189,6 +191,16 @@ public class ConversationController {
             };
             var summaries = imported.importedJobs().stream().map(job -> Map.of("id", job.getId(), "title", job.getTitle(), "company", Objects.toString(job.getCompany(), ""), "location", Objects.toString(job.getLocation(), ""))).toList();
             result = Map.of("status", imported.status(), "importedCount", imported.importedCount(), "skippedCount", imported.skippedCount(), "message", imported.message(), "importedJobs", summaries);
+        } else if ("AGENT_DISCOVER".equals(type)) {
+            result = Map.of("taskId", agent.queueDiscovery(user, "chat:" + actionKey), "status", "QUEUED");
+        } else if ("AGENT_PREPARE_ELIGIBLE".equals(type)) {
+            result = Map.of("queued", agent.prepareEligibleForReview(user), "status", "QUEUED");
+        } else if ("AGENT_STOP".equals(type)) {
+            agent.stop(user);
+            result = Map.of("state", "STOPPED");
+        } else if ("AGENT_RESUME".equals(type)) {
+            agent.resume(user);
+            result = Map.of("state", "RUNNING");
         } else if ("CREATE_BUNDLE".equals(type)) {
             result = bundles.createBundle(user, new BundleService.CreateBundleRequest(request.jobId(), request.resumeId(), request.resumeVersionNumber(), null, null,
                     "Created from chat after candidate confirmation.", List.of()));

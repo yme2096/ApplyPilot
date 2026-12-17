@@ -72,7 +72,54 @@ public final class TailoringEngine {
                 output.add(prefix + String.join(", ", items));
             } else output.add(line);
         }
-        return String.join("\n", output).trim();
+        String result = String.join("\n", output).trim();
+        return addEvidenceSummary(result, jobDescription, targetRole);
+    }
+
+    private static final List<String> TECHNOLOGIES = List.of(
+        "Java", "Spring Boot", "SQL", "PostgreSQL", "JavaScript", "TypeScript", "React",
+        "Node.js", "Python", "C++", "C#", "Go", "Rust", "Docker", "Kubernetes", "AWS",
+        "Azure", "GCP", "Linux", "Git", "Redis", "Kafka", "MongoDB", "REST APIs");
+
+    /** Summaries use only explicit, standalone skills from the source's skills section. */
+    private static String addEvidenceSummary(String source, String description, String role) {
+        String[] lines = source.split("\\n", -1);
+        int section = -1;
+        boolean skills = false;
+        Set<String> present = new LinkedHashSet<>();
+        for (int i=0; i<lines.length; i++) {
+            String heading = lines[i].trim().replaceAll(":$", "").toLowerCase(Locale.ROOT);
+            if (heading.matches("(professional |career )?summary|objective|profile")) return source;
+            if (heading.matches("(technical |core |key )?skills|technologies")) {
+                if (section < 0) section = i;
+                skills = true;
+                continue;
+            }
+            if (heading.matches("(selected |academic |personal |key )?projects|education|experience|work experience|professional experience|certifications?|achievements?|internships?|awards|languages|links|interests|references")) {
+                skills = false;
+            }
+            if (!skills || lines[i].matches("(?i).*(https?://|\\b(no|not|learning|beginner|familiar)\\b).*")) continue;
+            String list = lines[i].replaceFirst("^\\s*[-•*]\\s*", "");
+            if (list.contains(":")) list = list.substring(list.indexOf(':') + 1);
+            for (String item : list.split("[,;|]")) {
+                for (String technology : TECHNOLOGIES)
+                    if (item.trim().equalsIgnoreCase(technology)) present.add(technology);
+            }
+        }
+        if (section < 0 || present.size() < 2) return source;
+        String job = (Objects.toString(description,"") + " " + Objects.toString(role,"")).toLowerCase(Locale.ROOT);
+        List<String> relevant = present.stream().filter(t -> java.util.regex.Pattern.compile(
+            "(?<![a-z0-9+#])" + java.util.regex.Pattern.quote(t.toLowerCase(Locale.ROOT)) + "(?![a-z0-9+#])")
+            .matcher(job).find()).limit(4).toList();
+        if (relevant.size() < 2) return source;
+        String focus = job.contains("backend") ? "Backend software engineering" :
+            job.contains("full-stack") || job.contains("full stack") ? "Full-stack software engineering" :
+            job.contains("cloud") ? "Cloud software engineering" :
+            job.contains("systems") ? "Systems software engineering" : "Software engineering";
+        List<String> result = new ArrayList<>(Arrays.asList(lines));
+        result.add(section, "PROFESSIONAL SUMMARY\n" + focus + " candidate with skills in " +
+            String.join(", ", relevant) + ".\n");
+        return String.join("\n", result);
     }
 
     private static int relevance(String text, Set<String> terms) {

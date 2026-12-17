@@ -98,6 +98,24 @@ class PublicJobDiscoveryServiceTest {
         assertEquals("https://jobs.lever.co/acme", leverJobs.getFirst().sourceUrl());
     }
 
+    @Test void mapsOnlyPublicSmartRecruitersPostingsAndRejectsOtherHosts() throws Exception {
+        var service = serviceWithoutServer();
+        var source = service.resolveBoard("https://careers.smartrecruiters.com/Visa");
+        assertEquals("https://api.smartrecruiters.com/v1/companies/Visa/postings?destination=PUBLIC&limit=100", source.apiUrl().toString());
+        var data = new ObjectMapper().readTree("""
+            {"content":[
+              {"id":"123","visibility":"PUBLIC","name":"Java Intern","company":{"name":"Visa"},"location":{"fullLocation":"India"},"typeOfEmployment":{"label":"Internship"}},
+              {"id":"456","visibility":"INTERNAL","name":"Private"},
+              {"id":"../secret","visibility":"PUBLIC","name":"Invalid"}]}
+            """);
+        var jobs = service.parseSmartRecruiters(data, source);
+        assertEquals(1, jobs.size());
+        assertEquals("Visa", jobs.getFirst().company());
+        assertEquals("https://jobs.smartrecruiters.com/Visa/123", jobs.getFirst().applicationUrl());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> service.resolveBoard("https://careers.smartrecruiters.com.evil.invalid/Visa"));
+    }
+
     private void start(String body, AtomicInteger calls) throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/jobs", exchange -> {

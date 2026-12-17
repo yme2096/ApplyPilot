@@ -50,20 +50,31 @@ public class PublicJobDiscoveryService {
     public SearchResult search(String rawQuery) { return search(rawQuery, null); }
 
     public SearchResult search(String rawQuery, String rawBoardUrl) {
+        return search(rawQuery, rawBoardUrl, job -> true);
+    }
+
+    public SearchResult search(String rawQuery, String rawBoardUrl, java.util.function.Predicate<PublicJob> filter) {
         if (scheduled != null && !realCloud && rawBoardUrl != null && !rawBoardUrl.isBlank())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Board imports are disabled in this pilot.");
         String query = rawQuery == null ? "" : rawQuery.trim();
         if (query.length() < 2 || query.length() > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter 2 to 100 characters for a job search.");
         if (EMAIL.matcher(query).find() || PHONE.matcher(query).find()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search terms must not contain personal contact information.");
-        FeedSource feedSource = rawBoardUrl == null || rawBoardUrl.isBlank()
+        FeedSource resolved = rawBoardUrl == null || rawBoardUrl.isBlank()
                 ? new FeedSource(source, "Arbeitnow", "https://www.arbeitnow.com/remote-jobs", FeedKind.ARBEITNOW)
                 : resolveBoard(rawBoardUrl);
+        FeedSource feedSource = resolved.kind == FeedKind.SMARTRECRUITERS
+                ? new FeedSource(URI.create(resolved.apiUrl + "&q=" + java.net.URLEncoder.encode(query, java.nio.charset.StandardCharsets.UTF_8)),
+                    resolved.name, resolved.sourceUrl, resolved.kind) : resolved;
         Cache feed = loadFeed(feedSource);
         Set<String> terms = new LinkedHashSet<>(Arrays.stream(query.toLowerCase(Locale.ROOT).split("\\s+")).filter(x -> !x.isBlank()).toList());
         var matches = feed.jobs.stream().filter(job -> {
             String haystack = String.join(" ", job.title(), job.company(), job.location(), job.description(), String.join(" ", job.tags())).toLowerCase(Locale.ROOT);
-            return terms.stream().allMatch(haystack::contains);
+            return terms.stream().allMatch(haystack::contains) && filter.test(job);
         }).limit(25).toList();
+        if (feedSource.kind == FeedKind.SMARTRECRUITERS) {
+            matches = matches.stream().limit(5).map(job -> enrichSmartRecruiters(job, feedSource))
+                    .flatMap(Optional::stream).toList();
+        }
         return new SearchResult(query, feedSource.name, feedSource.sourceUrl, feed.retrievedAt, feed.stale, matches);
     }
 
@@ -80,6 +91,13 @@ public class PublicJobDiscoveryService {
                 String sourceUrl = "https://" + host + "/" + slug;
                 return new FeedSource(URI.create("https://boards-api.greenhouse.io/v1/boards/" + slug + "/jobs?content=true"), "Greenhouse public board", sourceUrl, FeedKind.GREENHOUSE);
             }
+            if (host.equals("careers.smartrecruiters.com") && parts.size() == 1) {
+                String slug = parts.getFirst();
+                if (!BOARD_SLUG.matcher(slug).matches()) throw new IllegalArgumentException();
+                return new FeedSource(URI.create("https://api.smartrecruiters.com/v1/companies/" + slug +
+                        "/postings?destination=PUBLIC&limit=100"), "SmartRecruiters public postings",
+                        "https://careers.smartrecruiters.com/" + slug, FeedKind.SMARTRECRUITERS);
+            }
             if ((host.equals("jobs.lever.co") || host.equals("jobs.eu.lever.co")) && parts.size() == 1) {
                 String slug = parts.getFirst();
                 if (!BOARD_SLUG.matcher(slug).matches()) throw new IllegalArgumentException();
@@ -87,7 +105,7 @@ public class PublicJobDiscoveryService {
                 return new FeedSource(URI.create("https://api." + region + "lever.co/v0/postings/" + slug + "?mode=json"), "Lever public postings", "https://" + host + "/" + slug, FeedKind.LEVER);
             }
         } catch (RuntimeException ignored) { }
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a public HTTPS Greenhouse or Lever company careers-board URL. Private pages and unsupported sources are not fetched.");
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a public HTTPS Greenhouse, Lever or SmartRecruiters company careers-board URL. Private pages and unsupported sources are not fetched.");
     }
 
     private Cache loadFeed(FeedSource source) {
@@ -122,10 +140,11 @@ public class PublicJobDiscoveryService {
                     case ARBEITNOW -> parseArbeitnow(root, source);
                     case GREENHOUSE -> parseGreenhouse(root, source);
                     case LEVER -> parseLever(root, source);
+                    case SMARTRECRUITERS -> parseSmartRecruiters(root, source);
                 };
                 if (jobs.isEmpty()) throw new IOException("Public job source contained no usable listings");
                 Cache loaded = new Cache(Instant.now(), List.copyOf(jobs), false);
-                if (cache.size() >= (scheduled == null ? 50 : 3) && !cache.containsKey(cacheKey)) {
+                if (cache.size() >= (scheduled == null ? 50 : realCloud ? 8 : 3) && !cache.containsKey(cacheKey)) {
                     cache.entrySet().stream().min(Comparator.comparing(entry -> entry.getValue().retrievedAt))
                             .ifPresent(oldest -> cache.remove(oldest.getKey()));
                 }
@@ -162,7 +181,7 @@ public class PublicJobDiscoveryService {
             JsonNode location = item.path("location");
             jobs.add(new PublicJob(bounded(text(item,"title"),255), boardIdentifier(source), bounded(text(location,"name"),255),
                     plainText(text(item,"content")), bounded(text(item,"updated_at"),80), List.of("Greenhouse"), url, source.sourceUrl));
-            if (jobs.size() >= 500) break;
+            if (jobs.size() >= 1500) break;
         }
         return jobs;
     }
@@ -187,6 +206,61 @@ public class PublicJobDiscoveryService {
         return jobs;
     }
 
+    List<PublicJob> parseSmartRecruiters(JsonNode root, FeedSource source) throws IOException {
+        JsonNode data = root.path("content");
+        if (!data.isArray()) throw new IOException("SmartRecruiters response is malformed");
+        List<PublicJob> jobs = new ArrayList<>();
+        String slug = boardIdentifier(source);
+        if (!BOARD_SLUG.matcher(slug).matches()) throw new IOException("Invalid company identifier");
+        for (JsonNode item : data) {
+            String id = text(item, "id");
+            if (!id.matches("[0-9]{1,24}|[a-fA-F0-9-]{36}") ||
+                    !"PUBLIC".equals(text(item, "visibility"))) continue;
+            List<String> tags = new ArrayList<>();
+            for (String key : List.of("department", "typeOfEmployment", "experienceLevel")) {
+                String label = text(item.path(key), "label");
+                if (!label.isBlank()) tags.add(bounded(label, 100));
+            }
+            jobs.add(new PublicJob(bounded(text(item,"name"),255),
+                    bounded(text(item.path("company"),"name"),255),
+                    bounded(text(item.path("location"),"fullLocation"),255), "",
+                    bounded(text(item,"releasedDate"),80), List.copyOf(tags),
+                    "https://jobs.smartrecruiters.com/" + slug + "/" + id, source.sourceUrl));
+        }
+        return jobs;
+    }
+
+    private Optional<PublicJob> enrichSmartRecruiters(PublicJob job, FeedSource source) {
+        try {
+            String id = URI.create(job.applicationUrl()).getPath();
+            id = id.substring(id.lastIndexOf('/') + 1);
+            String slug = boardIdentifier(source);
+            if (!id.matches("[0-9]{1,24}|[a-fA-F0-9-]{36}") || !BOARD_SLUG.matcher(slug).matches()) return Optional.empty();
+            URI endpoint = URI.create("https://api.smartrecruiters.com/v1/companies/" + slug + "/postings/" + id);
+            HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(8))
+                    .header("Accept", "application/json").GET().build();
+            var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            byte[] body;
+            try (var stream = response.body()) { body = stream.readNBytes(MAX_BYTES + 1); }
+            if (response.statusCode() != 200 || body.length > MAX_BYTES) return Optional.empty();
+            JsonNode root = mapper.readTree(body);
+            URI posting = URI.create(text(root, "postingUrl"));
+            if (!"https".equalsIgnoreCase(posting.getScheme()) ||
+                    !"jobs.smartrecruiters.com".equalsIgnoreCase(posting.getHost()) ||
+                    posting.getUserInfo() != null || posting.getPort() != -1) return Optional.empty();
+            JsonNode sections = root.path("jobAd").path("sections");
+            String description = String.join("\n", List.of("jobDescription", "qualifications", "additionalInformation")
+                    .stream().map(key -> plainText(text(sections.path(key), "text")))
+                    .filter(value -> !value.isBlank()).toList());
+            if (description.isBlank()) return Optional.empty();
+            return Optional.of(new PublicJob(job.title(), job.company(), job.location(), bounded(description,12000),
+                    job.postedAt(), job.tags(), posting.toString(), job.sourceUrl()));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        } catch (Exception unavailable) { return Optional.empty(); }
+    }
+
     private Cache staleOrUnavailable(Cache previous) {
         if (previous != null && !previous.jobs.isEmpty()) return new Cache(previous.retrievedAt, previous.jobs, true);
         throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Public job search is temporarily unavailable. Try again later or import a public job URL.");
@@ -208,7 +282,7 @@ public class PublicJobDiscoveryService {
 
     public record PublicJob(String title,String company,String location,String description,String postedAt,List<String> tags,String applicationUrl,String sourceUrl) {}
     public record SearchResult(String query,String source,String sourceUrl,Instant retrievedAt,boolean stale,List<PublicJob> jobs) {}
-    enum FeedKind { ARBEITNOW, GREENHOUSE, LEVER }
+    enum FeedKind { ARBEITNOW, GREENHOUSE, LEVER, SMARTRECRUITERS }
     record FeedSource(URI apiUrl,String name,String sourceUrl,FeedKind kind) {}
     private record Cache(Instant retrievedAt,List<PublicJob> jobs,boolean stale) {}
 }

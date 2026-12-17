@@ -1,4 +1,4 @@
-export type AtsType = 'greenhouse' | 'lever' | 'workday' | 'ashby' | 'generic';
+export type AtsType = 'greenhouse' | 'lever' | 'workday' | 'ashby' | 'smartrecruiters' | 'generic';
 
 export interface EducationEntry {
   institution?: string;

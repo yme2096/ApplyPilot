@@ -2,7 +2,7 @@ import type { ApplicationBundleData } from '../types';
 
 export const CHAT_WORKSPACE_URL = 'http://localhost:5174';
 
-const PUBLIC_JOB_HOSTS = ['greenhouse.io', 'lever.co', 'myworkdayjobs.com', 'ashbyhq.com'];
+const PUBLIC_JOB_HOSTS = ['greenhouse.io', 'lever.co', 'myworkdayjobs.com', 'ashbyhq.com', 'jobs.smartrecruiters.com'];
 
 /** Keep only a public ATS posting URL. Query strings and fragments may contain tracking or personal data. */
 export function safePublicJobUrl(input: string): string | undefined {

@@ -15,4 +15,18 @@ class TailoringEngineTest {
         String source = "Name\nSkills\nJava, no Kubernetes experience\nEducation\nCollege";
         assertThat(TailoringEngine.tailor(source, "Kubernetes", "Role")).isEqualTo(source);
     }
+
+    @Test void createsSummaryOnlyFromExplicitRelevantSkills() {
+        String source = "Example Candidate\nSkills\nJava, SQL, Python\nProjects\nBuilt a tracker.";
+        String result = TailoringEngine.tailor(source, "Java backend engineer using SQL and Kubernetes", "Backend Intern");
+        assertThat(result).contains("PROFESSIONAL SUMMARY", "Backend software engineering candidate with skills in Java, SQL.")
+                .doesNotContain("Kubernetes");
+    }
+
+    @Test void neverPromotesNegativeOrExistingSummaryClaims() {
+        String source = "Name\nSkills\nJava, no SQL experience\nEducation\nCollege";
+        assertThat(TailoringEngine.tailor(source, "Java SQL", "Backend")).isEqualTo(source);
+        String existing = "Name\nSummary\nCandidate profile\nSkills\nJava, SQL";
+        assertThat(TailoringEngine.tailor(existing, "Java SQL", "Backend")).isEqualTo(existing);
+    }
 }
