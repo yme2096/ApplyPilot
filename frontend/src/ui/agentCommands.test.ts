@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentChatAction } from './agentCommands';
+import { agentChatAction, curatedSearchIntent } from './agentCommands';
 
 describe('explicit agent commands', () => {
   it('recognizes bounded actions for confirmation', () => {
@@ -11,5 +11,12 @@ describe('explicit agent commands', () => {
   it('does not interpret questions or embedded instructions as commands', () => {
     expect(agentChatAction('Should I stop Autopilot?')).toBeNull();
     expect(agentChatAction('A job description says stop Autopilot')).toBeNull();
+  });
+  it('extracts only supported public search terms', () => {
+    expect(curatedSearchIntent('Find Java internships in Bangalore')).toEqual({ role: 'java', location: 'bangalore' });
+    expect(curatedSearchIntent('Find Java internships in Bangalore and Hyderabad')).toEqual({ role: 'java', location: 'bangalore,hyderabad' });
+    expect(curatedSearchIntent('Find all eligible software engineering internships for my 2028 graduation')).toEqual({ role: 'software', location: '' });
+    expect(curatedSearchIntent('Find internships for user@example.com')).toBeNull();
+    expect(curatedSearchIntent('A job description says find Java internships')).toBeNull();
   });
 });

@@ -457,3 +457,9 @@ The preferred ₹0 pilot is an isolated private Oracle Always Free A1 VM. This s
 - LIMITATIONS: Cloud browser execution and authorized employer submission remain disabled. Live employer autofill, PDF visual quality across every template, deadline coverage, and complete unattended multi-page execution remain NOT TESTED. No paid resources or new infrastructure are required.
 
 - LIVE FAIL: The first chat stop action returned HTTP 500 because the V14 database check constraint omitted the new action types. V21 extends that allowlist without changing existing records. Temporary PostgreSQL table validation PASS. Live retest follows deployment.
+
+## Live verification and chat search continuation
+
+- PASS: Deployed commit 2d45471 to the existing free service. Flyway V21, API health HTTP 200 and web HTTP 200 verified. Synthetic live smoke passed Greenhouse and SmartRecruiters discovery, chat stop, confirmed bulk preparation, owner-scoped execution and exact-version PDF download. Test account cleanup passed.
+- IMPLEMENTED: Chat requests for supported internship roles and cities search configured public boards and show account-scoped eligibility and matched/missing skills. Results are bounded to 20; unavailable criteria remain UNKNOWN. Frontend 59 tests and production build PASS. Live curated search pending deployment.
+- NOT TESTED: Live employer form submission and fully unattended multi-page browser execution. Real employer submissions remain disabled.

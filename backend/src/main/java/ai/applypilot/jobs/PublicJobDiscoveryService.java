@@ -35,6 +35,53 @@ public class PublicJobDiscoveryService {
     private final Map<String, Cache> cache = new ConcurrentHashMap<>();
     @Autowired(required=false) private ScheduledPublicFeed scheduled;
     @org.springframework.beans.factory.annotation.Value("${app.realcloud:false}") private boolean realCloud;
+    @org.springframework.beans.factory.annotation.Value("${app.discovery.boards:}") private String curatedBoards = "";
+
+    /** Search the configured public boards using a bounded, locally filtered internship query. */
+    public SearchResult searchCurated(String role, String location) {
+        String focus = Objects.toString(role,"").trim().toLowerCase(Locale.ROOT);
+        String place = Objects.toString(location,"").trim().toLowerCase(Locale.ROOT);
+        if (!Set.of("java","backend","full-stack","software","cloud","systems").contains(focus) ||
+                !place.matches("[a-z ,.-]{0,80}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose a supported role and optional city.");
+        if (curatedBoards.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Curated boards are not configured.");
+        List<List<PublicJob>> batches = new ArrayList<>();
+        boolean stale = false;
+        int successful = 0;
+        Instant retrievedAt = null;
+        for (String board : curatedBoards.split(",")) {
+            if (successful >= 8) break;
+            try {
+                var result = search("intern",board.trim(), job -> {
+                    String title=Objects.toString(job.title(),"").toLowerCase(Locale.ROOT);
+                    String details=title + " " + Objects.toString(job.description(),"").toLowerCase(Locale.ROOT);
+                    String city=Objects.toString(job.location(),"").toLowerCase(Locale.ROOT);
+                    boolean internship=title.matches("(?s).*(?<![a-z])intern(?:ship)?(?![a-z]).*");
+                    boolean matches=switch(focus) {
+                        case "java" -> details.matches("(?s).*(?<![a-z0-9])java(?![a-z0-9]).*");
+                        case "backend" -> title.contains("backend") || title.contains("back-end");
+                        case "full-stack" -> title.contains("full stack") || title.contains("full-stack");
+                        case "cloud" -> title.contains("cloud");
+                        case "systems" -> title.contains("systems") || title.contains("system software");
+                        default -> title.contains("software") || title.contains("developer");
+                    };
+                    boolean cityMatch=place.isBlank() || Arrays.stream(place.split(",")).map(String::trim)
+                        .filter(p -> !p.isBlank()).anyMatch(p -> city.contains(p) ||
+                            (Set.of("bangalore","bengaluru").contains(p) && (city.contains("bangalore") || city.contains("bengaluru"))));
+                    return internship && matches && cityMatch;
+                });
+                successful++; stale |= result.stale(); batches.add(result.jobs());
+                if (retrievedAt == null || result.retrievedAt().isBefore(retrievedAt)) retrievedAt=result.retrievedAt();
+            } catch (ResponseStatusException unavailable) { /* Other public boards can still respond. */ }
+        }
+        if (successful == 0) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Public boards are temporarily unavailable.");
+        var unique=new LinkedHashMap<String,PublicJob>();
+        for (int i=0; i<25 && unique.size()<20; i++)
+            for (var batch:batches) if (i<batch.size() && unique.size()<20) {
+                var job=batch.get(i); unique.putIfAbsent(job.applicationUrl(),job);
+            }
+        return new SearchResult(focus,"Curated public boards","",retrievedAt,stale,List.copyOf(unique.values()));
+    }
 
     @Autowired
     public PublicJobDiscoveryService(ObjectMapper mapper) {
@@ -142,7 +189,8 @@ public class PublicJobDiscoveryService {
                     case LEVER -> parseLever(root, source);
                     case SMARTRECRUITERS -> parseSmartRecruiters(root, source);
                 };
-                if (jobs.isEmpty()) throw new IOException("Public job source contained no usable listings");
+                if (jobs.isEmpty() && source.kind != FeedKind.SMARTRECRUITERS)
+                    throw new IOException("Public job source contained no usable listings");
                 Cache loaded = new Cache(Instant.now(), List.copyOf(jobs), false);
                 if (cache.size() >= (scheduled == null ? 50 : realCloud ? 8 : 3) && !cache.containsKey(cacheKey)) {
                     cache.entrySet().stream().min(Comparator.comparing(entry -> entry.getValue().retrievedAt))

@@ -82,6 +82,22 @@ describe('chat workspace', () => {
     expect(stream).not.toHaveBeenCalled();
   });
 
+  it('searches public internship boards from chat and displays actual eligibility', async () => {
+    const url='https://boards.greenhouse.io/example/jobs/123';
+    post.mockResolvedValue({ data: {
+      search: { source: 'Curated public boards', sourceUrl: '', retrievedAt: '2026-12-03T00:00:00Z',
+        jobs: [{ title: 'Java Intern', company: 'Example', location: 'Bangalore', applicationUrl: url }] },
+      matches: { [url]: { eligibilityStatus: 'UNKNOWN', matchingRequirements: ['Java'], missingRequirements: [] } }
+    } } as any);
+    const user=userEvent.setup(); render(<ChatWorkspace/>);
+    await user.type(await screen.findByPlaceholderText(/Ask about your saved profile/), 'Find Java internships in Bangalore');
+    await user.click(screen.getByRole('button',{name:'Send message'}));
+    expect(post).toHaveBeenCalledWith('/jobs/discover/curated',{role:'java',location:'bangalore'});
+    expect(await screen.findByText('Eligibility: UNKNOWN')).toBeTruthy();
+    expect(screen.getByText('Java Intern')).toBeTruthy();
+    expect(stream).not.toHaveBeenCalled();
+  });
+
   it('searches a candidate-selected Greenhouse or Lever company board through its official feed', async () => {
     post.mockResolvedValue({ data: { source: 'Greenhouse public board', sourceUrl: 'https://boards.greenhouse.io/acme', retrievedAt: '2026-12-09T00:00:00Z', stale: false, jobs: [] } } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);

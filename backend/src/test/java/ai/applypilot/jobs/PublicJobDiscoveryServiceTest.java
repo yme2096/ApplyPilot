@@ -116,6 +116,16 @@ class PublicJobDiscoveryServiceTest {
             () -> service.resolveBoard("https://careers.smartrecruiters.com.evil.invalid/Visa"));
     }
 
+    @Test void curatedSearchRejectsUnsupportedRolesAndUnconfiguredSources() {
+        var service=serviceWithoutServer();
+        var invalid=assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> service.searchCurated("private candidate email",""));
+        assertEquals(400,invalid.getStatusCode().value());
+        var unavailable=assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> service.searchCurated("java","Bangalore"));
+        assertEquals(503,unavailable.getStatusCode().value());
+    }
+
     private void start(String body, AtomicInteger calls) throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/jobs", exchange -> {

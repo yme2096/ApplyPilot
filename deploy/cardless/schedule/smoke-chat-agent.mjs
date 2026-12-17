@@ -59,6 +59,11 @@ try {
     if (!Array.isArray(result.jobs)) throw new Error('Invalid discovery response')
     console.log('Public discovery PASS; results:',result.jobs.length)
   }
+  const curated = await request('/jobs/discover/curated','POST',{role:'software',location:''})
+  if (!Array.isArray(curated.search?.jobs) || !curated.matches ||
+      curated.search.jobs.some(job => !curated.matches[job.applicationUrl]?.eligibilityStatus))
+    throw new Error('Curated eligibility response incomplete')
+  console.log('Curated search and eligibility PASS; results:',curated.search.jobs.length)
   const conversation = await request('/conversations','POST',{},201)
   const action = (type) => request('/conversations/' + conversation.id + '/actions','POST',{type,actionKey:randomUUID()})
   if ((await action('AGENT_STOP')).result.state !== 'STOPPED') throw new Error('Stop state')
