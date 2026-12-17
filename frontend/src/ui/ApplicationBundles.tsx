@@ -40,6 +40,8 @@ export type ApplicationBundle = {
 };
 
 type SavedJob = {
+  description: string | null;
+  status: string;
   id: string;
   title: string;
   company: string | null;
@@ -53,10 +55,47 @@ type Resume = {
 type CertificationOption={id:string;name:string;issuer:string|null;expirationStatus:string};
 
 export type ResumeVersion = {
+  extractedText?: string;
+  evidence?: unknown[];
   version: number;
   sha256: string;
   structuredData?: Record<string, unknown>;
 };
+
+function targetResume(source: string, title: string, company: string, description: string) {
+  const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const terms = (s: string) => s.toLowerCase().match(/[a-z0-9]+(?:[.\-][a-z0-9]+)*(?:\+\+|#)?/g) ?? [];
+  const stop = new Set('and for the you with are have from work will your skills experience required ability team this that our role knowledge working using good'.split(' '));
+  const wanted = new Set(terms(description + ' ' + title).filter(t => t.length >= 2 && !stop.has(t)));
+  const score = (s: string) => [...new Set(terms(s))].filter(t => wanted.has(t)).length;
+  const lines = source.replace(/\r/g, '').trim().split('\n');
+  if (!clean(title) || !clean(company) || !description.trim() || !source.trim()) throw Error('Missing input');
+  if (/^--- TAILORED FOR:|^Target role:/im.test(source)) throw Error('Choose an original master resume');
+  const heading = /^(?:(?:technical |core |key |professional )?skills|technologies|(?:personal |academic |selected |key )?projects|education|(?:work |professional )?experience|certifications?|achievements?|summary|professional summary|internships?|awards|leadership|activities|languages|coding profiles|links|interests|references|positions of responsibility)\s*:?$/i;
+  const output: string[] = [];
+  for (let i=0;i<lines.length;) {
+    const line=lines[i++];
+    output.push(line);
+    if (i===1) output.push('Target role: '+clean(title)+' | '+clean(company));
+    if (!heading.test(line.trim())) continue;
+    const body: string[] = [];
+    while (i<lines.length && !heading.test(lines[i].trim())) body.push(lines[i++]);
+    if (/skills|technologies/i.test(line)) {
+      for (const row of body) {
+        const prefix = row.match(/^.{1,40}:\s*/)?.[0] ?? '';
+        const list = row.slice(prefix.length);
+        if (!list.includes(',') || /[()<>]|https?:|\b(?:not|no|learning|beginner)\b/i.test(list)) output.push(row);
+        else output.push(prefix + list.split(',').map(s=>s.trim()).sort((a,b)=>score(b)-score(a)).join(', '));
+      }
+    } else if (/projects/i.test(line)) {
+      const groups=body.join('\n').trim().split(/\n\s*\n/);
+      if (groups.length>1 && groups.every(g=>!/^\s*[-•*]/.test(g) && g.includes('\n'))) {
+        output.push(groups.sort((a,b)=>score(b)-score(a)).join('\n\n'));
+      } else output.push(...body);
+    } else output.push(...body);
+  }
+  return output.join('\n').trim();
+}
 
 export default function ApplicationBundles() {
   const [bundles, setBundles] = useState<ApplicationBundle[]>([]);
@@ -137,6 +176,56 @@ export default function ApplicationBundles() {
   const eligibleBulkJobs = jobs.filter((job) => !bundles.some((bundle) => bundle.jobId === job.id));
 
   const toggleBulkJob = (jobId: string) => setBulkSelectedJobs((current) => current.includes(jobId) ? current.filter((id) => id !== jobId) : planBulkJobIds([...current, jobId], bundles.map((bundle) => bundle.jobId)));
+
+  const [master, setMaster] = useState(0);
+  const [progress, setProgress] = useState('');
+  const prepareEligible = async () => {
+    if (bulkBusy || !master || !bulkResumeId) return;
+    setBulkBusy(true);
+    setMessage('');
+    const skipped: string[] = [];
+    let prepared = 0;
+    try {
+      const root = '/resumes/' + bulkResumeId + '/versions';
+      const [versions, saved, existing, tracked] = await Promise.all([
+        api.get<ResumeVersion[]>(root), api.get<SavedJob[]>('/jobs'),
+        api.get<ApplicationBundle[]>('/bundles'), api.get<{job_id:string}[]>('/applications')
+      ]);
+      const original = versions.data.find(v=>v.version===master);
+      if (!original?.extractedText || original.structuredData?.tailored) throw Error('Choose a parsed master version.');
+      const seen = new Set([...existing.data.map(b=>b.jobId), ...tracked.data.map(a=>a.job_id)]);
+      for (const job of saved.data) {
+        if (job.status!=='saved' || seen.has(job.id)) continue;
+        seen.add(job.id);
+        const name = (job.company || 'Unknown company') + ' / ' + job.title;
+        if (!job.description?.trim() || !job.company?.trim()) {skipped.push(name+' (missing details)');continue;}
+        setProgress('Checking '+name+' · '+prepared+' prepared');
+        const {data:match} = await api.get('/jobs/'+job.id+'/match');
+        if (match.eligibilityStatus !== 'ELIGIBLE') {skipped.push(name+' ('+(match.eligibilityStatus || 'unknown')+')');continue;}
+        const extractedText = targetResume(original.extractedText, job.title, job.company, job.description);
+        const prior = [...versions.data].sort((a,b)=>a.version-b.version).find(v=>v.structuredData?.autoJob===job.id && v.structuredData?.master===master && v.extractedText===extractedText);
+        const draft = prior ?? (await api.post(root+'/'+master+'/review',{
+          extractedText, evidence: original.evidence ?? [],
+          structuredData: {...original.structuredData, tailored:true, targetRole:job.title, autoJob:job.id, master}
+        })).data;
+        const pdf = async (version: number) => {
+          const {data} = await api.get<Blob>(root+'/'+version+'/download',{responseType:'blob'});
+          return await data.slice(0,5).text()==='%PDF-' &&
+            Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await data.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('');
+        };
+        const cached = versions.data.filter(v=>v.version>draft.version && v.structuredData?.autoJob===job.id && v.extractedText===extractedText && v.structuredData?.master===master).sort((a,b)=>b.version-a.version)[0];
+        const file = cached && await pdf(cached.version)===cached.sha256 ? cached :
+          (await api.post(root+'/'+draft.version+'/export?format=pdf')).data;
+        if (!file.sha256 || await pdf(file.version)!==file.sha256) throw Error('PDF verification failed for '+name);
+        const items = bulkCreateItems([job.id],bulkResumeId,{[job.id]:file.version});
+        await api.post('/bundles/bulk',{items});
+        prepared++;
+      }
+      setMessage(prepared+' PDF drafts prepared. '+skipped.length+' held for review. '+skipped.slice(0,5).join(', '));
+    } catch (error: any) {
+      setMessage(prepared+' prepared. '+(error.response?.data?.message || error.message)+' Refresh and retry to skip existing drafts.');
+    } finally {setProgress(''); await loadData(); setBulkBusy(false);}
+  };
 
   const handleCreateBulk = async () => {
     const safeJobIds = planBulkJobIds(bulkSelectedJobs, bundles.map((bundle) => bundle.jobId));
@@ -382,11 +471,25 @@ export default function ApplicationBundles() {
         <h3 style={{ margin: '4px 0' }}>Prepare several separate drafts</h3>
         <p style={{ fontSize: 12, color: '#64748b' }}>Choose saved jobs and an exact resume version for each one. Each gets its own draft answers and final review. Existing job preparations are excluded to prevent duplicates.</p>
         <label>Resume document for this batch
-          <select value={bulkResumeId} onChange={(event) => { setBulkResumeId(event.target.value); setBulkVersionByJob({}); }}>
+          <select disabled={bulkBusy} value={bulkResumeId} onChange={(event) => { setMaster(0); setBulkResumeId(event.target.value); setBulkVersionByJob({}); }}>
             <option value="">Choose a resume document</option>
             {resumes.map((resume) => <option key={resume.id} value={resume.id}>{resume.filename}</option>)}
           </select>
         </label>
+        <fieldset disabled={bulkBusy} style={{padding:14, marginBlock:12}}>
+          <legend>Automatic preparation</legend>
+          <label>Master version
+            <select value={master} onChange={e=>setMaster(Number(e.target.value))}>
+              <option value={0}>Choose once for all eligible saved jobs</option>
+              {bulkVersions.filter(v=>v.extractedText && !v.structuredData?.tailored).map(v=><option key={v.version} value={v.version}>Version {v.version}</option>)}
+            </select>
+          </label>
+          <p>Uses your master only. Orders skills and project blocks by job description. Skips unknown eligibility, existing drafts and tracked jobs. Keep this page open. Review PDFs before using them.</p>
+          <button className="button dark" type="button" disabled={!master || !bulkResumeId} onClick={()=>void prepareEligible()}>Prepare all eligible PDFs</button>
+          <div role="status">{progress}</div>
+        </fieldset>
+        <h4>Or choose individual versions manually</h4>
+        
         {certifications.length>0&&<fieldset className="bundle-cert-select"><legend>Certification metadata for each selected job</legend><p>Each draft receives a separate immutable metadata snapshot. Candidates approve it per job in final review.</p>{certifications.map(cert=><label key={cert.id}><input type="checkbox" checked={selectedCertifications.includes(cert.id)} onChange={e=>setSelectedCertifications(current=>e.target.checked?[...current,cert.id]:current.filter(id=>id!==cert.id))}/><span>{cert.name}{cert.issuer?` · ${cert.issuer}`:''}</span></label>)}</fieldset>}
         {eligibleBulkJobs.length === 0 ? <div className="records-empty">All saved jobs already have a preparation, or there are no saved jobs.</div> : <div style={{ display: 'grid', gap: 7, margin: '12px 0' }}>
           {eligibleBulkJobs.map((job) => <div key={job.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(180px,1fr) minmax(150px,220px)', alignItems: 'center', gap: 10, padding: 8, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 6 }}>
@@ -458,7 +561,15 @@ export default function ApplicationBundles() {
                     <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
                       {b.company && <span>{b.company} · </span>}
                       {b.resumeVersionNumber != null && (
-                        <span>Attached: Resume v{b.resumeVersionNumber} · </span>
+                        <span>Attached: Resume v{b.resumeVersionNumber} · {b.resumeId && <button type="button" className="button outline" onClick={async()=>{
+                          try {
+                            const {data}=await api.get<Blob>('/resumes/'+b.resumeId+'/versions/'+b.resumeVersionNumber+'/download',{responseType:'blob'});
+                            const link=document.createElement('a');
+                            link.href=URL.createObjectURL(data);
+                            link.download=[b.company,b.jobTitle,'v'+b.resumeVersionNumber].join('_').replace(/[^a-zA-Z0-9_-]/g,'_')+(await data.slice(0,5).text()==='%PDF-'?'.pdf':'.docx');
+                            link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+                          } catch {setMessage('Download failed. Please retry.');}
+                        }}>Download exact version</button>}</span>
                       )}
                       <span>Created {new Date(b.createdAt).toLocaleDateString()}</span>
                     </div>
