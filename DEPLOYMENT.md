@@ -1,5 +1,7 @@
 # Cloud-first deployment and local operations
 
+The active plan is the [cardless pilot](deploy/cardless/README.md) with [provider comparisons](deploy/cardless/PROVIDERS.md). Oracle registration required a card and that strategy is retired. The historical VM instructions below remain for reference. The Neon function is deployed and its scheduled public feed has been verified. The web application has been tested locally against the isolated Neon database. Public web hosting remains pending Render workspace selection.
+
 ## Current state
 
 Use the [private VM deployment guide and provider comparison](deploy/always-free/README.md) for the ₹0 pilot. The target is one unupgraded Oracle Always Free A1 VM with 2 OCPUs, 12 GB RAM and a separate persistent data disk. Start with a clean synthetic environment. Keep the laptop as the authoritative data store until the owner approves a separate migration. The existing public Caddy profile is independent of the SSH-only pilot. Never combine the three Compose projects.

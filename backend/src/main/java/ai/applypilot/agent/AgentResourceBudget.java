@@ -28,9 +28,33 @@ public class AgentResourceBudget {
     public AgentResourceBudget(ObjectProvider<StringRedisTemplate> redisProvider,
             @Value("${app.agent.runtime.mode:DAYTIME}") String configuredMode,
             @Value("${app.agent.daytime-task-interval-ms:60000}") long daytimeIntervalMs,
-            @Value("${app.agent.overnight-task-interval-ms:5000}") long overnightIntervalMs) {
-        this(() -> readRedis(redisProvider,RESOURCE_KEY), () -> readRedis(redisProvider,MODE_KEY),
+            @Value("${app.agent.overnight-task-interval-ms:5000}") long overnightIntervalMs,
+            @Value("${app.cardless:false}") boolean cardless) {
+        this(cardless ? AgentResourceBudget::containerMemory : () -> readRedis(redisProvider,RESOURCE_KEY),
+                cardless ? () -> null : () -> readRedis(redisProvider,MODE_KEY),
                 configuredMode, daytimeIntervalMs, overnightIntervalMs, System::nanoTime);
+    }
+
+    /** A cloud job shares a small cgroup with the parser. Unknown capacity means no background work. */
+    static String containerMemory() {
+        Runtime heap = Runtime.getRuntime();
+        long headroom = heap.maxMemory() - heap.totalMemory() + heap.freeMemory();
+        if (headroom < (48L << 20)) return null;
+        try {
+            var base = java.nio.file.Path.of("/sys/fs/cgroup");
+            boolean v2 = java.nio.file.Files.exists(base.resolve("memory.max"));
+            var limitFile = base.resolve(v2 ? "memory.max" : "memory/memory.limit_in_bytes");
+            if (java.nio.file.Files.exists(limitFile)) {
+                long limit = Long.parseLong(java.nio.file.Files.readString(limitFile).trim());
+                long used = Long.parseLong(java.nio.file.Files.readString(base.resolve(v2 ? "memory.current" : "memory/memory.usage_in_bytes")).trim());
+                return used > 0 && limit - used >= (96L << 20) ? "NORMAL" : null;
+            }
+            // Development smoke tests on Windows must retain the laptop reserve.
+            if (System.getProperty("os.name").startsWith("Windows") &&
+                    java.lang.management.ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os
+                    && os.getFreeMemorySize() >= (2304L << 20)) return "NORMAL";
+        } catch (Exception unavailable) { return null; }
+        return null;
     }
 
     AgentResourceBudget(Supplier<String> resourceReader, Supplier<String> modeReader, String configuredMode,

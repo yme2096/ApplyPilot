@@ -1,0 +1,17 @@
+{
+  "name": "applypilot-nightly",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --test index.test.mjs",
+    "build": "esbuild index.mjs --bundle --platform=node --target=node24 --format=esm --banner:js=\"import { createRequire } from 'node:module';const require = createRequire(import.meta.url);\" --external:pg-native --outfile=dist/index.mjs"
+  },
+  "dependencies": {
+    "@neon/functions": "0.11.0",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

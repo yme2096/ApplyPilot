@@ -1,5 +1,13 @@
 # ApplyPilot launch progress
 
+## Cardless cloud pilot — 17 December 2026
+
+Neon Free hosts an isolated synthetic database and the nightly public job refresh. A scheduled invocation stored 300 listings (2,292,529 bytes). The trigger is set to 17:30 UTC daily. No personal data was migrated.
+
+The application passed synthetic registration, login, resume parsing, tailoring, PDF download hash checks, matching, saved application history and dashboard checks against Neon. After an API restart the same hashes and history passed again. The React production build and 25 targeted backend tests passed. The Docker web service remains unverified until a cardless Render workspace is selected and deployed.
+
+The cardless profile disables remote imports and external AI, uses database-backed rate limits and encrypted document bytes, and preserves the local profile. Continuous browser automation and private model inference while the laptop is off remain unsupported by this pilot. See [setup](deploy/cardless/README.md) and [provider limits](deploy/cardless/PROVIDERS.md).
+
 ## Comprehensive startup QA continuation — 2026-12-11
 
 - **FIXED:** Mobile collapsed nav leaked “Explore” label from the nested `.navcount`; CSS now hides the label on narrow screens. Added Playwright regression assertion.

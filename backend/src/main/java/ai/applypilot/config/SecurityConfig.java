@@ -48,6 +48,7 @@ public class SecurityConfig {
     @Bean SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwt, ApiRateLimitFilter rateLimit) throws Exception {
         return http.csrf(c -> c.disable()).cors(c -> {}).sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+                .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**").permitAll()
                 .requestMatchers("/api/auth/**", "/api/health", "/api/live", "/api/agent/internal/**", "/error").permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll().anyRequest().authenticated())
             .exceptionHandling(e -> e

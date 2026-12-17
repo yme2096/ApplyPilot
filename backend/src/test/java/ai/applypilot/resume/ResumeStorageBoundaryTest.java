@@ -57,13 +57,18 @@ class ResumeStorageBoundaryTest {
     }
 
     @Test void readsFilesWithinUploadRoot() throws Exception {
-        Path file = temporary.resolve("uploads").resolve("owner/resume.pdf");
+        String key = owner + "/" + UUID.randomUUID() + "/original.pdf";
+        Path file = temporary.resolve("uploads").resolve(key);
         Files.createDirectories(file.getParent());
         Files.writeString(file, "%PDF-safe");
+        String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
         when(resumes.findByIdAndUserId(resumeId, owner)).thenReturn(Optional.of(
-            new ResumeEntity(owner, "resume.pdf", "owner/resume.pdf", "hash", "application/pdf", 9)));
+            new ResumeEntity(owner, "resume.pdf", key, hash, "application/pdf", 9)));
 
         assertThat(new String(service.download(owner, resumeId))).isEqualTo("%PDF-safe");
+        Files.writeString(file, "%PDF-different");
+        assertThat(catchThrowable(() -> service.download(owner, resumeId))).isInstanceOfSatisfying(
+            ResponseStatusException.class, error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR));
     }
 
     private void assertNotFound(Throwable error) {

@@ -1,0 +1,50 @@
+# Dedicated synthetic pilot only. Neither the local database nor local credentials are fallbacks.
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+  datasource:
+    url: jdbc:postgresql://${CARDLESS_DB_HOST}:5432/applypilot_synthetic?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&channelBinding=require&connectTimeout=12&socketTimeout=30
+    username: pilot_synthetic
+    password: ${CARDLESS_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 0
+      idle-timeout: 30000
+      connection-timeout: 18000
+      keepalive-time: 0
+  flyway:
+    locations: classpath:db/migration,classpath:db/cardless
+    clean-disabled: true
+    connect-retries: 2
+  jpa:
+    properties:
+      hibernate.jdbc.batch_size: 16
+app:
+  cardless: true
+  origin: ${RENDER_EXTERNAL_URL:http://127.0.0.1:18184}
+  jwt-secret: ${CARDLESS_JWT_SECRET}
+  extension-origin: ""
+  rate-limit:
+    enabled: true
+  documents:
+    mode: postgres
+    key: ${CARDLESS_DOCUMENT_KEY}
+  agent:
+    synthetic-only: true
+    autopilot:
+      enabled: true
+    runtime:
+      mode: OVERNIGHT
+    fixture-execution:
+      enabled: false
+    scheduler:
+      enabled: true
+  ai:
+    provider: none
+    gemini:
+      enabled: false
+      api-key: ""
+      synthetic-email-allowlist: ""

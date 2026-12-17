@@ -4,7 +4,7 @@ Candidate-controlled job discovery and application preparation platform.
 
 ## Cloud-first personal deployment
 
-The preferred ₹0 target is a [private OCI Always Free VM](deploy/always-free/README.md). The pilot configuration uses separate synthetic storage, SSH access, a Linux memory monitor, and optional offline Ollama. Review the [deployment status and test results](DEPLOYMENT.md) before starting. No cloud deployment or personal data migration has taken place. Local use continues through the existing Windows scripts. Real employer submission remains disabled.
+The [cardless pilot](deploy/cardless/README.md) uses Neon Free for scheduled public discovery and encrypted document storage. A Render Free web service is configured for the application, pending workspace access. The Oracle deployment path is retired because registration requires a payment card. Personal data remains local. Real employer submission remains disabled.
 
 Phase 2 supports permitted Greenhouse/Lever sources, RSS/Atom feeds, public structured job metadata, source-linked company metadata retrieval, explainable criteria matching, and evidence-cited answer drafts through optional local Ollama. Public page import validates hosts and redirects, limits response size, and falls back to manual entry when metadata is unavailable. Company facts are only shown when present in page metadata; eligibility remains `UNKNOWN` when candidate/profile facts do not establish the requirement. A synthetic resume-based answer was generated and verified through local Ollama `qwen2.5:3b` on 2026-11-06; AI remains disabled by default and no model was downloaded during that test.
 

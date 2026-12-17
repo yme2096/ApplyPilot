@@ -113,6 +113,7 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
     public interface RateLimitStore { Long increment(String key, int windowSeconds); }
 
     @Component
+    @org.springframework.context.annotation.Profile("!cardless")
     static class RedisRateLimitStore implements RateLimitStore {
         private final ObjectProvider<StringRedisTemplate> redisProvider;
         RedisRateLimitStore(ObjectProvider<StringRedisTemplate> redisProvider) { this.redisProvider = redisProvider; }

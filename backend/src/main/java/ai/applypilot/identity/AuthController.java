@@ -6,7 +6,14 @@ import jakarta.validation.Valid; import jakarta.validation.constraints.Email; im
  public record Refresh(@NotBlank String refreshToken){}
  public record ResetRequest(@NotBlank @Email String email){}
  public record ResetConfirm(@NotBlank String token,@NotBlank @Size(min=12,max=128) String newPassword){}
- @PostMapping("/register") @ResponseStatus(HttpStatus.CREATED) public AuthService.AuthResponse register(@Valid @RequestBody Credentials c){return service.register(c.email(),c.password());}
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ private ai.applypilot.config.CardlessPolicy pilot;
+ @PostMapping("/register") @ResponseStatus(HttpStatus.CREATED)
+ public AuthService.AuthResponse register(@Valid @RequestBody Credentials c,
+        @RequestHeader(value="X-ApplyPilot-Invite", required=false) String invite) {
+    if (pilot != null) pilot.requireInvitation(c.email(),invite);
+    return service.register(c.email(),c.password());
+ }
  @PostMapping("/login") public AuthService.AuthResponse login(@Valid @RequestBody Credentials c){return service.login(c.email(),c.password());}
  @PostMapping("/refresh") public AuthService.AuthResponse refresh(@Valid @RequestBody Refresh r){return service.rotate(r.refreshToken());}
  @PostMapping("/logout") @ResponseStatus(HttpStatus.NO_CONTENT) public void logout(@Valid @RequestBody Refresh r){service.logout(r.refreshToken());}

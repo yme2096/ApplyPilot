@@ -22,6 +22,13 @@ import java.util.regex.Pattern;
 
 @Service
 public class JobIngestionService {
+    @org.springframework.beans.factory.annotation.Value("${app.cardless:false}")
+    private boolean cardless;
+
+    private void requireRemoteImport() {
+        if (cardless) throw new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.FORBIDDEN, "Remote imports are disabled in this pilot. Enter the job manually.");
+    }
 
     private static final Logger log = LoggerFactory.getLogger(JobIngestionService.class);
     private static final int MAX_RESPONSE_BYTES = 2_000_000;
@@ -64,6 +71,7 @@ public class JobIngestionService {
     ) {}
 
     public CompanyResearchParser.Research researchCompany(String companyPageUrl) {
+        requireRemoteImport();
         validateSafePublicUrl(companyPageUrl);
         try {
             String html = fetchHttp(companyPageUrl);
@@ -77,6 +85,7 @@ public class JobIngestionService {
     // Public Greenhouse Board API or single job ingestion
     @Transactional
     public IngestResult ingestGreenhouse(UUID userId, String boardTokenOrUrl) {
+        requireRemoteImport();
         String token = extractGreenhouseToken(boardTokenOrUrl);
         String singleJobId = extractGreenhouseJobId(boardTokenOrUrl);
 
@@ -137,6 +146,7 @@ public class JobIngestionService {
     // Public Lever Postings API ingestion
     @Transactional
     public IngestResult ingestLever(UUID userId, String siteOrUrl) {
+        requireRemoteImport();
         String site = extractLeverSite(siteOrUrl);
         String postingId = extractLeverPostingId(siteOrUrl);
 
@@ -194,6 +204,7 @@ public class JobIngestionService {
     // Public RSS / XML Job Feed Ingestion
     @Transactional
     public IngestResult ingestRssFeed(UUID userId, String feedUrl) {
+        requireRemoteImport();
         validateSafePublicUrl(feedUrl);
 
         try {
@@ -251,6 +262,7 @@ public class JobIngestionService {
     // Structured Job URL Import (detects Greenhouse, Lever, JSON-LD JobPosting, or OpenGraph)
     @Transactional
     public IngestResult importStructuredJobUrl(UUID userId, String jobUrl) {
+        requireRemoteImport();
         validateSafePublicUrl(jobUrl);
 
         // 1. Check if it is Greenhouse

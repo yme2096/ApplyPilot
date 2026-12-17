@@ -256,9 +256,18 @@ public class ApplicationAgentService {
 
     @Scheduled(fixedDelayString="${app.agent.scheduler.worker-poll-ms:5000}",initialDelayString="${app.agent.scheduler.initial-delay-ms:15000}")
     public void processOneQueuedTask(){
+        processNext(false);
+    }
+
+    public void processScheduledPreparation(){
+        processNext(true);
+    }
+
+    private void processNext(boolean preparationOnly){
         if(!schedulerEnabled||!resourceBudget.resourcesNormal()||!resourceBudget.canStartBackgroundTask())return;
         Task task;
-        try{task=claim(resourceBudget.mode());}catch(Exception ignored){return;}
+        if(preparationOnly) task=claim("PREPARATION_ONLY");
+        else try{task=claim(resourceBudget.mode());}catch(Exception ignored){return;}
         if(task==null)return;
         resourceBudget.markTaskStarted();
         try{if("DISCOVER".equals(task.type()))processDiscovery(task);else if("PREPARE".equals(task.type()))processPreparation(task);else if("EXECUTE_FIXTURE".equals(task.type()))processFixtureExecution(task);else fail(task,"UNSUPPORTED_TASK",false);}

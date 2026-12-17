@@ -1,0 +1,8 @@
+{
+  "type": "schedule",
+  "name": "nightly",
+  "function_slug": "nightly",
+  "function_path": "/cron",
+  "schedule": { "cron": "30 17 * * *" },
+  "enabled": true
+}

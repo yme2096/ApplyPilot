@@ -29,6 +29,7 @@ public class HealthController {
         return thread;
     });
     private final JdbcTemplate jdbc;
+    @Value("${app.cardless:false}") private boolean cardless;
     private final ObjectProvider<StringRedisTemplate> redisProvider;
     private final URI workerHealthUri;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
@@ -47,7 +48,7 @@ public class HealthController {
     @GetMapping("/api/health")
     public ResponseEntity<Map<String, String>> health() {
         var database = bounded(this::checkDatabase);
-        var redis = bounded(this::checkRedis);
+        var redis = cardless ? CompletableFuture.completedFuture(true) : bounded(this::checkRedis);
         var worker = bounded(this::checkWorker);
         CompletableFuture.allOf(database, redis, worker).join();
         boolean ready = database.getNow(false) && redis.getNow(false) && worker.getNow(false);

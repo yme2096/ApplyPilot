@@ -33,6 +33,7 @@ public class PublicJobDiscoveryService {
     private final HttpClient http;
     private final URI source;
     private final Map<String, Cache> cache = new ConcurrentHashMap<>();
+    @Autowired(required=false) private ScheduledPublicFeed scheduled;
 
     @Autowired
     public PublicJobDiscoveryService(ObjectMapper mapper) {
@@ -48,6 +49,8 @@ public class PublicJobDiscoveryService {
     public SearchResult search(String rawQuery) { return search(rawQuery, null); }
 
     public SearchResult search(String rawQuery, String rawBoardUrl) {
+        if (scheduled != null && rawBoardUrl != null && !rawBoardUrl.isBlank())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Board imports are disabled in this pilot.");
         String query = rawQuery == null ? "" : rawQuery.trim();
         if (query.length() < 2 || query.length() > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter 2 to 100 characters for a job search.");
         if (EMAIL.matcher(query).find() || PHONE.matcher(query).find()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search terms must not contain personal contact information.");
@@ -93,6 +96,20 @@ public class PublicJobDiscoveryService {
         synchronized (this) {
             current = cache.get(cacheKey);
             if (current != null && current.retrievedAt.plus(Duration.ofMinutes(15)).isAfter(Instant.now())) return current;
+            if (scheduled != null && source.kind == FeedKind.ARBEITNOW) {
+                try {
+                    var snapshot = scheduled.latest();
+                    if (snapshot != null && (current == null || snapshot.at().isAfter(current.retrievedAt))) {
+                        var jobs = parseArbeitnow(mapper.readTree(snapshot.json()), source);
+                        if (!jobs.isEmpty()) {
+                            var loaded = new Cache(snapshot.at(), List.copyOf(jobs),
+                                    snapshot.at().plus(Duration.ofMinutes(15)).isBefore(Instant.now()));
+                            cache.put(cacheKey, loaded);
+                            return loaded;
+                        }
+                    } else if (snapshot != null && current != null) return staleOrUnavailable(current);
+                } catch (Exception unavailable) { /* Direct, bounded public-source fallback below. */ }
+            }
             try {
                 HttpRequest request = HttpRequest.newBuilder(source.apiUrl).timeout(Duration.ofSeconds(10)).header("Accept", "application/json").GET().build();
                 HttpResponse<java.io.InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -107,7 +124,7 @@ public class PublicJobDiscoveryService {
                 };
                 if (jobs.isEmpty()) throw new IOException("Public job source contained no usable listings");
                 Cache loaded = new Cache(Instant.now(), List.copyOf(jobs), false);
-                if (cache.size() >= 50 && !cache.containsKey(cacheKey)) {
+                if (cache.size() >= (scheduled == null ? 50 : 3) && !cache.containsKey(cacheKey)) {
                     cache.entrySet().stream().min(Comparator.comparing(entry -> entry.getValue().retrievedAt))
                             .ifPresent(oldest -> cache.remove(oldest.getKey()));
                 }

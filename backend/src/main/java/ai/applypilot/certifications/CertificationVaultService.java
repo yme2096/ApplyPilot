@@ -1,6 +1,8 @@
 package ai.applypilot.certifications;
 
-import org.springframework.beans.factory.annotation.Value;
+import ai.applypilot.storage.FileDocumentStore;
+import ai.applypilot.storage.PrivateDocumentStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -9,27 +11,28 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.file.*;
-import java.security.MessageDigest;
+import java.nio.file.Paths;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.util.*;
-import java.util.regex.Pattern;
 
 @Service
 public class CertificationVaultService {
     public static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
-    private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private final JdbcTemplate jdbc;
-    private final Path root;
+    private final PrivateDocumentStore documents;
     private final CertificationMalwareScanner scanner;
 
-    public CertificationVaultService(JdbcTemplate jdbc,
-                                     @Value("${app.upload-dir}") String uploadDir,
+    @Autowired
+    public CertificationVaultService(JdbcTemplate jdbc, PrivateDocumentStore documents,
                                      CertificationMalwareScanner scanner) {
         this.jdbc = jdbc;
-        this.root = Paths.get(uploadDir).toAbsolutePath().normalize();
+        this.documents = documents;
         this.scanner = scanner;
+    }
+
+    CertificationVaultService(JdbcTemplate jdbc, String uploadDir, CertificationMalwareScanner scanner) {
+        this(jdbc, new FileDocumentStore(uploadDir), scanner);
     }
 
     public record CertificationRequest(String name, String issuer, String issueDate, String expirationDate,
@@ -108,21 +111,14 @@ public class CertificationVaultService {
         try { scan = scanner.scan(bytes); }
         catch (Exception ex) { scan = new CertificationMalwareScanner.ScanResult(CertificationMalwareScanner.Verdict.UNAVAILABLE, "UNAVAILABLE"); }
         if (scan.verdict() == CertificationMalwareScanner.Verdict.INFECTED) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The certificate file did not pass the available safety scanner.");
-        String sha = sha256(bytes);
         String key = "certifications/" + owner + "/" + id + "/" + UUID.randomUUID() + ".pdf";
-        Path target = safePath(key);
-        boolean created = false;
         try {
-            Files.createDirectories(target.getParent());
-            Path realRoot = root.toRealPath();
-            if (!target.getParent().toRealPath().startsWith(realRoot)) throw new java.io.IOException("Certificate storage directory escaped private root.");
-            Files.write(target, bytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-            created = true;
+            String sha = documents.create(owner, key, bytes);
             int changed = jdbc.update("UPDATE certifications SET certificate_file_name=?,certificate_storage_key=?,certificate_sha256=?,certificate_size_bytes=?,certificate_scan_status=? WHERE id=? AND user_id=? AND archived_at IS NULL AND certificate_storage_key IS NULL",
                 filename, key, sha, bytes.length, safeScanStatus(scan.status()), id, owner);
             if (changed == 0) throw conflict("Certificate attachment changed while uploading; existing files are preserved.");
-        } catch (ResponseStatusException ex) { cleanupNewFile(target, created); throw ex; }
-        catch (Exception ex) { cleanupNewFile(target, created); throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not store certificate PDF."); }
+        } catch (ResponseStatusException ex) { throw ex; }
+        catch (Exception ex) { throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not store certificate PDF."); }
         return get(owner, id);
     }
 
@@ -130,16 +126,11 @@ public class CertificationVaultService {
     public Download download(UUID owner, UUID id) {
         Map<String, Object> row = active(owner, id);
         String key = Objects.toString(row.get("certificate_storage_key"), "");
-        if (key.isBlank()) throw notFound();
+        if (!key.startsWith("certifications/" + owner + "/" + id + "/")) throw notFound();
         try {
-            Path realRoot = root.toRealPath();
-            Path realFile = safePath(key).toRealPath();
-            if (!realFile.startsWith(realRoot)) throw notFound();
-            byte[] bytes = Files.readAllBytes(realFile);
-            if (bytes.length == 0 || !validPdf(bytes)) throw notFound();
             String expectedHash = Objects.toString(row.get("certificate_sha256"), "");
-            if (!SHA256.matcher(expectedHash).matches() || !sha256(bytes).equals(expectedHash))
-                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Stored certificate integrity check failed.");
+            byte[] bytes = documents.read(owner, key, expectedHash);
+            if (!validPdf(bytes)) throw notFound();
             return new Download(bytes, safeFilename(Objects.toString(row.get("certificate_file_name"), "certificate.pdf")), expectedHash);
         } catch (ResponseStatusException ex) { throw ex; }
         catch (Exception ex) { throw notFound(); }
@@ -260,15 +251,8 @@ public class CertificationVaultService {
     private boolean validPdf(byte[] bytes) {
         return CertificatePdfValidator.isValid(bytes, MAX_FILE_BYTES);
     }
-    private String sha256(byte[] bytes) { try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}catch(Exception ex){throw new IllegalStateException("SHA-256 unavailable.");} }
-    private Path safePath(String key) {
-        Path p=root.resolve(key).normalize();
-        if(!p.startsWith(root))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Certificate file not found.");
-        return p;
-    }
     private String safeScanStatus(String status){return Set.of("CLEAN","INFECTED","UNAVAILABLE","NOT_CONFIGURED").contains(status)?status:"UNAVAILABLE";}
     private String safeFilename(String input){String value=Paths.get(input).getFileName().toString().replaceAll("[\\r\\n\\\"]","_");return value.toLowerCase(Locale.ROOT).endsWith(".pdf")?value:value+".pdf";}
-    private void cleanupNewFile(Path target,boolean created){if(created)try{Files.deleteIfExists(target);}catch(Exception ignored){}}
     private List<Integer> decodeDays(String value){try{return Arrays.stream(value.split(",")).map(String::trim).filter(s->!s.isBlank()).map(Integer::parseInt).toList();}catch(Exception ex){return List.of(90,30,7);}}
     private String encodeDays(List<Integer> days){return String.join(",",days.stream().map(String::valueOf).toList());}
     private String text(LocalDate d){return d==null?null:d.toString();}
