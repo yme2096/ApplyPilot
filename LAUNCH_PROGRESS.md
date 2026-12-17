@@ -469,3 +469,9 @@ The preferred ₹0 pilot is an isolated private Oracle Always Free A1 VM. This s
 - PASS: Render deployed 2b5484a. The live synthetic smoke returned 10 curated results with eligibility details, passed chat stop and bulk preparation, downloaded the exact PDF and removed its test account.
 - FIXED: Required and preferred skill matches now use explicitly verified skill records only. Project text, preferred roles and unreviewed resume text cannot establish a verified skill. Focused regression tests cover this distinction.
 - NOT TESTED: Real employer submissions and unattended multi-page browser execution remain disabled. Cloud scheduling depends on the free scheduler and resource guards.
+
+## Verified skill matching deployment
+
+- PASS: Render deployed cb40f9e. The live synthetic smoke verified public discovery (25 Greenhouse and 2 SmartRecruiters results), 10 curated results with eligibility, verified versus unverified skill matching, chat stop, confirmed bulk preparation, owner-scoped processing, exact-version PDF download and synthetic account cleanup.
+- PASS: Focused backend tests for verified skill matching and public discovery. Frontend 59 tests and production build, extension 25 tests and cloud build passed in the preceding verification. Full backend 149 tests passed before the latest focused changes.
+- NOT TESTED: Real employer autofill and multi-page execution. Real employer submission remains disabled. Cloud scheduling is subject to free-tier limits and resource guards.
