@@ -43,6 +43,8 @@ public class ApplicationAgentService {
     private final boolean autopilotGate;
     private final boolean schedulerEnabled;
     private final boolean syntheticOnly;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     public ApplicationAgentService(JdbcTemplate jdbc, ObjectMapper mapper, PublicJobDiscoveryService discovery,
             SavedJobRepository jobs, JobMatchService matching, ResumeService resumes, BundleService bundles,
@@ -69,6 +71,30 @@ public class ApplicationAgentService {
             List<String> targetRoles, List<String> targetLocations, Integer graduationYear,
             Boolean internshipsOnly, Integer discoveryIntervalMinutes) {}
     public record TaskRequest(String idempotencyKey, UUID jobId, UUID resumeId, Integer resumeVersion) {}
+    public record MasterResume(UUID resumeId, Integer version) {}
+
+    @Transactional
+    public void selectMaster(UUID user, MasterResume master) {
+        if (master == null || master.resumeId() == null || master.version() == null)
+            throw bad("Choose a parsed master resume version.");
+        var version = resumes.versions(user, master.resumeId()).stream()
+            .filter(v -> v.version() == master.version()).findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (version.extractedText() == null || version.extractedText().isBlank() ||
+            (version.structuredData() != null && Boolean.TRUE.equals(version.structuredData().get("tailored"))))
+            throw bad("Choose an original parsed resume version.");
+        jdbc.update("""
+            INSERT INTO agent_master_resume(user_id,resume_id,resume_version) VALUES (?,?,?)
+            ON CONFLICT(user_id) DO UPDATE SET resume_id=excluded.resume_id,
+              resume_version=excluded.resume_version,updated_at=now()
+            """,user,master.resumeId(),master.version());
+    }
+
+    @Transactional(readOnly=true)
+    public Optional<MasterResume> master(UUID user) {
+        return jdbc.query("SELECT resume_id,resume_version FROM agent_master_resume WHERE user_id=?",
+            rs -> rs.next() ? Optional.of(new MasterResume(rs.getObject(1,UUID.class),rs.getInt(2))) : Optional.empty(),user);
+    }
     public record FixtureExecutionRequest(String idempotencyKey, UUID bundleId, String fixtureKind, String scenario) {}
 
     public Settings getSettings(UUID user) {
@@ -259,16 +285,16 @@ public class ApplicationAgentService {
         processNext(false);
     }
 
-    public void processScheduledPreparation(){
-        processNext(true);
+    public boolean processScheduledPreparation(){
+        return processNext(true);
     }
 
-    private void processNext(boolean preparationOnly){
-        if(!schedulerEnabled||!resourceBudget.resourcesNormal()||!resourceBudget.canStartBackgroundTask())return;
+    private boolean processNext(boolean preparationOnly){
+        if(!schedulerEnabled||!resourceBudget.resourcesNormal()||!resourceBudget.canStartBackgroundTask())return false;
         Task task;
         if(preparationOnly) task=claim("PREPARATION_ONLY");
-        else try{task=claim(resourceBudget.mode());}catch(Exception ignored){return;}
-        if(task==null)return;
+        else try{task=claim(resourceBudget.mode());}catch(Exception ignored){return false;}
+        if(task==null)return false;
         resourceBudget.markTaskStarted();
         try{if("DISCOVER".equals(task.type()))processDiscovery(task);else if("PREPARE".equals(task.type()))processPreparation(task);else if("EXECUTE_FIXTURE".equals(task.type()))processFixtureExecution(task);else fail(task,"UNSUPPORTED_TASK",false);}
         catch(FixtureBrowserExecutorClient.ExecutorException ex){
@@ -280,6 +306,7 @@ public class ApplicationAgentService {
             fail(task,transientFailure?"DEPENDENCY_UNAVAILABLE":"REQUEST_REJECTED",transientFailure&&task.attempts()<3);
         }
         catch(Exception ex){fail(task,"TASK_FAILED",task.attempts()<3);}
+        return true;
     }
 
     private Task claim(String runtimeMode){
@@ -320,8 +347,46 @@ public class ApplicationAgentService {
             job.setMatchScore(matching.calculateMatch(task.userId(),job.getTitle(),job.getLocation(),job.getDescription()).score());
             try{SavedJob saved=jobs.save(job);ids.add(saved.getId().toString());imported++;}catch(DuplicateKeyException race){duplicates++;}
         }
+        enqueueEligiblePreparations(task.userId());
         complete(task,Map.of("retrieved",result.jobs().size(),"imported",imported,"duplicates",duplicates,"skipped",skipped,
             "jobIds",ids,"source",result.source(),"sourceUrl",result.sourceUrl(),"retrievedAt",result.retrievedAt().toString(),"stale",result.stale()));
+    }
+
+    /** Queue only confirmed eligible jobs for an opted-in account with an explicitly chosen master. */
+    private void enqueueEligiblePreparations(UUID user) {
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+            .executeWithoutResult(status -> enqueueEligibleInTransaction(user));
+    }
+
+    private void enqueueEligibleInTransaction(UUID user) {
+        Settings settings = getSettings(user);
+        if (!autopilotGate || !"AUTOPILOT".equals(settings.mode()) || !settings.enabled() ||
+                settings.dailyApplicationLimit() <= 0 || isStopped(user)) return;
+        var selected = master(user);
+        if (selected.isEmpty()) return;
+        var source = selected.get();
+        // Serialize automatic queue creation for this candidate across workers.
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", user.toString());
+        {
+            int used = Optional.ofNullable(jdbc.queryForObject("""
+                SELECT count(*) FROM application_agent_tasks WHERE user_id=? AND task_type='PREPARE'
+                AND idempotency_key LIKE 'auto:%' AND created_at >= date_trunc('day',now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'
+                """, Integer.class,user)).orElse(0);
+            for (var job : jobs.findAllByUserIdAndStatusOrderBySavedAtDesc(user,"saved")) {
+                if (used >= settings.dailyApplicationLimit() || isStopped(user)) break;
+                if (!matchesPreferences(settings, new PublicJobDiscoveryService.PublicJob(
+                        job.getTitle(), Objects.toString(job.getCompany(),""), job.getLocation(),
+                        job.getDescription(), "", List.of(), job.getJobUrl(), ""))) continue;
+                if (bundleRepo.findFirstByUserIdAndJobIdOrderByCreatedAtDesc(user,job.getId()).isPresent()) continue;
+                String key = "auto:" + job.getId();
+                if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT 1 FROM application_agent_tasks WHERE user_id=? AND task_type='PREPARE' AND idempotency_key=?)
+                    """,Boolean.class,user,key))) continue;
+                if (!"ELIGIBLE".equals(matching.calculateMatch(user,job.getTitle(),job.getLocation(),job.getDescription()).eligibilityStatus())) continue;
+                enqueue(user,"PREPARE",key,Map.of("jobId",job.getId().toString(),"resumeId",source.resumeId().toString(),"resumeVersion",source.version()));
+                used++;
+            }
+        }
     }
 
     static boolean matchesPreferences(Settings settings, PublicJobDiscoveryService.PublicJob job) {
@@ -352,8 +417,23 @@ public class ApplicationAgentService {
         var tailored=resumes.tailor(task.userId(),resumeId,sourceVersion,new TailorRequest(job.getDescription(),job.getTitle()));
         if(isStopped(task.userId())){cancel(task);return;}
         var pdf=resumes.export(task.userId(),resumeId,tailored.version(),"pdf");
+        var downloaded=resumes.downloadVersion(task.userId(),resumeId,pdf.version());
+        String actualHash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(downloaded.bytes()));
+        if (!"pdf".equalsIgnoreCase(downloaded.extension()) || !actualHash.equalsIgnoreCase(pdf.sha256()))
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Generated PDF failed integrity verification.");
+        List<Map<String,Object>> answers=new ArrayList<>();
+        for (var row : jdbc.queryForList("""
+            SELECT question,answer,category,evidence::text AS evidence FROM candidate_answers
+            WHERE user_id=? AND lower(category)='general' ORDER BY updated_at DESC LIMIT 20
+            """,task.userId())) {
+            String question=Objects.toString(row.get("question"),"");
+            // Legal declarations and eligibility attestations always require individual review.
+            if (question.toLowerCase(Locale.ROOT).matches("(?s).*(consent|authorize|authorise|legal|sponsor|visa|work authorization|work authorisation|certify|agree|disability|gender|veteran|salary|compensation).*")) continue;
+            Object evidence=mapper.readValue(Objects.toString(row.get("evidence"),"[]"),new TypeReference<List<Object>>(){});
+            answers.add(Map.of("question",question,"answer",row.get("answer"),"category","General","evidence",evidence));
+        }
         var req=new BundleService.CreateBundleRequest(jobId,resumeId,pdf.version(),job.getJobUrl(),null,
-            "Deterministic local tailoring. Candidate review required before READY.",List.of(),List.of());
+            "Candidate review required before READY.",answers,List.of());
         var bundle=bundles.createBundle(task.userId(),req);
         complete(task,Map.of("bundleId",bundle.id().toString(),"resumeId",resumeId.toString(),"resumeVersion",pdf.version(),
             "status",bundle.status(),"candidateReviewRequired",true));

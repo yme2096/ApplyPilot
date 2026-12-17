@@ -99,15 +99,19 @@ export default function ApplicationAgentDashboard() {
     <section className="card">
       <div className="eyebrow">PREFERENCES</div><h2>Target opportunities</h2>
       <div className="fields agent-fields">
-        <label>Mode<select value={settings.mode} onChange={e => setSettings({ ...settings, mode: e.target.value as Settings['mode'] })}><option value="MANUAL">Manual</option><option value="ASSISTED">Assisted</option><option value="AUTOPILOT">Autopilot (disabled)</option></select></label>
+        <label>Mode<select value={settings.mode} onChange={e => {
+          const mode=e.target.value as Settings['mode'];
+          setSettings({ ...settings, mode, ...(mode!=='AUTOPILOT'?{enabled:false,discoveryEnabled:false}:{}) });
+        }}><option value="MANUAL">Manual</option><option value="ASSISTED">Assisted</option><option value="AUTOPILOT" disabled={!settings.globalAutopilotEnabled}>Autopilot</option></select></label>
         <label>Search phrase<input maxLength={200} value={settings.searchQuery} onChange={e => setSettings({ ...settings, searchQuery: e.target.value })}/></label>
         <label>Target roles, comma separated<input value={settings.targetRoles.join(', ')} onChange={e => setSettings({ ...settings, targetRoles: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })}/></label>
         <label>Target locations, comma separated<input value={settings.targetLocations.join(', ')} onChange={e => setSettings({ ...settings, targetLocations: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })}/></label>
         <label>Graduation year<input type="number" min="1950" max="2100" value={settings.graduationYear ?? ''} onChange={e => setSettings({ ...settings, graduationYear: e.target.value ? Number(e.target.value) : null })}/></label>
-        <label>Future daily submission limit (inactive)<input type="number" min="0" max="20" value={settings.dailyApplicationLimit} onChange={e => setSettings({ ...settings, dailyApplicationLimit: Number(e.target.value) })}/></label>
+        <label>Daily automatic preparation limit<input type="number" min="0" max="20" value={settings.dailyApplicationLimit} onChange={e => setSettings({ ...settings, dailyApplicationLimit: Number(e.target.value) })}/></label>
         <label>Discovery interval in minutes<input type="number" min="60" max="1440" value={settings.discoveryIntervalMinutes} onChange={e => setSettings({ ...settings, discoveryIntervalMinutes: Number(e.target.value) })}/></label>
       </div>
       <label className="agent-check"><input type="checkbox" checked={settings.internshipsOnly} onChange={e => setSettings({ ...settings, internshipsOnly: e.target.checked })}/> Prefer internship listings</label>
+      <label className="agent-check"><input type="checkbox" disabled={settings.mode!=='AUTOPILOT'} checked={settings.discoveryEnabled} onChange={e => setSettings({ ...settings, discoveryEnabled:e.target.checked })}/> Schedule discovery and preparation</label>
       <div className="agent-actions"><button className="button dark" onClick={() => void save()} disabled={busy}>Save preferences</button><button className="button outline" onClick={() => void action('/agent/tasks/discover', 'A discovery task was queued.')}><Search size={15}/> Discover jobs now</button></div>
       <p className="integrity"><TimerReset size={14}/> Scheduled discovery runs only when Autopilot passes its global gate. Preparation uses an exact source resume version and deterministic tailoring; it never marks a bundle READY or APPLIED.</p>
     </section>
@@ -120,6 +124,14 @@ export default function ApplicationAgentDashboard() {
         <label>Exact source version<select value={resumeVersion} onChange={e => setResumeVersion(e.target.value)} disabled={!versions.length}><option value="">Choose a version</option>{versions.map(version => <option key={version.version} value={version.version}>Version {version.version}</option>)}</select></label>
       </div>
       <div className="agent-actions"><button className="button dark" onClick={() => void queuePreparation()} disabled={busy || !jobId || !resumeId || !resumeVersion}>Queue preparation</button></div>
+      <div className="agent-actions"><button className="button outline" disabled={busy || !resumeId || !resumeVersion} onClick={async () => {
+        try {
+          await api.put('/agent/master-resume', { resumeId, version: Number(resumeVersion) });
+          setMessage('Master version saved for automatic preparation.');
+          setError('');
+        } catch (e: any) { setError(e.response?.data?.message ?? 'Choose an original parsed resume.'); }
+      }}>Use as automatic master</button></div>
+      <p className="integrity">Choose an original version for Autopilot. Scheduled discovery queues eligible jobs up to your daily limit. Every draft requires review.</p>
     </section>
     <section className="card"><div className="eyebrow">PERSISTENT QUEUE</div><h2>Recent tasks</h2>
       {tasks.length ? <div className="agent-task-list">{tasks.map(task => <div className="agent-task" key={task.id}><div><b>{task.task_type}</b><small>{task.last_error_code ?? task.idempotency_key}</small></div><span className="status-pill">{task.status}</span></div>)}</div> : <p className="records-empty">No background tasks yet. Queue a public discovery run to begin.</p>}

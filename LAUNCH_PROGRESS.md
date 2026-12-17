@@ -1,5 +1,13 @@
 # ApplyPilot launch progress
 
+## Batch preparation — 17 December 2026
+
+Integrated the batch preparation UI from `92586bf`. The agent now stores an owner-validated master version, queues eligible matching saved jobs within the daily preparation limit, and verifies each exported PDF. Tailoring preserves source content and prioritizes explicit skill lists and project blocks. General saved answers are copied with evidence for review. No automatic employer submission is enabled.
+
+Backend regression passed 137 tests, frontend passed 55 tests, and the frontend build passed. The final targeted backend build passed 14 tests. An isolated Neon branch and local API/worker passed the batch smoke test with two separate PDF versions and matching SHA-256 checksums. Browser execution and real employer submission were outside this test. The cloud pilot remains restricted to synthetic data.
+
+In Autopilot, select an original resume version and choose “Use as automatic master”. Set the mode, enable scheduled discovery, set the daily preparation limit, save preferences and start the agent. Review generated drafts before using the extension.
+
 ## Render deployment — 17 December 2026
 
 Render deployed commit `0808eac` to the Free plan in Singapore at https://applypilot-cardless-pilot.onrender.com. The service uses the existing isolated Neon synthetic database and original document encryption key. No personal data was migrated.

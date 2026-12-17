@@ -36,40 +36,48 @@ public final class TailoringEngine {
     }
 
     public static String tailor(String resumeText, String jobDescription, String targetRole) {
-        var keywords = extractKeywords(jobDescription);
-        var candidateText = resumeText.toLowerCase(Locale.ROOT);
-
-        var matched = keywords.stream()
-            .filter(k -> candidateText.contains(k))
-            .collect(Collectors.toList());
-
-        var sb = new StringBuilder();
-        sb.append("--- TAILORED FOR: ").append(targetRole.toUpperCase(Locale.ROOT)).append(" ---\n");
-        sb.append("[Tailored version — review all details before submitting.]\n\n");
-
-        if (!matched.isEmpty()) {
-            sb.append("RELEVANT SKILLS & KEYWORDS FOUND:\n");
-            matched.forEach(k -> sb.append("• ").append(k).append("\n"));
-            sb.append("\n");
+        if (resumeText == null || resumeText.isBlank()) return "";
+        var terms = new HashSet<>(extractKeywords(jobDescription));
+        var lines = resumeText.replace("\r\n", "\n").replace('\r','\n').split("\n", -1);
+        var output = new ArrayList<String>();
+        boolean skills = false;
+        for (int index = 0; index < lines.length; index++) {
+            String line = lines[index];
+            String heading = line.trim().replaceAll(":$", "").toLowerCase(Locale.ROOT);
+            if (heading.matches("(selected |academic |personal |key )?projects")) {
+                output.add(line);
+                int end = index + 1;
+                while (end < lines.length && !lines[end].trim().replaceAll(":$", "").toLowerCase(Locale.ROOT)
+                        .matches("(technical |core |key )?skills|technologies|(selected |academic |personal |key )?projects|education|experience|work experience|professional experience|certifications?|achievements?|summary|professional summary|internships?|awards|leadership|activities|languages|links|interests|references")) end++;
+                var section = String.join("\n", Arrays.copyOfRange(lines, index + 1, end));
+                var groups = new ArrayList<>(Arrays.asList(section.strip().split("\\n\\s*\\n")));
+                if (groups.size() > 1 && groups.stream().allMatch(g -> g.contains("\n") && !g.stripLeading().matches("(?s)^[-•*].*"))) {
+                    groups.sort(Comparator.comparingInt((String group) -> relevance(group, terms)).reversed());
+                    output.add(String.join("\n\n", groups));
+                    output.add("");
+                } else output.add(section);
+                index = end - 1;
+                skills = false;
+                continue;
+            }
+            if (heading.matches("(technical |core |key )?skills|technologies")) skills = true;
+            else if (heading.matches("(selected |academic |personal |key )?projects|education|experience|work experience|professional experience|certifications?|achievements?|summary|professional summary|internships?|awards|leadership|activities|languages|links|interests|references")) skills = false;
+            // Only reorder explicit skill lists. Keep descriptions, dates and other sections intact.
+            if (skills && line.contains(",") && !line.matches("(?i).*[()<>].*|.*https?://.*|.*\\b(not|no|learning|beginner)\\b.*")) {
+                int colon = line.indexOf(':');
+                String prefix = colon >= 0 ? line.substring(0, colon + 1) + " " : "";
+                String list = colon >= 0 ? line.substring(colon + 1) : line;
+                var items = new ArrayList<>(Arrays.stream(list.split(",", -1)).map(String::trim).toList());
+                items.sort(Comparator.comparingInt((String item) -> relevance(item, terms)).reversed());
+                output.add(prefix + String.join(", ", items));
+            } else output.add(line);
         }
+        return String.join("\n", output).trim();
+    }
 
-        // Reorder sections: push lines containing job keywords to the top
-        var lines = Arrays.asList(resumeText.split("\n"));
-        var topLines = new ArrayList<String>();
-        var restLines = new ArrayList<String>();
-        for (var line : lines) {
-            var lower = line.toLowerCase(Locale.ROOT);
-            boolean relevant = matched.stream().anyMatch(lower::contains);
-            if (relevant && !line.isBlank()) topLines.add(line);
-            else restLines.add(line);
-        }
-        if (!topLines.isEmpty()) {
-            sb.append("HIGHLIGHTED EXPERIENCE:\n");
-            topLines.forEach(l -> sb.append(l).append("\n"));
-            sb.append("\nFULL RESUME:\n");
-        }
-        restLines.forEach(l -> sb.append(l).append("\n"));
-
-        return sb.toString().trim();
+    private static int relevance(String text, Set<String> terms) {
+        var words = new HashSet<>(Arrays.asList(text.toLowerCase(Locale.ROOT).split("[^a-z0-9+#./]+")));
+        words.retainAll(terms);
+        return words.size();
     }
 }

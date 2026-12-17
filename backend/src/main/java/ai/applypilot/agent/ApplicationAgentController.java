@@ -2,6 +2,7 @@ package ai.applypilot.agent;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,6 +25,14 @@ public class ApplicationAgentController {
 
     @GetMapping("/settings")
     public ApplicationAgentService.Settings settings(Authentication auth){return service.getSettings(owner(auth));}
+    @GetMapping("/master-resume")
+    public ResponseEntity<ApplicationAgentService.MasterResume> master(Authentication auth) {
+        return service.master(owner(auth)).map(ResponseEntity::ok).orElseGet(()->ResponseEntity.noContent().build());
+    }
+    @PutMapping("/master-resume")
+    public void selectMaster(Authentication auth,@RequestBody ApplicationAgentService.MasterResume master) {
+        service.selectMaster(owner(auth),master);
+    }
     @PutMapping("/settings")
     public ApplicationAgentService.Settings update(Authentication auth,@Valid @RequestBody ApplicationAgentService.SettingsRequest request){
         return service.saveSettings(owner(auth),request);

@@ -47,7 +47,18 @@ public class CardlessTickController {
         jdbc.update("DELETE FROM cardless_windows WHERE expires_at < now()");
         certificates.syncAllReminders();
         agent.enqueueScheduledDiscovery();
-        agent.processScheduledPreparation();
+        // Drain a bounded batch while preserving the resource and pacing gates.
+        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(120).toNanos();
+        for (int i=0; i<20 && System.nanoTime()<deadline; i++) {
+            if (!agent.processScheduledPreparation()) break;
+            if (i<19 && System.nanoTime()+java.time.Duration.ofSeconds(6).toNanos()<deadline) {
+                try { Thread.sleep(5500); }
+                catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+                }
+            }
+        }
         jdbc.update("UPDATE cardless_ticks SET finished_at=now() WHERE invocation=?",invocation);
         return Map.of("status","TICK_COMPLETED");
     }

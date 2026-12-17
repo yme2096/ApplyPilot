@@ -254,7 +254,8 @@ class AuthIsolationTest {
         var sourceAfter = resumeVersions.findByResumeIdAndVersionNumber(resume.getId(), 1).orElseThrow();
         var tailored = resumeVersions.findByResumeIdAndVersionNumber(resume.getId(), 2).orElseThrow();
         assertThat(sourceAfter.getExtractedText()).contains("sample Java service");
-        assertThat(tailored.getExtractedText()).contains("TAILORED FOR: SYNTHETIC JAVA ENGINEER", "sample Java service", "review all details");
+        assertThat(tailored.getExtractedText()).contains("sample Java service")
+            .doesNotContain("TAILORED FOR:", "review all details", "HIGHLIGHTED EXPERIENCE");
         assertThat(tailored.getEvidence()).containsExactly(java.util.Map.of("source", "synthetic-test"));
         var replay = rest.exchange(base() + "/api/conversations/" + conversationId + "/actions", HttpMethod.POST, new HttpEntity<>(action, headers), String.class);
         assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
