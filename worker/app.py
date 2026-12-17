@@ -102,30 +102,64 @@ def export_resume(payload: ExportRequest, format: str = Query(..., pattern="^(pd
         output = io.BytesIO()
         document.save(output)
         return Response(output.getvalue(), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", headers={"Content-Disposition": "attachment; filename=resume.docx"})
-    output = io.BytesIO()
+    return Response(render_resume_pdf(text), media_type="application/pdf",
+                    headers={"Content-Disposition": "attachment; filename=resume.pdf"})
+
+
+SECTION = re.compile(r"^(professional summary|summary|objective|skills|technical skills|education|"
+                     r"experience|work experience|projects|selected projects|certifications|"
+                     r"awards|activities|languages|links|publications):?$", re.I)
+
+
+def render_resume_pdf(text: str) -> bytes:
+    """Single-column, selectable text with measured wrapping and no content truncation."""
+    font = fitz.Font("cjk")  # Bundled with PyMuPDF; covers Unicode and embeds in the PDF.
+    if any(not ch.isspace() and not font.has_glyph(ord(ch)) for ch in set(text)):
+        raise HTTPException(status_code=422, detail="The PDF font cannot represent some characters. Edit them before export.")
     document = fitz.open()
-    page = document.new_page()
-    y = 48
-    for line in text.splitlines() or [text]:
-        words = line.split()
-        wrapped: list[str] = []
-        current = ""
-        for word in words:
-            candidate = f"{current} {word}".strip()
-            if fitz.get_text_length(candidate, fontsize=10) > 510 and current:
-                wrapped.append(current)
-                current = word
-            else:
+    page = document.new_page(width=595, height=842)
+    page.insert_font(fontname="APText", fontbuffer=font.buffer)
+    y, left, right, bottom = 46, 46, 549, 798
+    lines = [line.strip() for line in text.splitlines()]
+    first = next((i for i, line in enumerate(lines) if line), -1)
+
+    def wrap(line: str, size: float) -> list[str]:
+        # Split long URLs and other unbroken tokens too, keeping them inside the page.
+        pieces, current = [], ""
+        for word in line.split():
+            candidate = (current + " " + word).strip()
+            if font.text_length(candidate, fontsize=size) <= right-left:
                 current = candidate
-        if current:
-            wrapped.append(current)
-        for piece in wrapped or [""]:
-            if y > 744:
-                page = document.new_page()
-                y = 48
-            page.insert_text((48, y), piece, fontsize=10)
-            y += 15
-        y += 3
-    document.save(output)
+                continue
+            if current:
+                pieces.append(current)
+            current = ""
+            for char in word:
+                if current and font.text_length(current + char, fontsize=size) > right-left:
+                    pieces.append(current)
+                    current = ""
+                current += char
+        return pieces + ([current] if current else [])
+
+    for index, line in enumerate(lines):
+        if not line:
+            y += 4
+            continue
+        heading = bool(SECTION.fullmatch(line))
+        size = 17 if index == first and len(line) < 90 else 11.5 if heading else 10.2
+        if heading:
+            y += 5
+        for piece in wrap(line, size):
+            if y + size > bottom:
+                page = document.new_page(width=595, height=842)
+                page.insert_font(fontname="APText", fontbuffer=font.buffer)
+                y = 46
+            page.insert_text((left, y + size), piece, fontname="APText", fontsize=size,
+                             color=(0.12, 0.19, 0.28) if heading or index == first else (0.12, 0.12, 0.12))
+            y += size * 1.28
+        y += 1.5
+    # Subsetting keeps ordinary one-page resumes small while retaining selectable text.
+    document.subset_fonts()
+    data = document.tobytes(garbage=4, deflate=True)
     document.close()
-    return Response(output.getvalue(), media_type="application/pdf", headers={"Content-Disposition": "attachment; filename=resume.pdf"})
+    return data

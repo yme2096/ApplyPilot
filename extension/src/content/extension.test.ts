@@ -86,6 +86,15 @@ describe('portal detection and safe field preparation', () => {
     expect(mapCandidateFieldsToForm(detected, profile, bundle, { confirmLegalAnswers: true })).toHaveLength(1);
   });
 
+  it('maps only the complete screening question and leaves similar questions untouched', () => {
+    const detected = fields('<textarea aria-label="Why are you interested in this role?"></textarea><textarea aria-label="Why are you leaving your current role?"></textarea>');
+    const bundle = { applicationAnswers: [{ question:'Why are you interested in this role?', answer:'A specific interest.' }] } as ApplicationBundleData;
+    const assignments = mapCandidateFieldsToForm(detected, profile, bundle);
+    expect(assignments.filter(a=>a.matchReason.includes('screening question'))).toHaveLength(1);
+    expect(assignments.find(a=>a.matchReason.includes('screening question'))?.element.getAttribute('aria-label'))
+      .toBe('Why are you interested in this role?');
+  });
+
   it('selects only a matching dropdown option and leaves unmatched values unchanged', () => {
     const select = document.createElement('select');
     select.innerHTML = '<option value="">Choose</option><option value="remote">Remote</option><option value="onsite">On-site</option>';

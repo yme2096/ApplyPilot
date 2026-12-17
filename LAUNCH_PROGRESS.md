@@ -489,3 +489,17 @@ The preferred ₹0 pilot is an isolated private Oracle Always Free A1 VM. This s
 
 - FIXED: Dropdown autofill no longer guesses boolean answers from words such as “authorized” or “sponsorship”, which could select the opposite legal answer. Ambiguous and nonmatching options are left for candidate review. Radio choices use explicit yes/no labels.
 - PASS: Extension 26 tests and cloud package build. Updated `extension/releases/applypilot-cloud.zip`. Live employer forms remain NOT TESTED.
+
+## Windows review bridge and resume quality — 17 December 2026
+
+- IMPLEMENTED: A Windows Chrome review bridge reuses the extension mapper, protects refresh tokens with Windows DPAPI, uses a separate browser profile, and requires explicit per-posting authorization. It checks portal policy, stops for authentication challenges, preserves existing attachments, and verifies the exact PDF checksum after attachment. Pause/stop is checked before filling. It never clicks Next or Submit.
+- IMPLEMENTED: Explicit candidate confirmation can record the exact approved bundle snapshot after a recognized confirmation page. Unsupported or ambiguous outcomes require manual review. No real employer submission is enabled.
+- IMPLEMENTED: Role-specific project and skill ordering and evidence-limited summaries. The document worker produces selectable, embedded-font PDFs. Five fictional examples are in `QA_ARTIFACTS/resume-quality/fictional-samples.zip`.
+- IMPLEMENTED: The scheduled tick creates at most one daily in-app activity summary per UTC day, subject to notification preferences. V23 adds the deduplication index. Scheduling remains subject to free-tier availability and the existing resource gates.
+- PASS: Focused Java tailoring and policy tests, 4 worker tests, 5 bridge tests including a controlled Chrome fixture, 27 extension tests and cloud build, PowerShell syntax, and PostgreSQL temporary-table summary/deduplication checks. Five generated PDFs were one page each with exact extracted text and no out-of-bounds text. Earlier public Greenhouse/Lever inspection detected forms without filling or submitting.
+- PASS: Existing Neon scheduler logs show the 14:30 UTC discovery tick accepted on 17 December. A later 17:30 UTC schedule is configured. Complete scheduled preparation and daily summary delivery after V23 are NOT TESTED until an actual scheduled run occurs.
+- NOT TESTED: Live employer autofill, attachment and confirmation with candidate data. Live authenticated bridge verification and V23 activation require the deployment below.
+
+### Installation
+
+Extract `local-bridge/releases/applypilot-windows-bridge.zip` into a private folder. With Node.js 20+ and Chrome installed, run `.\Install-ApplyPilotBridge.ps1`, then `.\Start-ApplyPilotBridge.ps1 login`. Use `list`, `enqueue <bundle-UUID>` and `run` with the same script after approving a bundle. See `local-bridge/README.md` for intervention and recovery. The Chrome extension is `extension/releases/applypilot-cloud.zip`; extract and select its folder in Chrome's Load unpacked dialog.

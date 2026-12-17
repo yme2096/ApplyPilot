@@ -20,15 +20,18 @@ public class CardlessTickController {
     private final ApplicationAgentService agent;
     private final CertificationVaultService certificates;
     private final JobDeadlineReminders deadlines;
+    private final DailyActivitySummary summaries;
 
     public CardlessTickController(CardlessPolicy policy, AgentResourceBudget budget, JdbcTemplate jdbc,
-                                  ApplicationAgentService agent, CertificationVaultService certificates, JobDeadlineReminders deadlines) {
+                                  ApplicationAgentService agent, CertificationVaultService certificates, JobDeadlineReminders deadlines,
+                                  DailyActivitySummary summaries) {
         this.policy = policy;
         this.budget = budget;
         this.jdbc = jdbc;
         this.agent = agent;
         this.certificates = certificates;
         this.deadlines = deadlines;
+        this.summaries = summaries;
     }
 
     @PostMapping("/api/agent/internal/cardless/tick")
@@ -62,6 +65,7 @@ public class CardlessTickController {
                 }
             }
         }
+        summaries.sync();
         jdbc.update("UPDATE cardless_ticks SET finished_at=now() WHERE invocation=?",invocation);
         return Map.of("status","TICK_COMPLETED");
     }

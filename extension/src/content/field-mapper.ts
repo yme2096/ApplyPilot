@@ -202,25 +202,19 @@ export function mapCandidateFieldsToForm(
       if (!qa.question || !qa.answer) continue;
       const sensitiveQuestion = /\b(work authorization|authorized to work|legally authorized|sponsorship|sponsor|citizenship|visa|criminal history|background check|terms and conditions|attest|certify|declaration)\b/i.test(qa.question);
       if (sensitiveQuestion && !options.confirmLegalAnswers) continue;
-      const qTokens = qa.question.toLowerCase().split(/\s+/).filter((t) => t.length > 3);
-
       for (const [, field] of Object.entries(detectedFields)) {
         if (assignedElements.has(field.element)) continue;
-
-        const queryKey = [field.resolvedLabel, field.name, field.id, field.placeholder]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-
-        const matchCount = qTokens.filter((token) => queryKey.includes(token)).length;
-        if (matchCount >= 2 || (qTokens.length === 1 && matchCount === 1)) {
+        const normalizeQuestion = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const question = normalizeQuestion(qa.question);
+        const labels = [field.resolvedLabel, field.ariaLabel].filter(Boolean).map(normalizeQuestion);
+        if (question && labels.includes(question)) {
           assignments.push({
             element: field.element as any,
             value: qa.answer,
             fieldLabel: `Screening: ${qa.question}`,
             confidence: sensitiveQuestion ? 'UNCERTAIN' : 'HIGH',
             requiresCandidateConfirmation: sensitiveQuestion,
-            matchReason: `Matched screening question tokens`
+            matchReason: `Matched the complete screening question`
           });
           assignedElements.add(field.element);
           break;
@@ -240,7 +234,7 @@ export function mapCandidateFieldsToForm(
         .join(' ')
         .toLowerCase();
 
-      if (queryKey.includes('cover') || queryKey.includes('letter') || queryKey.includes('additional') || queryKey.includes('comments')) {
+      if (queryKey.includes('cover letter') || queryKey.includes('cover_letter')) {
         assignments.push({
           element: field.element as any,
           value: bundle.coverLetterText,

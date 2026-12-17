@@ -41,6 +41,55 @@ public class Phase4Controller {
     }
 
     public record CreateApplication(UUID jobId, UUID bundleId, String status, String notes) {}
+    public record ConfirmBundle(UUID bundleId,UUID resumeId,Integer resumeVersionNumber,
+                                List<Map<String,Object>> answerSnapshot,List<Map<String,Object>> certificationsSnapshot,
+                                boolean candidateConfirmed) {}
+
+    /** Record a candidate's explicit confirmation against the exact reviewed bundle snapshot. */
+    @PostMapping("/applications/confirm-bundle") @Transactional
+    public Map<String,Object> confirmBundle(Authentication a,@RequestBody ConfirmBundle request) {
+        if(request==null || !request.candidateConfirmed() || request.bundleId()==null || request.resumeId()==null || request.resumeVersionNumber()==null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Explicit candidate confirmation and exact resume are required.");
+        UUID user=owner(a);
+        var locked=jdbc.queryForList("SELECT id FROM application_bundles WHERE id=? AND user_id=? FOR UPDATE",request.bundleId(),user);
+        if(locked.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Bundle not found.");
+        var bundle=bundles.findByIdAndUserId(request.bundleId(),user)
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Bundle not found."));
+        if(!Set.of("READY","IN_REVIEW").contains(bundle.getStatus()) ||
+           !request.resumeId().equals(bundle.getResumeId()) || !request.resumeVersionNumber().equals(bundle.getResumeVersionNumber()) ||
+           !Objects.equals(request.answerSnapshot(),bundle.getApplicationAnswers()) ||
+           !Objects.equals(request.certificationsSnapshot(),bundle.getCertificationsSnapshot()) ||
+           (!bundle.getCertificationsSnapshot().isEmpty() && !bundle.isCertificationsApproved()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"The approved bundle changed or requires review.");
+        String answers=write(bundle.getApplicationAnswers()), certs=write(bundle.getCertificationsSnapshot());
+        UUID id=UUID.randomUUID();
+        int inserted=jdbc.update("""
+            INSERT INTO application_tracking(id,user_id,job_id,bundle_id,status,resume_id,resume_version_number,
+              answer_snapshot,certifications_snapshot,certifications_approved,notes,applied_at)
+            VALUES (?,?,?,?,'APPLIED',?,?,?::jsonb,?::jsonb,?,'Candidate confirmed submission',CURRENT_TIMESTAMP)
+            ON CONFLICT (user_id,job_id) DO NOTHING
+            """,id,user,bundle.getJobId(),bundle.getId(),bundle.getResumeId(),bundle.getResumeVersionNumber(),
+            answers,certs,bundle.isCertificationsApproved());
+        var matches=jdbc.queryForList("""
+            SELECT id,status FROM application_tracking WHERE user_id=? AND job_id=? AND bundle_id=?
+              AND resume_id=? AND resume_version_number=? AND answer_snapshot=?::jsonb
+              AND certifications_snapshot=?::jsonb FOR UPDATE
+            """,user,bundle.getJobId(),bundle.getId(),bundle.getResumeId(),bundle.getResumeVersionNumber(),answers,certs);
+        if(matches.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT,"An application with a different snapshot already exists.");
+        UUID applicationId=(UUID)matches.getFirst().get("id");
+        String status=(String)matches.getFirst().get("status");
+        if(!Set.of("APPLIED","SAVED","PREPARING","READY_FOR_REVIEW").contains(status))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Application already has a later status.");
+        if(!"APPLIED".equals(status)) jdbc.update("""
+            UPDATE application_tracking SET status='APPLIED',applied_at=COALESCE(applied_at,CURRENT_TIMESTAMP),
+              updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?
+            """,applicationId,user);
+        if(inserted>0 || !"APPLIED".equals(status))
+            notify(user,"STATUS_CHANGE","Application status updated","APPLIED",applicationId,null);
+        bundle.setStatus("SUBMITTED_BY_CANDIDATE");
+        // The bundle is managed in this transaction and retains its exact version.
+        return application(applicationId,user);
+    }
     @PostMapping("/applications") @ResponseStatus(HttpStatus.CREATED)
     public Map<String,Object> create(Authentication a,@RequestBody CreateApplication req) {
         UUID user=owner(a); SavedJob job=jobs.findByIdAndUserId(req.jobId(),user).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Job not found"));

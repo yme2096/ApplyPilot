@@ -38,6 +38,8 @@ public final class TailoringEngine {
     public static String tailor(String resumeText, String jobDescription, String targetRole) {
         if (resumeText == null || resumeText.isBlank()) return "";
         var terms = new HashSet<>(extractKeywords(jobDescription));
+        String focus = roleFocus(targetRole, jobDescription);
+        var priorities = rolePriorities(focus);
         var lines = resumeText.replace("\r\n", "\n").replace('\r','\n').split("\n", -1);
         var output = new ArrayList<String>();
         boolean skills = false;
@@ -52,8 +54,13 @@ public final class TailoringEngine {
                 var section = String.join("\n", Arrays.copyOfRange(lines, index + 1, end));
                 var groups = new ArrayList<>(Arrays.asList(section.strip().split("\\n\\s*\\n")));
                 if (groups.size() > 1 && groups.stream().allMatch(g -> g.contains("\n") && !g.stripLeading().matches("(?s)^[-•*].*"))) {
-                    groups.sort(Comparator.comparingInt((String group) -> relevance(group, terms)).reversed());
-                    output.add(String.join("\n\n", groups));
+                    java.util.function.ToIntFunction<String> score = group ->
+                        relevance(group, terms) + 4 * technologyMatches(group, priorities);
+                    groups.sort(Comparator.comparingInt(score).reversed());
+                    // Keep all tied projects. Omit lower-ranked blocks only from the tailored copy.
+                    if (groups.size() > 3 && score.applyAsInt(groups.get(2)) > score.applyAsInt(groups.get(3)))
+                        groups = new ArrayList<>(groups.subList(0, 3));
+                    output.add(String.join("\n\n", groups.stream().map(TailoringEngine::polishProject).toList()));
                     output.add("");
                 } else output.add(section);
                 index = end - 1;
@@ -68,7 +75,8 @@ public final class TailoringEngine {
                 String prefix = colon >= 0 ? line.substring(0, colon + 1) + " " : "";
                 String list = colon >= 0 ? line.substring(colon + 1) : line;
                 var items = new ArrayList<>(Arrays.stream(list.split(",", -1)).map(String::trim).toList());
-                items.sort(Comparator.comparingInt((String item) -> relevance(item, terms)).reversed());
+                items.sort(Comparator.comparingInt((String item) ->
+                    relevance(item, terms) + 4 * technologyMatches(item, priorities)).reversed());
                 output.add(prefix + String.join(", ", items));
             } else output.add(line);
         }
@@ -112,14 +120,44 @@ public final class TailoringEngine {
             "(?<![a-z0-9+#])" + java.util.regex.Pattern.quote(t.toLowerCase(Locale.ROOT)) + "(?![a-z0-9+#])")
             .matcher(job).find()).limit(4).toList();
         if (relevant.size() < 2) return source;
-        String focus = job.contains("backend") ? "Backend software engineering" :
-            job.contains("full-stack") || job.contains("full stack") ? "Full-stack software engineering" :
-            job.contains("cloud") ? "Cloud software engineering" :
-            job.contains("systems") ? "Systems software engineering" : "Software engineering";
+        String focus = roleFocus(role, description);
         List<String> result = new ArrayList<>(Arrays.asList(lines));
         result.add(section, "PROFESSIONAL SUMMARY\n" + focus + " candidate with skills in " +
             String.join(", ", relevant) + ".\n");
         return String.join("\n", result);
+    }
+
+    private static String roleFocus(String role, String description) {
+        String title = Objects.toString(role, "").toLowerCase(Locale.ROOT);
+        String value = title.isBlank() ? Objects.toString(description, "").toLowerCase(Locale.ROOT) : title;
+        if (value.contains("full-stack") || value.contains("full stack")) return "Full-stack software engineering";
+        if (value.contains("cloud")) return "Cloud software engineering";
+        if (value.contains("systems")) return "Systems software engineering";
+        if (value.contains("backend") || value.contains("back-end")) return "Backend software engineering";
+        return "Software engineering";
+    }
+
+    private static List<String> rolePriorities(String focus) {
+        return switch (focus) {
+            case "Backend software engineering" -> List.of("Java", "Spring Boot", "SQL", "PostgreSQL", "REST APIs", "Redis");
+            case "Full-stack software engineering" -> List.of("React", "TypeScript", "JavaScript", "Node.js", "Java", "REST APIs");
+            case "Cloud software engineering" -> List.of("AWS", "Azure", "GCP", "Docker", "Kubernetes", "Linux");
+            case "Systems software engineering" -> List.of("C++", "Rust", "Go", "Linux", "Docker", "Git");
+            default -> List.of("Java", "Python", "SQL", "Git", "TypeScript", "Linux");
+        };
+    }
+
+    private static int technologyMatches(String text, List<String> terms) {
+        return (int) terms.stream().filter(term -> java.util.regex.Pattern.compile(
+            "(?<![a-z0-9+#])" + java.util.regex.Pattern.quote(term) + "(?![a-z0-9+#])",
+            java.util.regex.Pattern.CASE_INSENSITIVE).matcher(text).find()).count();
+    }
+
+    /** Limited wording changes preserve the original action and all factual detail. */
+    private static String polishProject(String group) {
+        return group.replaceAll("(?m)^(\\s*[-•*]\\s*|\\s*)(?i:Built) (.+?) using (.+)$",
+            "$1Developed $2 using $3")
+            .replaceAll("(?m)^(\\s*[-•*]\\s*|\\s*)(?i:Worked on) (.+)$", "$1Contributed to $2");
     }
 
     private static int relevance(String text, Set<String> terms) {

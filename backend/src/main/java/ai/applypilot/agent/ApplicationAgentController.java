@@ -25,6 +25,9 @@ public class ApplicationAgentController {
 
     @GetMapping("/settings")
     public ApplicationAgentService.Settings settings(Authentication auth){return service.getSettings(owner(auth));}
+
+    @GetMapping("/bridge-state")
+    public Map<String,Boolean> bridgeState(Authentication auth){return Map.of("reviewAllowed",service.bridgeAllowed(owner(auth)));}
     @GetMapping("/master-resume")
     public ResponseEntity<ApplicationAgentService.MasterResume> master(Authentication auth) {
         return service.master(owner(auth)).map(ResponseEntity::ok).orElseGet(()->ResponseEntity.noContent().build());

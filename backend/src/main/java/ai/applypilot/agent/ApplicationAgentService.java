@@ -618,6 +618,9 @@ public class ApplicationAgentService {
         activity(task.userId(),task.id(),"TASK_PAUSED","PAUSED_BEFORE_FIXTURE_SUBMIT","The local fixture task is queued until resources and candidate controls allow it to continue.");
     }
 
+    /** The local review bridge must honor the same candidate pause and emergency stop. */
+    public boolean bridgeAllowed(UUID user) { return !isStopped(user); }
+
     private boolean isStopped(UUID user){
         return jdbc.query("SELECT mode,enabled,paused FROM application_agent_settings WHERE user_id=?",
             rs->rs.next()&&ApplicationAgentPolicy.shouldStopTask(rs.getString(1),rs.getBoolean(2),rs.getBoolean(3)),user);

@@ -1,0 +1,37 @@
+[
+  {
+    "role": "java-backend",
+    "pages": 1,
+    "bytes": 14452,
+    "textPreserved": true,
+    "bounds": "PASS"
+  },
+  {
+    "role": "software",
+    "pages": 1,
+    "bytes": 15346,
+    "textPreserved": true,
+    "bounds": "PASS"
+  },
+  {
+    "role": "full-stack",
+    "pages": 1,
+    "bytes": 15361,
+    "textPreserved": true,
+    "bounds": "PASS"
+  },
+  {
+    "role": "cloud",
+    "pages": 1,
+    "bytes": 15357,
+    "textPreserved": true,
+    "bounds": "PASS"
+  },
+  {
+    "role": "systems",
+    "pages": 1,
+    "bytes": 14419,
+    "textPreserved": true,
+    "bounds": "PASS"
+  }
+]
