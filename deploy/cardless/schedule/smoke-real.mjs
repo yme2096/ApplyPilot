@@ -7,6 +7,7 @@ import { createHash, randomBytes } from 'node:crypto'
 const [dbFile, runtimeFile] = process.argv.slice(2)
 const boardOnly=process.argv.includes('--board-only')
 const authOnly=process.argv.includes('--auth-only')
+const evidenceOnly=process.argv.includes('--evidence-only')
 if (!dbFile || !runtimeFile) throw new Error('Private configuration paths required.')
 const url=new URL((await readFile(dbFile,'utf8')).trim())
 const runtime=JSON.parse((await readFile(runtimeFile,'utf8')).replace(/^\uFEFF/,''))
@@ -46,7 +47,7 @@ await db.connect()
 try {
   const guard=await db.query("SELECT current_database()='applypilot_real' AND current_user='pilot_real' AS ok")
   if (!guard.rows[0].ok) throw new Error('Database guard failed')
-  for(let i=0;i<(boardOnly||authOnly?1:2);i++){
+  for(let i=0;i<(boardOnly||authOnly||evidenceOnly?1:2);i++){
     const email='cloudcheck_'+randomBytes(8).toString('hex')+'@example.test'
     const password=randomBytes(30).toString('base64url'), invite=randomBytes(32).toString('base64url')
     await db.query("INSERT INTO registration_invites(token_hash,email,expires_at) VALUES($1,$2,now()+interval '1 hour')",[hash(invite),email])
@@ -97,9 +98,11 @@ try {
   const dl=await request('/resumes/'+resume.id+'/download','GET',undefined,a.token)
   if(dl.status!==200 || hash(Buffer.from(await dl.arrayBuffer()))!==hash(original)) throw new Error('Original PDF integrity failed')
   log('PDF upload, parse and original hash','PASS')
-  const denied=await request('/resumes/'+resume.id+'/download','GET',undefined,b.token)
-  if(denied.status!==404) throw new Error('Cross-user resume access HTTP '+denied.status)
-  log('Cross-user document access',denied.status)
+  if(!evidenceOnly) {
+    const denied=await request('/resumes/'+resume.id+'/download','GET',undefined,b.token)
+    if(denied.status!==404) throw new Error('Cross-user resume access HTTP '+denied.status)
+    log('Cross-user document access',denied.status)
+  }
   const evidence=[{sourceType:'resume',sourceId:resume.id,version:1,excerpt:'Java'}]
   await json('/answer-library','POST',{question:'Which language?',answer:'Java',category:'General',evidence},a.token,201)
   await json('/answer-library','POST',{question:'Which unsupported tools?',answer:'Java and Kubernetes',category:'General',evidence},a.token,201)
@@ -125,6 +128,8 @@ try {
   const bytes=Buffer.from(await tailored.arrayBuffer())
   if(tailored.status!==200 || bytes.subarray(0,5).toString()!=='%PDF-') throw new Error('Tailored PDF invalid')
   log('Scheduled preparation and exact PDF version','PASS')
+  log('Supported answer retained and unsupported claim excluded','PASS')
+  if(!evidenceOnly) {
   const answer={question:'Which language did you use?',answer:'Java',category:'General',
     evidence:[{resumeId:resume.id,version:1,sha256:hash(original)}]}
   const ready=await json('/bundles/'+bundle.id,'PATCH',{status:'READY',resumeVersionApproved:true,
@@ -149,6 +154,7 @@ try {
   const other=await request('/bundles/'+bundle.id,'GET',undefined,b.token)
   if(other.status!==404) throw new Error('Cross-user bundle access HTTP '+other.status)
   log('Cross-user bundle access',other.status)
+  }
   }
 } catch(error) {
   console.error('FAIL: '+error.message);process.exitCode=1

@@ -79,3 +79,8 @@ denial, encrypted database storage and exact PDF download. Eight invalid logins
 returned 401 and the ninth returned 429. The original socket-only limit had
 fragmented across Render ingress peers, so the final build adds shared and
 email-scoped limits. Tests used synthetic accounts only.
+
+The final evidence guard rechecks ownership and current source excerpts and includes
+only directly supported saved answers in automatic drafts. A live synthetic test
+retained a supported answer and excluded an unsupported claim. Candidates must
+review all drafts and legal declarations.

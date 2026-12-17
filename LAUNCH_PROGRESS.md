@@ -17,8 +17,11 @@ its daily 23:00 India schedule was restored. Test accounts were removed through 
 
 A bounded login test exposed ingress-peer fragmentation in the original rate limiter.
 Shared and email-scoped limits were added for the real workspace; final live verification
-is recorded in deploy/realcloud/README.md. Real employer submission and live employer form
+passed with eight HTTP 401 responses followed by HTTP 429. A final live test
+verified supported screening answers were retained and unsupported claims excluded.
+Details are in deploy/realcloud/README.md. Real employer submission and live employer form
 compatibility remain unverified. No automated email service is configured.
+
 ## Batch preparation — 17 December 2026
 
 Integrated the batch preparation UI from `92586bf`. The agent now stores an owner-validated master version, queues eligible matching saved jobs within the daily preparation limit, and verifies each exported PDF. Tailoring preserves source content and prioritizes explicit skill lists and project blocks. General saved answers are copied with evidence for review. No automatic employer submission is enabled.
