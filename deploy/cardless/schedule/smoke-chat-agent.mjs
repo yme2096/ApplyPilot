@@ -75,7 +75,9 @@ try {
   await request('/profile/records/skills','POST',{name:'Java',verified:true,evidence:'Synthetic test fixture'},201)
   await request('/profile/records/skills','POST',{name:'Kubernetes',verified:false,evidence:'Unconfirmed synthetic fixture'},201)
   const job = await request('/jobs','POST',{title:'Synthetic Java Backend Internship',company:'Synthetic Fixture',
-    location:'Remote',jobUrl:'https://example.test/jobs/continuation',description:'Graduation year 2027 to 2028. Java backend internship. Kubernetes and SQL.',source:'Controlled QA fixture'},201)
+    location:'Remote',jobUrl:'https://example.test/jobs/continuation',description:'Graduation year 2027 to 2028. Java backend internship. Kubernetes and SQL.',source:'Controlled QA fixture',deadlineAt:'2028-06-30T23:59:59Z'},201)
+  if (new Date(job.deadlineAt).toISOString() !== '2028-06-30T23:59:59.000Z') throw new Error('Deadline not retained')
+  console.log('Explicit job deadline persistence PASS')
   const match = await request('/jobs/' + job.id + '/match')
   if (!match.matchingRequirements.includes('Java') || !match.missingRequirements.includes('Kubernetes'))
     throw new Error('Unverified skill was treated as a match')

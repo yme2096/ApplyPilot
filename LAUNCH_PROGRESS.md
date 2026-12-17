@@ -482,3 +482,5 @@ The preferred ₹0 pilot is an isolated private Oracle Always Free A1 VM. This s
 
 - IMPLEMENTED: Explicit structured `validThrough` dates and optional manually entered deadlines are retained. Date-only deadlines use end of UTC day; invalid or unzoned timestamps stay unknown. Scheduled in-app reminders cover saved jobs due within seven days and respect preparation notification preferences. A forward-only V22 unique index prevents duplicate reminders. No deadline is inferred for public feeds that omit it.
 - PASS: Focused backend deadline parsing, matching and discovery tests; frontend 59 tests and production build. Live migration and reminder delivery still require verification after deployment.
+
+- PASS: Render deployed 89392c1 and Flyway V22 was recorded. Live synthetic API smoke retained the explicit deadline and passed discovery, matching, preparation, PDF download and cleanup. PostgreSQL session-local fixture tables verified reminder insertion, deduplication and disabled preferences using the production SQL. Actual scheduled delivery remains NOT TESTED.
