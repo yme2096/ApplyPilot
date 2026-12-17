@@ -42,7 +42,7 @@ public class SecurityConfig {
         }
         var config = new CorsConfiguration(); config.setAllowedOrigins(List.copyOf(allowedOrigins));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type")); config.setAllowCredentials(true);
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-ApplyPilot-Invite")); config.setAllowCredentials(true);
         var source = new UrlBasedCorsConfigurationSource(); source.registerCorsConfiguration("/**", config); return source;
     }
     @Bean SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwt, ApiRateLimitFilter rateLimit) throws Exception {

@@ -34,6 +34,7 @@ public class PublicJobDiscoveryService {
     private final URI source;
     private final Map<String, Cache> cache = new ConcurrentHashMap<>();
     @Autowired(required=false) private ScheduledPublicFeed scheduled;
+    @org.springframework.beans.factory.annotation.Value("${app.realcloud:false}") private boolean realCloud;
 
     @Autowired
     public PublicJobDiscoveryService(ObjectMapper mapper) {
@@ -49,7 +50,7 @@ public class PublicJobDiscoveryService {
     public SearchResult search(String rawQuery) { return search(rawQuery, null); }
 
     public SearchResult search(String rawQuery, String rawBoardUrl) {
-        if (scheduled != null && rawBoardUrl != null && !rawBoardUrl.isBlank())
+        if (scheduled != null && !realCloud && rawBoardUrl != null && !rawBoardUrl.isBlank())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Board imports are disabled in this pilot.");
         String query = rawQuery == null ? "" : rawQuery.trim();
         if (query.length() < 2 || query.length() > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter 2 to 100 characters for a job search.");

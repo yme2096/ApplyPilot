@@ -11,7 +11,7 @@ fi
 worker_port=8000
 if [ "$SERVER_PORT" = "$worker_port" ]; then worker_port=8001; fi
 export WORKER_URL="http://127.0.0.1:$worker_port"
-export SPRING_PROFILES_ACTIVE=cardless
+export SPRING_PROFILES_ACTIVE="${SPRING_PROFILES_ACTIVE:-cardless}"
 
 # Drain Spring requests before closing the local document worker.
 worker_pid=

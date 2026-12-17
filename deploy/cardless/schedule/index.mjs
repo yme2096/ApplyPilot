@@ -10,11 +10,13 @@ let pool
 function database() {
   if (!pool) {
     const url = new URL(process.env.CARDLESS_FEED_URL)
+    const databaseName = process.env.CARDLESS_DATABASE_NAME || 'applypilot_synthetic'
     if (!['postgres:', 'postgresql:'].includes(url.protocol) ||
-        !url.hostname.endsWith('.neon.tech') || url.pathname !== '/applypilot_synthetic' ||
+        !['applypilot_synthetic', 'applypilot_real'].includes(databaseName) ||
+        !url.hostname.endsWith('.neon.tech') || url.pathname !== '/' + databaseName ||
         !url.username || !url.password || (url.port && url.port !== '5432')) throw new Error('Invalid database')
     pool = new pg.Pool({
-      host: url.hostname, database: 'applypilot_synthetic', port: 5432,
+      host: url.hostname, database: databaseName, port: 5432,
       user: decodeURIComponent(url.username), password: decodeURIComponent(url.password),
       ssl: { rejectUnauthorized: true }, enableChannelBinding: true,
       max: 1, connectionTimeoutMillis: 15000, idleTimeoutMillis: 5000, query_timeout: 20000

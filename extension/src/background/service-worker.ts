@@ -57,11 +57,38 @@ async function handleGetAuthStatus(): Promise<{ authenticated: boolean; email?: 
   return { authenticated: Boolean(session.accessToken), email: session.email };
 }
 
+let refreshing: Promise<string | undefined> | undefined;
+async function refreshAccess(): Promise<string | undefined> {
+  if (!refreshing) refreshing = (async () => {
+    const session = await chrome.storage.session.get(['refreshToken']);
+    if (!session.refreshToken) return undefined;
+    try {
+      const response = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: session.refreshToken })
+      });
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) await chrome.storage.session.remove(SESSION_KEYS);
+        return undefined;
+      }
+      const next = await response.json();
+      if (!next.accessToken || !next.refreshToken) return undefined;
+      await chrome.storage.session.set({accessToken:next.accessToken,refreshToken:next.refreshToken,email:next.email});
+      return next.accessToken as string;
+    } catch { return undefined; }
+  })().finally(() => { refreshing = undefined; });
+  return refreshing;
+}
 async function authenticatedFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const session = await chrome.storage.session.get(['accessToken']);
   if (!session.accessToken) throw new Error('SESSION_MISSING');
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${session.accessToken}`);
+  const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (response.status !== 401) return response;
+  const access = await refreshAccess();
+  if (!access) return response;
+  headers.set('Authorization', `Bearer ${access}`);
   return fetch(`${API_BASE}${path}`, { ...init, headers });
 }
 

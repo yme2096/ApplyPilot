@@ -8,7 +8,7 @@ import jakarta.validation.Valid; import jakarta.validation.constraints.Email; im
  public record ResetConfirm(@NotBlank String token,@NotBlank @Size(min=12,max=128) String newPassword){}
  @org.springframework.beans.factory.annotation.Autowired(required=false)
  private ai.applypilot.config.CardlessPolicy pilot;
- @PostMapping("/register") @ResponseStatus(HttpStatus.CREATED)
+ @PostMapping("/register") @ResponseStatus(HttpStatus.CREATED) @org.springframework.transaction.annotation.Transactional
  public AuthService.AuthResponse register(@Valid @RequestBody Credentials c,
         @RequestHeader(value="X-ApplyPilot-Invite", required=false) String invite) {
     if (pilot != null) pilot.requireInvitation(c.email(),invite);

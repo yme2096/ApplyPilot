@@ -24,10 +24,18 @@ import java.util.regex.Pattern;
 public class JobIngestionService {
     @org.springframework.beans.factory.annotation.Value("${app.cardless:false}")
     private boolean cardless;
+    @org.springframework.beans.factory.annotation.Value("${app.realcloud:false}")
+    private boolean realCloud;
 
     private void requireRemoteImport() {
         if (cardless) throw new org.springframework.web.server.ResponseStatusException(
             org.springframework.http.HttpStatus.FORBIDDEN, "Remote imports are disabled in this pilot. Enter the job manually.");
+    }
+
+    private void validateBoardParts(String slug, String id, boolean lever) {
+        if (slug == null || !slug.matches("[A-Za-z0-9_-]{1,100}") ||
+            (id != null && !(lever ? id.matches("[a-f0-9-]{1,40}") : id.matches("[0-9]{1,20}"))))
+            throw new IllegalArgumentException("Invalid public board identifier.");
     }
 
     private static final Logger log = LoggerFactory.getLogger(JobIngestionService.class);
@@ -85,9 +93,10 @@ public class JobIngestionService {
     // Public Greenhouse Board API or single job ingestion
     @Transactional
     public IngestResult ingestGreenhouse(UUID userId, String boardTokenOrUrl) {
-        requireRemoteImport();
+        if (!realCloud) requireRemoteImport();
         String token = extractGreenhouseToken(boardTokenOrUrl);
         String singleJobId = extractGreenhouseJobId(boardTokenOrUrl);
+        validateBoardParts(token, singleJobId, false);
 
         if (token == null || token.isBlank()) {
             recordLog(userId, "Greenhouse", boardTokenOrUrl, "FAILED", 0, 0, "Could not extract Greenhouse board token.");
@@ -146,9 +155,10 @@ public class JobIngestionService {
     // Public Lever Postings API ingestion
     @Transactional
     public IngestResult ingestLever(UUID userId, String siteOrUrl) {
-        requireRemoteImport();
+        if (!realCloud) requireRemoteImport();
         String site = extractLeverSite(siteOrUrl);
         String postingId = extractLeverPostingId(siteOrUrl);
+        validateBoardParts(site, postingId, true);
 
         if (site == null || site.isBlank()) {
             recordLog(userId, "Lever", siteOrUrl, "FAILED", 0, 0, "Could not extract Lever site name.");

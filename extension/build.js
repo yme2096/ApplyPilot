@@ -4,7 +4,24 @@ const { stripTypeScriptTypes } = require('node:module');
 
 const EXT_DIR = __dirname;
 const SRC_DIR = path.join(EXT_DIR, 'src');
-const DIST_DIR = path.join(EXT_DIR, 'dist');
+const cloud = process.argv.includes('--cloud');
+const origin = process.env.APPLYPILOT_CLOUD_ORIGIN || 'https://applypilot-real-free.onrender.com';
+if (cloud && !/^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.onrender\.com$/.test(origin))
+  throw new Error('Use an exact HTTPS Render service origin.');
+const output = cloud ? path.join(EXT_DIR, 'cloud') : EXT_DIR;
+const DIST_DIR = path.join(output, 'dist');
+if (cloud) {
+  fs.mkdirSync(output, { recursive: true });
+  const manifest = JSON.parse(fs.readFileSync(path.join(EXT_DIR, 'manifest.json'), 'utf8'));
+  manifest.host_permissions.push(origin + '/*');
+  fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  fs.copyFileSync(path.join(EXT_DIR, 'popup.html'), path.join(output, 'popup.html'));
+}
+function target(source) {
+  return cloud ? source.replaceAll('http://localhost:8081/api', origin + '/api')
+    .replaceAll('http://localhost:8081', origin)
+    .replaceAll('http://localhost:5174', origin) : source;
+}
 
 if (!fs.existsSync(DIST_DIR)) {
   fs.mkdirSync(DIST_DIR, { recursive: true });
@@ -29,7 +46,7 @@ try {
   let bgJs = transpileFile(bgTs);
   // Clean type imports
   bgJs = bgJs.replace(/import\s+[^;]+from\s+['"][^'"]+['"];?/g, '');
-  fs.writeFileSync(path.join(DIST_DIR, 'background.js'), `${resumeVersionJs}\n${bgJs}`, 'utf8');
+  fs.writeFileSync(path.join(DIST_DIR, 'background.js'), target(`${resumeVersionJs}\n${bgJs}`), 'utf8');
   console.log('✓ Compiled dist/background.js');
 } catch (e) {
   console.error('Error building background.js:', e);
@@ -45,7 +62,7 @@ try {
     .replace(/export\s+/g, '');
   let popupJs = transpileFile(popupTs);
   popupJs = popupJs.replace(/import\s+[^;]+from\s+['"][^'"]+['"];?/g, '');
-  fs.writeFileSync(path.join(DIST_DIR, 'popup.js'), `${workflowJs}\n${popupJs}`, 'utf8');
+  fs.writeFileSync(path.join(DIST_DIR, 'popup.js'), target(`${workflowJs}\n${popupJs}`), 'utf8');
   console.log('✓ Compiled dist/popup.js');
 } catch (e) {
   console.error('Error building popup.js:', e);

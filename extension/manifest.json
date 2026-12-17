@@ -31,12 +31,15 @@
         "https://*.myworkdayjobs.com/*",
         "https://jobs.ashbyhq.com/*"
       ],
-      "js": ["dist/content.js"],
+      "js": [
+        "dist/content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "ApplyPilot Assistant"
-  }
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyEIIjr6PBL/7EEh9K7Qgb4oydduyVT+9WfOhnzcdCwpuZ5KFAxSx1IUFyLQD3Al5qzlA06Y5O50uNs19P+4aCDOoRad/R6NtEE/L3dxHnvgxpO/PiqwDRNVv69OBW2Iuu6lo9PgkkZP6z/Xt1v7jwi35xPVgHeTMhTOkYEQG1N7vRPaxemvCtxCgzKabbKnxHye95J8NXpLwWpbizyY0fRT1xnEMr8gAZpO2fFP9eZPyimrwOyXc9GeMvT08KPAzdzTVrtH9Q2cLgbFh/YkffGre3qhJBy3m3TQ40luZRg00bAlv2sLR23XUOG5gdQRIcZi4z/N0IkraBOc1paCtbQIDAQAB"
 }

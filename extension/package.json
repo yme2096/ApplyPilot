@@ -5,6 +5,7 @@
   "description": "ApplyPilot Chrome Extension Manifest V3",
   "scripts": {
     "build": "tsc --noEmit && node build.js",
+    "build:cloud": "tsc --noEmit && node build.js --cloud",
     "test": "vitest run"
   },
   "devDependencies": {

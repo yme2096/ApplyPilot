@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Profile;
 @SpringBootApplication
 public class ApplyPilotApplication {
     @Configuration
-    @Profile("!cardless")
+    @Profile("!cardless & !realcloud")
     @EnableScheduling
     static class LocalPolling {}
 

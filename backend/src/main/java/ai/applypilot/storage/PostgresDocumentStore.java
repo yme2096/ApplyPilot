@@ -24,6 +24,7 @@ public class PostgresDocumentStore extends PrivateDocumentStore {
     private static final SecureRandom RANDOM = new SecureRandom();
     private final JdbcTemplate jdbc;
     private final SecretKeySpec encryptionKey;
+    @Value("${app.realcloud:false}") private boolean realCloud;
 
     public PostgresDocumentStore(JdbcTemplate jdbc, @Value("${app.documents.key:}") String encodedKey) {
         this.jdbc = jdbc;
@@ -40,6 +41,15 @@ public class PostgresDocumentStore extends PrivateDocumentStore {
     }
 
     @Override protected void writeNew(UUID owner, String key, String hash, byte[] bytes) {
+        if (realCloud) {
+            // The enclosing document operation is transactional. Serialize quota checks across writers.
+            jdbc.queryForList("SELECT pg_advisory_xact_lock(81429204)");
+            Long total=jdbc.queryForObject("SELECT coalesce(sum(octet_length(ciphertext)),0) FROM private_documents",Long.class);
+            Long owned=jdbc.queryForObject("SELECT coalesce(sum(octet_length(ciphertext)),0) FROM private_documents WHERE user_id=?",Long.class,owner);
+            if (total == null || owned == null || total+bytes.length+16 > (512L<<20) || owned+bytes.length+16 > (32L<<20))
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.INSUFFICIENT_STORAGE,
+                    "The free document storage quota has been reached.");
+        }
         byte[] nonce = new byte[12];
         RANDOM.nextBytes(nonce);
         byte[] ciphertext = crypt(Cipher.ENCRYPT_MODE, owner, key, hash, nonce, bytes);

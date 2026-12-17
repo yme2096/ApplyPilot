@@ -11,7 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
 
 /** No arbitrary URLs, user IDs, answers or employer actions in the scheduler protocol. */
-@Profile("cardless")
+@Profile({"cardless", "realcloud"})
 @RestController
 public class CardlessTickController {
     private final CardlessPolicy policy;

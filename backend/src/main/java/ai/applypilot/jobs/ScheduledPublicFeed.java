@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 
 @Component
-@Profile("cardless")
+@Profile({"cardless", "realcloud"})
 record ScheduledPublicFeed(JdbcTemplate jdbc) {
     record Snapshot(Instant at, String json) {}
     Snapshot latest() {

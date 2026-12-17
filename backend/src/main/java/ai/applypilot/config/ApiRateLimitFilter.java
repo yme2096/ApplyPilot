@@ -93,7 +93,10 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
 
     private Limit limitFor(HttpServletRequest request) {
         String path = request.getRequestURI();
+        if (HttpMethod.GET.matches(request.getMethod()) && path.equals("/api/jobs/discovery"))
+            return new Limit("discovery", importLimit);
         if (!HttpMethod.POST.matches(request.getMethod())) return null;
+        if (path.equals("/api/jobs/discover")) return new Limit("discovery", importLimit);
         if (path.equals("/api/auth/login") || path.equals("/api/auth/register") || path.equals("/api/auth/password-reset/request"))
             return new Limit("auth", authLimit);
         if (path.equals("/api/jobs/import/url") || path.equals("/api/jobs/import/rss") || path.equals("/api/jobs/import/greenhouse")
@@ -113,7 +116,7 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
     public interface RateLimitStore { Long increment(String key, int windowSeconds); }
 
     @Component
-    @org.springframework.context.annotation.Profile("!cardless")
+    @org.springframework.context.annotation.Profile("!cardless & !realcloud")
     static class RedisRateLimitStore implements RateLimitStore {
         private final ObjectProvider<StringRedisTemplate> redisProvider;
         RedisRateLimitStore(ObjectProvider<StringRedisTemplate> redisProvider) { this.redisProvider = redisProvider; }

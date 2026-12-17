@@ -51,3 +51,4 @@ coverage/
 _test_write.txt
 
 *.tsbuildinfo
+extension/cloud/
