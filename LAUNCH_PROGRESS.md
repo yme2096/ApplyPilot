@@ -455,3 +455,5 @@ The preferred ₹0 pilot is an isolated private Oracle Always Free A1 VM. This s
 - PASS: Backend regression 149 tests before the final notification and scheduling refinements; focused backend tests passed after notification changes. Frontend 57 tests and production build passed. Extension 25 tests and cloud build passed.
 - PASS: Public Greenhouse Stripe and Figma feeds returned HTTP 200 with 737 and 155 postings respectively. Visa and SAP public SmartRecruiters internship searches returned zero results at the time checked. No vacancy was fabricated.
 - LIMITATIONS: Cloud browser execution and authorized employer submission remain disabled. Live employer autofill, PDF visual quality across every template, deadline coverage, and complete unattended multi-page execution remain NOT TESTED. No paid resources or new infrastructure are required.
+
+- LIVE FAIL: The first chat stop action returned HTTP 500 because the V14 database check constraint omitted the new action types. V21 extends that allowlist without changing existing records. Temporary PostgreSQL table validation PASS. Live retest follows deployment.
