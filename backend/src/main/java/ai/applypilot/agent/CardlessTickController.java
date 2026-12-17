@@ -19,14 +19,16 @@ public class CardlessTickController {
     private final JdbcTemplate jdbc;
     private final ApplicationAgentService agent;
     private final CertificationVaultService certificates;
+    private final JobDeadlineReminders deadlines;
 
     public CardlessTickController(CardlessPolicy policy, AgentResourceBudget budget, JdbcTemplate jdbc,
-                                  ApplicationAgentService agent, CertificationVaultService certificates) {
+                                  ApplicationAgentService agent, CertificationVaultService certificates, JobDeadlineReminders deadlines) {
         this.policy = policy;
         this.budget = budget;
         this.jdbc = jdbc;
         this.agent = agent;
         this.certificates = certificates;
+        this.deadlines = deadlines;
     }
 
     @PostMapping("/api/agent/internal/cardless/tick")
@@ -46,6 +48,7 @@ public class CardlessTickController {
         }
         jdbc.update("DELETE FROM cardless_windows WHERE expires_at < now()");
         certificates.syncAllReminders();
+        deadlines.sync();
         agent.enqueueScheduledDiscovery();
         // Drain a bounded batch while preserving the resource and pacing gates.
         long deadline = System.nanoTime() + java.time.Duration.ofSeconds(120).toNanos();

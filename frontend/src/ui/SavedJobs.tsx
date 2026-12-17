@@ -82,6 +82,7 @@ export default function SavedJobs({
   const [location, setLocation] = useState('');
   const [jobUrl, setJobUrl] = useState('');
   const [jobType, setJobType] = useState('Full-time');
+  const [deadline, setDeadline] = useState('');
   const [description, setDescription] = useState('');
   const [source, setSource] = useState('Manual Entry');
   const [notes, setNotes] = useState('');
@@ -147,6 +148,7 @@ export default function SavedJobs({
         location: location.trim() || null,
         jobUrl: jobUrl.trim() || null,
         jobType: jobType.trim() || null,
+        deadlineAt: deadline ? `${deadline}T23:59:59Z` : null,
         description: description.trim() || null,
         source: source.trim() || 'Manual Entry',
         notes: notes.trim() || null
@@ -155,6 +157,7 @@ export default function SavedJobs({
       setCompany('');
       setLocation('');
       setJobUrl('');
+      setDeadline('');
       setDescription('');
       setNotes('');
       setLiveMatch(null);
@@ -391,6 +394,10 @@ export default function SavedJobs({
                 value={jobUrl}
                 onChange={(e) => setJobUrl(e.target.value)}
               />
+            </label>
+            <label>
+              Published deadline (optional, UTC)
+              <input type="date" value={deadline} onChange={e => setDeadline(e.target.value)} />
             </label>
             <label>
               Source

@@ -470,6 +470,7 @@ public class JobIngestionService {
                     if (!datePosted.isBlank()) {
                         try { job.setPostedAt(Instant.parse(datePosted)); } catch (Exception ignored) {}
                     }
+                    job.setDeadlineAt(parsePublishedDeadline(targetNode.path("validThrough").asText("")));
 
                     var skills = extractSkills(desc);
                     job.setRequiredSkills(skills.get("required"));
@@ -480,6 +481,16 @@ public class JobIngestionService {
             } catch (Exception ignored) {}
         }
         return null;
+    }
+
+    /** Date-only deadlines use the end of that UTC day; unzoned times remain unknown. */
+    static Instant parsePublishedDeadline(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            if (value.matches("\\d{4}-\\d{2}-\\d{2}"))
+                return java.time.LocalDate.parse(value).plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().minusSeconds(1);
+            return java.time.OffsetDateTime.parse(value).toInstant();
+        } catch (java.time.DateTimeException invalid) { return null; }
     }
 
     private JsonNode findJobPostingNode(JsonNode node) {

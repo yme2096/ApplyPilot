@@ -477,3 +477,8 @@ The preferred ₹0 pilot is an isolated private Oracle Always Free A1 VM. This s
 - NOT TESTED: Real employer autofill and multi-page execution. Real employer submission remains disabled. Cloud scheduling is subject to free-tier limits and resource guards.
 
 - PASS: Final full backend regression on cb40f9e: 152 tests, 0 failures, 0 errors, 0 skipped (`mvn.cmd -q test`).
+
+## Published deadline reminders
+
+- IMPLEMENTED: Explicit structured `validThrough` dates and optional manually entered deadlines are retained. Date-only deadlines use end of UTC day; invalid or unzoned timestamps stay unknown. Scheduled in-app reminders cover saved jobs due within seven days and respect preparation notification preferences. A forward-only V22 unique index prevents duplicate reminders. No deadline is inferred for public feeds that omit it.
+- PASS: Focused backend deadline parsing, matching and discovery tests; frontend 59 tests and production build. Live migration and reminder delivery still require verification after deployment.

@@ -95,7 +95,8 @@ public class JobController {
         @Size(max = 5000) String notes,
         String jobType,
         List<String> requiredSkills,
-        List<String> preferredSkills
+        List<String> preferredSkills,
+        Instant deadlineAt
     ) {}
 
     public record UpdateRequest(
@@ -103,7 +104,8 @@ public class JobController {
         @Size(max = 255) String company,
         @Size(max = 255) String location,
         @Size(max = 5000) String notes,
-        @Pattern(regexp = "saved|applied|interviewing|offered|rejected|withdrawn") String status
+        @Pattern(regexp = "saved|applied|interviewing|offered|rejected|withdrawn") String status,
+        Instant deadlineAt
     ) {}
 
     public record AnalyzeRequest(
@@ -158,6 +160,7 @@ public class JobController {
         );
         if (req.notes() != null) job.update(null, null, null, req.notes(), null);
         if (req.jobType() != null) job.setJobType(req.jobType());
+        job.setDeadlineAt(req.deadlineAt());
         if (req.requiredSkills() != null) job.setRequiredSkills(req.requiredSkills());
         if (req.preferredSkills() != null) job.setPreferredSkills(req.preferredSkills());
 
@@ -201,6 +204,7 @@ public class JobController {
         var job = repo.findByIdAndUserId(id, owner(a))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
         job.update(req.title(), req.company(), req.location(), req.notes(), req.status());
+        if (req.deadlineAt() != null) job.setDeadlineAt(req.deadlineAt());
         return JobDto.from(repo.save(job));
     }
 
