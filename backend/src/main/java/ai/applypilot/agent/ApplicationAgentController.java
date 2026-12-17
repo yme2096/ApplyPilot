@@ -55,6 +55,11 @@ public class ApplicationAgentController {
         UUID id=service.queuePreparation(owner(auth),request);
         return Map.of("taskId",id,"status","QUEUED");
     }
+
+    @PostMapping("/tasks/process-own-preparation")
+    public Map<String,Boolean> processOwnPreparation(Authentication auth) {
+        return Map.of("processed",service.processOwnPreparation(owner(auth)));
+    }
     @PostMapping("/tasks/execute-fixture") @ResponseStatus(HttpStatus.ACCEPTED)
     public Map<String,Object> executeFixture(Authentication auth,@RequestBody ApplicationAgentService.FixtureExecutionRequest request){
         UUID id=service.queueFixtureExecution(owner(auth),request);

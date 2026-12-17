@@ -18,6 +18,19 @@ const agentActionLabels = {
   AGENT_RESUME: 'Resume pending work under your existing Autopilot settings.'
 };
 
+async function processOwnPreparations(count: number): Promise<void> {
+  for (let i = 0; i < Math.min(count, 20); i++) {
+    try {
+      const { data } = await api.post('/agent/tasks/process-own-preparation', {});
+      if (!data.processed) return;
+    } catch {
+      // The scheduled worker can resume the persisted queue later.
+      return;
+    }
+    if (i + 1 < count) await new Promise(resolve => setTimeout(resolve, 6000));
+  }
+}
+
 const suggestions = ['Show my profile', 'List my resumes', 'Show saved jobs', 'Show my applications'];
 const jobSearchPresets = ['Java internships · 2028 graduate', 'Backend engineering internships', 'Full-stack software internships'];
 
@@ -457,6 +470,10 @@ export default function ChatWorkspace() {
         setActionResult(result.taskId ? `Discovery queued as task ${result.taskId}.`
           : typeof result.queued === 'number' ? `${result.queued} preparation tasks queued for review.`
           : `Autopilot state: ${result.state}.`);
+        if (typeof result.queued === 'number' && result.queued > 0) {
+          // The durable queue remains available to the scheduled worker if this tab closes.
+          void processOwnPreparations(result.queued);
+        }
         setPendingAction(null); setRetryAction(false);
       } else if (pendingAction.kind === 'import') {
         const result = data.result;

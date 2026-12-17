@@ -294,9 +294,18 @@ public class ApplicationAgentService {
     }
 
     private boolean processNext(boolean preparationOnly){
+        return processNext(preparationOnly,null);
+    }
+
+    /** Process at most one preparation owned by the requesting candidate. */
+    public boolean processOwnPreparation(UUID user) {
+        return processNext(true,Objects.requireNonNull(user));
+    }
+
+    private boolean processNext(boolean preparationOnly,UUID owner){
         if(!schedulerEnabled||!resourceBudget.resourcesNormal()||!resourceBudget.canStartBackgroundTask())return false;
         Task task;
-        if(preparationOnly) task=claim("PREPARATION_ONLY");
+        if(preparationOnly) task=claim("PREPARATION_ONLY",owner);
         else try{task=claim(resourceBudget.mode());}catch(Exception ignored){return false;}
         if(task==null)return false;
         resourceBudget.markTaskStarted();
@@ -313,7 +322,9 @@ public class ApplicationAgentService {
         return true;
     }
 
-    private Task claim(String runtimeMode){
+    private Task claim(String runtimeMode){ return claim(runtimeMode,null); }
+
+    private Task claim(String runtimeMode,UUID owner){
         var rows=jdbc.query("""
           UPDATE application_agent_tasks SET status='RUNNING',attempt_count=attempt_count+1,
             lease_until=CURRENT_TIMESTAMP + INTERVAL '5 minutes',updated_at=CURRENT_TIMESTAMP
@@ -321,13 +332,14 @@ public class ApplicationAgentService {
             ((status='QUEUED' AND available_at<=CURRENT_TIMESTAMP) OR
             (status='RUNNING' AND lease_until<CURRENT_TIMESTAMP AND attempt_count<max_attempts))
             AND cancel_requested=FALSE
+            AND (?::uuid IS NULL OR (user_id=?::uuid AND task_type='PREPARE'))
             AND NOT EXISTS(SELECT 1 FROM application_agent_settings s WHERE s.user_id=application_agent_tasks.user_id
                 AND (s.paused OR (s.mode='AUTOPILOT' AND NOT s.enabled)))
             AND (task_type<>'EXECUTE_FIXTURE' OR ?='OVERNIGHT')
             AND (?=FALSE OR EXISTS(SELECT 1 FROM users u WHERE u.id=application_agent_tasks.user_id AND lower(u.email) LIKE '%@example.test'))
             ORDER BY available_at,created_at FOR UPDATE SKIP LOCKED LIMIT 1)
           RETURNING id,user_id,task_type,payload::text,attempt_count
-          """,(rs,n)->new Task(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getInt(5)),runtimeMode,syntheticOnly);
+          """,(rs,n)->new Task(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getInt(5)),owner,owner,runtimeMode,syntheticOnly);
         return rows.isEmpty()?null:rows.getFirst();
     }
     private record Task(UUID id,UUID userId,String type,String payload,int attempts){}

@@ -76,6 +76,8 @@ try {
   const prepared = await action('AGENT_PREPARE_ELIGIBLE')
   if (prepared.result.queued !== 1) throw new Error('Expected one queued draft')
   console.log('Chat confirmed bulk preparation PASS')
+  const processed = await request('/agent/tasks/process-own-preparation','POST',{})
+  console.log('Owner-scoped preparation processed:',processed.processed)
   let bundle
   for (let i=0;i<18;i++) {
     const rows = await request('/bundles?jobId=' + job.id)
