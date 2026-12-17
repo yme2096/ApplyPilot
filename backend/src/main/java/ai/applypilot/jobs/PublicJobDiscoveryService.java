@@ -160,7 +160,7 @@ public class PublicJobDiscoveryService {
             String url = text(item, "absolute_url");
             if (!isHttps(url)) continue;
             JsonNode location = item.path("location");
-            jobs.add(new PublicJob(bounded(text(item,"title"),255), "", bounded(text(location,"name"),255),
+            jobs.add(new PublicJob(bounded(text(item,"title"),255), boardIdentifier(source), bounded(text(location,"name"),255),
                     plainText(text(item,"content")), bounded(text(item,"updated_at"),80), List.of("Greenhouse"), url, source.sourceUrl));
             if (jobs.size() >= 500) break;
         }
@@ -180,7 +180,7 @@ public class PublicJobDiscoveryService {
             }
             long createdAt = item.path("createdAt").asLong(0);
             String posted = createdAt > 0 ? Instant.ofEpochMilli(createdAt).toString() : "";
-            jobs.add(new PublicJob(bounded(text(item,"text"),255), "", bounded(text(categories,"location"),255),
+            jobs.add(new PublicJob(bounded(text(item,"text"),255), boardIdentifier(source), bounded(text(categories,"location"),255),
                     plainText(firstNonBlank(text(item,"descriptionPlain"), text(item,"description"))), posted, List.copyOf(tags), url, source.sourceUrl));
             if (jobs.size() >= 500) break;
         }
@@ -197,6 +197,13 @@ public class PublicJobDiscoveryService {
     private String bounded(String value,int max) { String normalized=value==null?"":value.trim(); return normalized.length()<=max?normalized:normalized.substring(0,max); }
     private String plainText(String value) { String safe=value.replaceAll("(?is)<(script|style)\\b[^>]*>.*?</\\1>"," "); return bounded(safe.replaceAll("(?s)<[^>]+>"," ").replaceAll("&nbsp;"," ").replaceAll("&amp;","&").replaceAll("\\s+"," ").trim(),12000); }
     private List<String> stringList(JsonNode node) { if(!node.isArray())return List.of(); List<String> result=new ArrayList<>(); node.forEach(v->{if(v.isTextual()&&result.size()<30)result.add(v.asText());});return List.copyOf(result); }
+    // The public board slug identifies the employer board. It is not a verified legal company name.
+    private String boardIdentifier(FeedSource source) {
+        try {
+            String path=URI.create(source.sourceUrl()).getPath();
+            return path.matches("/[A-Za-z0-9_-]{1,100}/?") ? path.split("/")[1] : "";
+        } catch (RuntimeException invalid) { return ""; }
+    }
     private String firstNonBlank(String a,String b) { return a==null||a.isBlank()?b:a; }
 
     public record PublicJob(String title,String company,String location,String description,String postedAt,List<String> tags,String applicationUrl,String sourceUrl) {}

@@ -7,6 +7,13 @@ backend from candidate-confirmed information. Document contents are encrypted wi
 in PostgreSQL. Keep the encryption key in the service's secret configuration and a separate
 private recovery copy. Losing it makes stored documents unreadable.
 
+The deployed workspace is [ApplyPilot](https://applypilot-real-free.onrender.com).
+The nightly function runs at 23:00 India time. It refreshes the public Arbeitnow feed
+and wakes the bounded preparation queue. The scheduler's database role is restricted
+to the public feed table using `provision-feed.sql`. Greenhouse and Lever board searches
+and supported posting-link imports are available on demand. Public board identifiers
+are displayed as supplied by the board URL.
+
 ## Registration
 
 An operator issues a 24-hour invitation for the recipient's email address. Deliver the token
@@ -49,3 +56,11 @@ idle and has cold starts. The scheduled function wakes it; delays and provider q
 interrupt preparation. No paid resources or billing upgrades are configured. Export needed
 documents before reaching free-tier limits. Account deletion requires the current password
 and removes that account's documents and history.
+
+Password-reset email requires an SMTP service and is not configured in this deployment.
+For operator-assisted recovery, verify the recipient through a trusted channel and run
+the same private command with `--reset` after the output path. The resulting private
+file contains a single-use recovery link valid for 30 minutes. Deliver it only to
+the verified account owner.
+Real employer submission and live employer form compatibility remain unverified.
+The extension was verified in an isolated Chromium profile against a controlled form.

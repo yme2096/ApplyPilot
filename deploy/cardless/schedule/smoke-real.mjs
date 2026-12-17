@@ -5,6 +5,8 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 const [dbFile, runtimeFile] = process.argv.slice(2)
+const boardOnly=process.argv.includes('--board-only')
+const authOnly=process.argv.includes('--auth-only')
 if (!dbFile || !runtimeFile) throw new Error('Private configuration paths required.')
 const url=new URL((await readFile(dbFile,'utf8')).trim())
 const runtime=JSON.parse((await readFile(runtimeFile,'utf8')).replace(/^\uFEFF/,''))
@@ -44,7 +46,7 @@ await db.connect()
 try {
   const guard=await db.query("SELECT current_database()='applypilot_real' AND current_user='pilot_real' AS ok")
   if (!guard.rows[0].ok) throw new Error('Database guard failed')
-  for(let i=0;i<2;i++){
+  for(let i=0;i<(boardOnly||authOnly?1:2);i++){
     const email='cloudcheck_'+randomBytes(8).toString('hex')+'@example.test'
     const password=randomBytes(30).toString('base64url'), invite=randomBytes(32).toString('base64url')
     await db.query("INSERT INTO registration_invites(token_hash,email,expires_at) VALUES($1,$2,now()+interval '1 hour')",[hash(invite),email])
@@ -54,6 +56,25 @@ try {
     log('Synthetic registration '+(i+1),201)
   }
   const [a,b]=accounts
+  if(authOnly) {
+    const session=await json('/auth/login','POST',{email:a.email,password:a.password},null,200)
+    await json('/profile','GET',undefined,session.accessToken,200)
+    const denied=await request('/auth/register','POST',{email:'uninvited_'+randomBytes(8).toString('hex')+'@example.test',
+      password:randomBytes(24).toString('base64url')},null,{'X-ApplyPilot-Invite':'invalid'})
+    if(denied.status!==403) throw new Error('Uninvited registration HTTP '+denied.status)
+    log('Login, authenticated profile and uninvited registration denial','PASS')
+  } else if(boardOnly) {
+    const response=await fetch('https://boards-api.greenhouse.io/v1/boards/figma/jobs',{signal:AbortSignal.timeout(25000)})
+    if(response.status!==200) throw new Error('Public board HTTP '+response.status)
+    const board=await response.json()
+    const job=board.jobs.find(j=>/^https:\/\/(boards|job-boards)\.greenhouse\.io\/figma\/jobs\/\d+/.test(j.absolute_url))
+    if(!job) throw new Error('Public board has no supported posting')
+    const first=await json('/jobs/import/url','POST',{urlOrToken:job.absolute_url},a.token,200)
+    const second=await json('/jobs/import/url','POST',{urlOrToken:job.absolute_url},a.token,200)
+    if(first.importedCount!==1 || second.skippedCount!==1) throw new Error('Import or duplicate guard failed')
+    await json('/jobs/'+first.importedJobs[0].id+'/match','GET',undefined,a.token,200)
+    log('Live Greenhouse URL import, matching and duplicate prevention','PASS')
+  } else {
   await json('/profile','PUT',{fullName:'Fictional Test Candidate',graduationYear:2028,
     preferredRoles:['backend engineer'],preferredLocations:[],jobType:'internship'},a.token,200)
   await json('/profile/records/skills','POST',{name:'Java',verified:true,evidence:'Synthetic test fixture'},a.token,201)
@@ -87,7 +108,21 @@ try {
   const bytes=Buffer.from(await tailored.arrayBuffer())
   if(tailored.status!==200 || bytes.subarray(0,5).toString()!=='%PDF-') throw new Error('Tailored PDF invalid')
   log('Scheduled preparation and exact PDF version','PASS')
-  const ready=await json('/bundles/'+bundle.id,'PATCH',{status:'READY',resumeVersionApproved:true},a.token,200)
+  const answer={question:'Which language did you use?',answer:'Java',category:'General',
+    evidence:[{resumeId:resume.id,version:1,sha256:hash(original)}]}
+  const ready=await json('/bundles/'+bundle.id,'PATCH',{status:'READY',resumeVersionApproved:true,
+    applicationAnswers:[answer]},a.token,200)
+  const application=await json('/applications','POST',{jobId:job.id,bundleId:bundle.id,status:'SAVED'},a.token,201)
+  if(application.resume_id!==resume.id || application.resume_version_number!==bundle.resumeVersionNumber)
+    throw new Error('Application did not preserve exact resume')
+  const snapshot=typeof application.answer_snapshot==='string' ? JSON.parse(application.answer_snapshot) :
+    typeof application.answer_snapshot?.value==='string' ? JSON.parse(application.answer_snapshot.value) : application.answer_snapshot
+  if(!Array.isArray(snapshot)||snapshot[0]?.answer!=='Java') throw new Error('Application answer snapshot missing')
+  const dashboard=await json('/applications/dashboard','GET',undefined,a.token,200)
+  if(dashboard.total!==1 || dashboard.byStatus.SAVED!==1) throw new Error('Dashboard counts incorrect')
+  await json('/applications/'+application.id+'/followups','POST',{dueAt:'2030-01-01T10:00:00Z',note:'Synthetic follow-up'},a.token,201)
+  await json('/notifications','GET',undefined,a.token,200)
+  log('Application snapshot, dashboard and follow-up','PASS')
   const {checkCloudExtension}=await import('../../../frontend/e2e/cloud-extension-check.mjs')
   await checkCloudExtension({email:a.email,password:a.password,bundle:ready, resumeHash:hash(bytes)})
   log('Isolated Chromium cloud extension, fixture fill and attachment','PASS')
@@ -97,6 +132,7 @@ try {
   const other=await request('/bundles/'+bundle.id,'GET',undefined,b.token)
   if(other.status!==404) throw new Error('Cross-user bundle access HTTP '+other.status)
   log('Cross-user bundle access',other.status)
+  }
 } catch(error) {
   console.error('FAIL: '+error.message);process.exitCode=1
 } finally {

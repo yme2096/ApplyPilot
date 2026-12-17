@@ -1,5 +1,24 @@
 # ApplyPilot launch progress
 
+## Isolated real-user cloud workspace — 17 December 2026
+
+The separate Render Free service at https://applypilot-real-free.onrender.com uses a new
+Neon database and independent encryption and signing keys. The synthetic pilot was retained.
+Flyway V20 applied successfully. Registration requires a single-use email-bound invitation
+delivered privately by an operator. No external AI provider or automatic employer submission
+is enabled.
+
+Live checks passed for two temporary accounts, encrypted PDF upload and download, cross-user
+document and bundle denial, scheduled preparation of an exact-version PDF, application
+snapshots, dashboard, follow-up, public job discovery, and isolated Chromium extension
+login, controlled-form autofill and exact attachment. A real Greenhouse posting was imported
+twice and duplicate prevention passed. The scheduled cloud function delivered a tick and
+its daily 23:00 India schedule was restored. Test accounts were removed through account deletion.
+
+A bounded login test exposed ingress-peer fragmentation in the original rate limiter.
+Shared and email-scoped limits were added for the real workspace; final live verification
+is recorded in deploy/realcloud/README.md. Real employer submission and live employer form
+compatibility remain unverified. No automated email service is configured.
 ## Batch preparation — 17 December 2026
 
 Integrated the batch preparation UI from `92586bf`. The agent now stores an owner-validated master version, queues eligible matching saved jobs within the daily preparation limit, and verifies each exported PDF. Tailoring preserves source content and prioritizes explicit skill lists and project blocks. General saved answers are copied with evidence for review. No automatic employer submission is enabled.

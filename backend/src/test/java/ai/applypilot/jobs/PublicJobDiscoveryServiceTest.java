@@ -83,6 +83,7 @@ class PublicJobDiscoveryServiceTest {
         var ghJobs = service.parseGreenhouse(gh, greenhouseSource);
         assertEquals(1, ghJobs.size());
         assertEquals("Java backend internship", ghJobs.getFirst().description());
+        assertEquals("acme", ghJobs.getFirst().company());
         assertEquals("https://boards.greenhouse.io/acme", ghJobs.getFirst().sourceUrl());
 
         var leverSource = service.resolveBoard("https://jobs.lever.co/acme");
@@ -92,6 +93,7 @@ class PublicJobDiscoveryServiceTest {
         var leverJobs = service.parseLever(lever, leverSource);
         assertEquals(1, leverJobs.size());
         assertEquals("Backend Intern", leverJobs.getFirst().title());
+        assertEquals("acme", leverJobs.getFirst().company());
         assertTrue(leverJobs.getFirst().tags().contains("Internship"));
         assertEquals("https://jobs.lever.co/acme", leverJobs.getFirst().sourceUrl());
     }
