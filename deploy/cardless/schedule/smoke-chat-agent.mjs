@@ -72,8 +72,14 @@ try {
   form.append('file',new Blob([pdf()],{type:'application/pdf'}),'fictional.pdf')
   const resume = await request('/resumes','POST',form,201)
   await request('/profile','PUT',{fullName:'Fictional Test Candidate',graduationYear:2028,preferredRoles:['backend engineer'],preferredLocations:[],jobType:'internship'})
+  await request('/profile/records/skills','POST',{name:'Java',verified:true,evidence:'Synthetic test fixture'},201)
+  await request('/profile/records/skills','POST',{name:'Kubernetes',verified:false,evidence:'Unconfirmed synthetic fixture'},201)
   const job = await request('/jobs','POST',{title:'Synthetic Java Backend Internship',company:'Synthetic Fixture',
-    location:'Remote',jobUrl:'https://example.test/jobs/continuation',description:'Graduation year 2027 to 2028. Java backend internship. SQL and REST APIs.',source:'Controlled QA fixture'},201)
+    location:'Remote',jobUrl:'https://example.test/jobs/continuation',description:'Graduation year 2027 to 2028. Java backend internship. Kubernetes and SQL.',source:'Controlled QA fixture'},201)
+  const match = await request('/jobs/' + job.id + '/match')
+  if (!match.matchingRequirements.includes('Java') || !match.missingRequirements.includes('Kubernetes'))
+    throw new Error('Unverified skill was treated as a match')
+  console.log('Verified skill matching PASS')
   await request('/agent/master-resume','PUT',{resumeId:resume.id,version:1})
   await request('/agent/settings','PUT',{mode:'AUTOPILOT',enabled:true,discoveryEnabled:false,autoSubmissionEnabled:false,
     dailyApplicationLimit:1,searchQuery:'java internship',targetRoles:['Java backend'],targetLocations:[],graduationYear:2028,internshipsOnly:true,discoveryIntervalMinutes:720})

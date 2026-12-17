@@ -1,8 +1,6 @@
 package ai.applypilot.jobs;
 
 import ai.applypilot.profile.ProfileRepository;
-import ai.applypilot.resume.ResumeRepository;
-import ai.applypilot.resume.ResumeVersionRepository;
 import ai.applypilot.resume.TailoringEngine;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -15,17 +13,11 @@ import java.util.*;
 public class JobMatchService {
 
     private final ProfileRepository profileRepo;
-    private final ResumeRepository resumeRepo;
-    private final ResumeVersionRepository versionRepo;
     private final JdbcTemplate jdbc;
 
     public JobMatchService(ProfileRepository profileRepo,
-                           ResumeRepository resumeRepo,
-                           ResumeVersionRepository versionRepo,
                            JdbcTemplate jdbc) {
         this.profileRepo = profileRepo;
-        this.resumeRepo = resumeRepo;
-        this.versionRepo = versionRepo;
         this.jdbc = jdbc;
     }
 
@@ -56,20 +48,8 @@ public class JobMatchService {
         // Also extract generic keywords from description
         var keywords = TailoringEngine.extractKeywords(desc);
 
-        // Candidate-provided knowledge used to calculate explainable alignment.
+        // Only explicitly verified skill records support a matched skill.
         Set<String> candidateTokens = new HashSet<>();
-
-        // 1. Profile information
-        if (profile != null) {
-            if (profile.dto().preferredRoles() != null) {
-                profile.dto().preferredRoles().forEach(r -> candidateTokens.addAll(tokenize(r)));
-            }
-            if (profile.dto().location() != null) {
-                candidateTokens.addAll(tokenize(profile.dto().location()));
-            }
-        }
-
-        // 2. Verified skills from skill_records
         try {
             List<Map<String, Object>> skills = jdbc.queryForList("SELECT name FROM skill_records WHERE user_id = ? AND verified = TRUE", userId);
             for (var row : skills) {
@@ -80,17 +60,7 @@ public class JobMatchService {
             }
         } catch (Exception ignored) {}
 
-        // 3. Work experiences
-        try {
-            List<Map<String, Object>> exps = jdbc.queryForList("SELECT company, title, description FROM work_experiences WHERE user_id = ?", userId);
-            for (var row : exps) {
-                candidateTokens.addAll(tokenize((String) row.get("company")));
-                candidateTokens.addAll(tokenize((String) row.get("title")));
-                candidateTokens.addAll(tokenize((String) row.get("description")));
-            }
-        } catch (Exception ignored) {}
-
-        // 4. Candidate projects
+        // Candidate projects can be relevant without establishing a verified skill.
         List<String> matchedProjects = new ArrayList<>();
         try {
             List<Map<String, Object>> projs = jdbc.queryForList("SELECT name, description, technologies FROM projects WHERE user_id = ?", userId);
@@ -100,9 +70,6 @@ public class JobMatchService {
                 Object techsObj = row.get("technologies");
                 String pTechs = techsObj != null ? techsObj.toString() : "";
 
-                candidateTokens.addAll(tokenize(pName));
-                candidateTokens.addAll(tokenize(pDesc));
-                candidateTokens.addAll(tokenize(pTechs));
 
                 // Check if this project matches key skills in the job
                 boolean relevant = false;
@@ -115,17 +82,6 @@ public class JobMatchService {
                 }
                 if (relevant && pName != null) {
                     matchedProjects.add(pName + (pTechs.isBlank() ? "" : " (" + pTechs + ")"));
-                }
-            }
-        } catch (Exception ignored) {}
-
-        // 5. Resume extracted text
-        try {
-            var resumes = resumeRepo.findAllByUserIdOrderByCreatedAtDesc(userId);
-            if (!resumes.isEmpty()) {
-                var latestVer = versionRepo.findFirstByResumeIdOrderByVersionNumberDesc(resumes.get(0).getId());
-                if (latestVer.isPresent() && latestVer.get().getExtractedText() != null) {
-                    candidateTokens.addAll(tokenize(latestVer.get().getExtractedText()));
                 }
             }
         } catch (Exception ignored) {}

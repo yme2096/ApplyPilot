@@ -463,3 +463,9 @@ The preferred ₹0 pilot is an isolated private Oracle Always Free A1 VM. This s
 - PASS: Deployed commit 2d45471 to the existing free service. Flyway V21, API health HTTP 200 and web HTTP 200 verified. Synthetic live smoke passed Greenhouse and SmartRecruiters discovery, chat stop, confirmed bulk preparation, owner-scoped execution and exact-version PDF download. Test account cleanup passed.
 - IMPLEMENTED: Chat requests for supported internship roles and cities search configured public boards and show account-scoped eligibility and matched/missing skills. Results are bounded to 20; unavailable criteria remain UNKNOWN. Frontend 59 tests and production build PASS. Live curated search pending deployment.
 - NOT TESTED: Live employer form submission and fully unattended multi-page browser execution. Real employer submissions remain disabled.
+
+## Curated search and verified skills
+
+- PASS: Render deployed 2b5484a. The live synthetic smoke returned 10 curated results with eligibility details, passed chat stop and bulk preparation, downloaded the exact PDF and removed its test account.
+- FIXED: Required and preferred skill matches now use explicitly verified skill records only. Project text, preferred roles and unreviewed resume text cannot establish a verified skill. Focused regression tests cover this distinction.
+- NOT TESTED: Real employer submissions and unattended multi-page browser execution remain disabled. Cloud scheduling depends on the free scheduler and resource guards.
