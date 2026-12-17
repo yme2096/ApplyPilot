@@ -1,5 +1,13 @@
 # ApplyPilot launch progress
 
+## Render deployment — 17 December 2026
+
+Render deployed commit `0808eac` to the Free plan in Singapore at https://applypilot-cardless-pilot.onrender.com. The service uses the existing isolated Neon synthetic database and original document encryption key. No personal data was migrated.
+
+The public smoke test passed login, profile retrieval, resume parsing and tailoring evidence, original and tailored PDF hash verification, matching, saved application history and dashboard retrieval. Discovery returned HTTP 200 with 14 Java listings. The unsigned scheduler tick returned 403 and the signed tick returned 200. Flyway reported schema version 18 with no pending migrations. The service is configured for free capacity and can sleep when idle. Real employer submission remains disabled.
+
+The existing synthetic account was reused during the smoke test. Public browser automation and private AI inference remain unavailable in this pilot. The nightly trigger is configured to wake the service and process bounded preparation work.
+
 ## Cardless cloud pilot — 17 December 2026
 
 Neon Free hosts an isolated synthetic database and the nightly public job refresh. A scheduled invocation stored 300 listings (2,292,529 bytes). The trigger is set to 17:30 UTC daily. No personal data was migrated.

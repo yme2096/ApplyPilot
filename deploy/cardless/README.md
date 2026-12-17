@@ -1,5 +1,7 @@
 # Cardless cloud pilot
 
+The [public synthetic pilot](https://applypilot-cardless-pilot.onrender.com) is deployed on Render Free in Singapore. Deployment and synthetic smoke tests passed on 17 December 2026. Keep personal data local.
+
 The pilot uses Neon Free for PostgreSQL and a scheduled public job feed. A single Render Free Docker web service can run the React UI, Spring API and private document parser together. This keeps the parser off the public network. It is a best effort synthetic pilot. See [provider limits](PROVIDERS.md).
 
 ## What runs
