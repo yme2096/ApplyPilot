@@ -96,6 +96,21 @@ describe('portal detection and safe field preparation', () => {
     expect(select.value).toBe(before);
   });
 
+  it('leaves ambiguous legal choices for the candidate to review', () => {
+    const select = document.createElement('select');
+    select.innerHTML = '<option value="">Choose</option><option value="a">Not authorized</option><option value="b">Requires sponsorship</option>';
+    const assignment = { element: select, value: false, fieldLabel: 'Authorization', confidence: 'UNCERTAIN' as const, matchReason: 'legal' };
+    expect(applyValueToElement(assignment)).toBe(false);
+    expect(select.value).toBe('');
+    select.innerHTML = '<option value="">Choose</option><option value="a">Yes</option><option value="b">No</option>';
+    expect(applyValueToElement(assignment)).toBe(true);
+    expect(select.value).toBe('b');
+    select.selectedIndex = 0;
+    select.innerHTML = '<option value="">Choose</option><option value="a">No</option><option value="b">False</option>';
+    expect(applyValueToElement(assignment)).toBe(false);
+    expect(select.value).toBe('');
+  });
+
   it('preserves existing user-entered values and checked boxes', () => {
     const input = document.createElement('input');
     input.value = 'Already entered';

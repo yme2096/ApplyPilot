@@ -92,40 +92,19 @@ export function applyValueToElement(item: MappedFieldAssignment): boolean {
 
   // 2. Select Dropdowns
   if (el instanceof HTMLSelectElement) {
-    const targetVal = String(item.value).toLowerCase().trim();
-    let matchedIndex = -1;
-
-    for (let i = 0; i < el.options.length; i++) {
-      const opt = el.options[i];
-      const optVal = opt.value.toLowerCase().trim();
-      const optText = opt.text.toLowerCase().trim();
-
-      // Exact match
-      if (optVal === targetVal || optText === targetVal) {
-        matchedIndex = i;
-        break;
-      }
-
-      // Boolean synonyms (Yes/No, True/False)
-      if (typeof item.value === 'boolean') {
-        if (item.value && (optVal === 'yes' || optVal === 'true' || optVal === '1' || optText === 'yes' || optText.includes('authorized'))) {
-          matchedIndex = i;
-          break;
-        }
-        if (!item.value && (optVal === 'no' || optVal === 'false' || optVal === '0' || optText === 'no' || optText.includes('sponsorship'))) {
-          matchedIndex = i;
-          break;
-        }
-      }
-
-      // Substring match
-      if (optText.includes(targetVal) || (targetVal.length > 4 && targetVal.includes(optText))) {
-        matchedIndex = i;
-      }
-    }
-
-    if (matchedIndex !== -1) {
-      el.selectedIndex = matchedIndex;
+    const target = String(item.value).trim().toLowerCase();
+    const matches = Array.from(el.options).flatMap((option, index) => {
+      if (option.disabled || !option.value.trim()) return [];
+      const label = option.text.trim().toLowerCase();
+      const value = option.value.trim().toLowerCase();
+      const match = typeof item.value === 'boolean'
+        ? booleanChoice(label) === item.value
+        : label === target || value === target;
+      return match ? [index] : [];
+    });
+    // Ambiguous choices require the candidate's review.
+    if (matches.length === 1) {
+      el.selectedIndex = matches[0];
       el.dispatchEvent(new Event('change', { bubbles: true }));
       applyVisualFeedback(el, isHigh, item.fieldLabel);
       return true;
@@ -142,18 +121,17 @@ export function applyValueToElement(item: MappedFieldAssignment): boolean {
     const groupRadios = form.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${CSS.escape(el.name)}"]`);
 
     for (const radio of groupRadios) {
-      const radioVal = radio.value.toLowerCase();
-      const radioLabel = (radio.getAttribute('aria-label') || radio.closest('label')?.textContent || '').toLowerCase();
+      const radioLabel = (radio.getAttribute('aria-label') || radio.closest('label')?.textContent || radio.value).trim().toLowerCase();
 
       if (isBool) {
-        if (isYes && (radioVal === 'yes' || radioVal === 'true' || radioVal === '1' || radioLabel.includes('yes'))) {
+        if (isYes && booleanChoice(radioLabel) === true) {
           radio.checked = true;
           radio.dispatchEvent(new Event('change', { bubbles: true }));
           radio.dispatchEvent(new Event('click', { bubbles: true }));
           applyVisualFeedback(radio, isHigh, item.fieldLabel);
           return true;
         }
-        if (!isYes && (radioVal === 'no' || radioVal === 'false' || radioVal === '0' || radioLabel.includes('no'))) {
+        if (!isYes && booleanChoice(radioLabel) === false) {
           radio.checked = true;
           radio.dispatchEvent(new Event('change', { bubbles: true }));
           radio.dispatchEvent(new Event('click', { bubbles: true }));
@@ -174,6 +152,13 @@ export function applyValueToElement(item: MappedFieldAssignment): boolean {
   }
 
   return false;
+}
+
+function booleanChoice(label: string): boolean | null {
+  const normalized = label.trim().toLowerCase();
+  if (/^(yes|true)(\s*[,.:;]|$)/.test(normalized)) return true;
+  if (/^(no|false)(\s*[,.:;]|$)/.test(normalized)) return false;
+  return null;
 }
 
 function setValueWithReactSupport(element: HTMLInputElement | HTMLTextAreaElement, value: string) {

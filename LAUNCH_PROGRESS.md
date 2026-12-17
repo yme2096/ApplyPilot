@@ -484,3 +484,8 @@ The preferred ₹0 pilot is an isolated private Oracle Always Free A1 VM. This s
 - PASS: Focused backend deadline parsing, matching and discovery tests; frontend 59 tests and production build. Live migration and reminder delivery still require verification after deployment.
 
 - PASS: Render deployed 89392c1 and Flyway V22 was recorded. Live synthetic API smoke retained the explicit deadline and passed discovery, matching, preparation, PDF download and cleanup. PostgreSQL session-local fixture tables verified reminder insertion, deduplication and disabled preferences using the production SQL. Actual scheduled delivery remains NOT TESTED.
+
+## Extension choice safety
+
+- FIXED: Dropdown autofill no longer guesses boolean answers from words such as “authorized” or “sponsorship”, which could select the opposite legal answer. Ambiguous and nonmatching options are left for candidate review. Radio choices use explicit yes/no labels.
+- PASS: Extension 26 tests and cloud package build. Updated `extension/releases/applypilot-cloud.zip`. Live employer forms remain NOT TESTED.
