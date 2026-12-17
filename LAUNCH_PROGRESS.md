@@ -6,6 +6,8 @@ Integrated the batch preparation UI from `92586bf`. The agent now stores an owne
 
 Backend regression passed 137 tests, frontend passed 55 tests, and the frontend build passed. The final targeted backend build passed 14 tests. An isolated Neon branch and local API/worker passed the batch smoke test with two separate PDF versions and matching SHA-256 checksums. Browser execution and real employer submission were outside this test. The cloud pilot remains restricted to synthetic data.
 
+Render Free deployed commit `2bae861` and applied V19. The same synthetic batch test passed against the public pilot, including the daily limit and exact PDF checksums.
+
 In Autopilot, select an original resume version and choose “Use as automatic master”. Set the mode, enable scheduled discovery, set the daily preparation limit, save preferences and start the agent. Review generated drafts before using the extension.
 
 ## Render deployment — 17 December 2026

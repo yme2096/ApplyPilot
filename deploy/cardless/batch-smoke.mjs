@@ -1,7 +1,9 @@
 // Local isolated synthetic database only. The API must expose the cardless marker.
 import { randomUUID, createHash } from 'node:crypto';
 import { makePdf } from '../../frontend/e2e/synthetic-resume-pdf.mjs';
-const base = 'http://127.0.0.1:18184';
+const base = process.env.RENDER_ORIGIN ?? 'http://127.0.0.1:18184';
+if (!['http://127.0.0.1:18184','https://applypilot-cardless-pilot.onrender.com'].includes(base))
+  throw Error('Unexpected test origin.');
 const invite = process.env.CARDLESS_INVITE;
 const tickSecret = process.env.CARDLESS_TICK_SECRET;
 if (!invite || !tickSecret || process.env.APPLYPILOT_ISOLATED_BATCH_TEST !== 'yes')
