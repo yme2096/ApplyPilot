@@ -429,8 +429,16 @@ public class ApplicationAgentService {
             String question=Objects.toString(row.get("question"),"");
             // Legal declarations and eligibility attestations always require individual review.
             if (question.toLowerCase(Locale.ROOT).matches("(?s).*(consent|authorize|authorise|legal|sponsor|visa|work authorization|work authorisation|certify|agree|disability|gender|veteran|salary|compensation).*")) continue;
-            Object evidence=mapper.readValue(Objects.toString(row.get("evidence"),"[]"),new TypeReference<List<Object>>(){});
-            answers.add(Map.of("question",question,"answer",row.get("answer"),"category","General","evidence",evidence));
+            try {
+                var evidence=mapper.readValue(Objects.toString(row.get("evidence"),"[]"),
+                    new TypeReference<List<ai.applypilot.jobs.AnswerLibraryController.EvidenceRef>>(){});
+                var excerpts=ai.applypilot.jobs.CandidateEvidence.validate(jdbc,task.userId(),evidence);
+                String answer=Objects.toString(row.get("answer"),"");
+                if (!ai.applypilot.jobs.CandidateEvidence.directlySupports(answer,excerpts)) continue;
+                answers.add(Map.of("question",question,"answer",answer,"category","General","evidence",evidence));
+            } catch (org.springframework.web.server.ResponseStatusException | com.fasterxml.jackson.core.JsonProcessingException invalidEvidence) {
+                // Stale, malformed or unowned evidence must be reviewed manually.
+            }
         }
         var req=new BundleService.CreateBundleRequest(jobId,resumeId,pdf.version(),job.getJobUrl(),null,
             "Candidate review required before READY.",answers,List.of());

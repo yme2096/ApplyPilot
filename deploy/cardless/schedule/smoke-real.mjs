@@ -63,6 +63,17 @@ try {
       password:randomBytes(24).toString('base64url')},null,{'X-ApplyPilot-Invite':'invalid'})
     if(denied.status!==403) throw new Error('Uninvited registration HTTP '+denied.status)
     log('Login, authenticated profile and uninvited registration denial','PASS')
+    const original=pdf(), form=new FormData()
+    form.append('file',new Blob([original],{type:'application/pdf'}),'fictional-test.pdf')
+    const resume=await json('/resumes','POST',form,session.accessToken,201)
+    const stored=await db.query("SELECT nonce,ciphertext FROM private_documents d JOIN users u ON u.id=d.user_id WHERE u.email=$1",[a.email])
+    if(stored.rowCount!==1 || stored.rows[0].nonce.length!==12 ||
+       stored.rows[0].ciphertext.includes(original) || stored.rows[0].ciphertext.includes(Buffer.from('%PDF-')))
+      throw new Error('Encrypted document storage check failed')
+    const dl=await request('/resumes/'+resume.id+'/download','GET',undefined,session.accessToken)
+    if(dl.status!==200 || hash(Buffer.from(await dl.arrayBuffer()))!==hash(original))
+      throw new Error('Encrypted document round trip failed')
+    log('Encrypted database document and exact download','PASS')
   } else if(boardOnly) {
     const response=await fetch('https://boards-api.greenhouse.io/v1/boards/figma/jobs',{signal:AbortSignal.timeout(25000)})
     if(response.status!==200) throw new Error('Public board HTTP '+response.status)
@@ -89,6 +100,9 @@ try {
   const denied=await request('/resumes/'+resume.id+'/download','GET',undefined,b.token)
   if(denied.status!==404) throw new Error('Cross-user resume access HTTP '+denied.status)
   log('Cross-user document access',denied.status)
+  const evidence=[{sourceType:'resume',sourceId:resume.id,version:1,excerpt:'Java'}]
+  await json('/answer-library','POST',{question:'Which language?',answer:'Java',category:'General',evidence},a.token,201)
+  await json('/answer-library','POST',{question:'Which unsupported tools?',answer:'Java and Kubernetes',category:'General',evidence},a.token,201)
   const job=await json('/jobs','POST',{title:'Synthetic Java Backend Internship',company:'Synthetic Fixture',
     location:'Remote',jobUrl:'https://example.test/jobs/fixture',description:'Graduation year 2027 to 2028. Java backend internship. Build REST APIs.',
     source:'Controlled QA fixture'},a.token,201)
@@ -97,13 +111,16 @@ try {
   await json('/agent/master-resume','PUT',{resumeId:resume.id,version:1},a.token,200)
   await json('/agent/settings','PUT',{mode:'AUTOPILOT',enabled:true,discoveryEnabled:true,
     autoSubmissionEnabled:false,dailyApplicationLimit:1,searchQuery:'java internship',
-    targetRoles:['backend'],targetLocations:[],graduationYear:2028,internshipsOnly:true,discoveryIntervalMinutes:720},a.token,200)
+    targetRoles:['Synthetic Java Backend Internship'],targetLocations:[],graduationYear:2028,internshipsOnly:true,discoveryIntervalMinutes:720},a.token,200)
   const tick=await request('/agent/internal/cardless/tick','POST',{},null,{
     'X-ApplyPilot-Tick':runtime.CARDLESS_TICK_SECRET,'X-ApplyPilot-Invocation':randomBytes(32).toString('hex')})
   if(tick.status!==200) throw new Error('Scheduled tick HTTP '+tick.status)
   const bundles=await json('/bundles?jobId='+job.id,'GET',undefined,a.token,200)
   const bundle=bundles[0]
   if(!bundle || bundle.resumeId!==resume.id || bundle.resumeVersionNumber<=1) throw new Error('Tailored bundle missing')
+  if(!bundle.applicationAnswers?.some(x=>x.answer==='Java') ||
+     bundle.applicationAnswers.some(x=>x.answer==='Java and Kubernetes'))
+    throw new Error('Automatic answer evidence guard failed')
   const tailored=await request('/resumes/'+resume.id+'/versions/'+bundle.resumeVersionNumber+'/download','GET',undefined,a.token)
   const bytes=Buffer.from(await tailored.arrayBuffer())
   if(tailored.status!==200 || bytes.subarray(0,5).toString()!=='%PDF-') throw new Error('Tailored PDF invalid')

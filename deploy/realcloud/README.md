@@ -64,3 +64,18 @@ file contains a single-use recovery link valid for 30 minutes. Deliver it only t
 the verified account owner.
 Real employer submission and live employer form compatibility remain unverified.
 The extension was verified in an isolated Chromium profile against a controlled form.
+
+## Verification
+
+The live two-account test passed registration, document and bundle isolation (404),
+PDF parsing and hash-preserving download, scheduled tailoring, application snapshots,
+dashboard and follow-up retrieval. A public Figma Greenhouse posting imported once
+and was rejected as a duplicate on repeat. A scheduled function delivery refreshed
+the public feed and completed the backend tick. Its daily schedule was restored
+after the test. All temporary accounts were deleted through the account endpoint.
+
+The final authentication build passed login, profile retrieval, uninvited signup
+denial, encrypted database storage and exact PDF download. Eight invalid logins
+returned 401 and the ninth returned 429. The original socket-only limit had
+fragmented across Render ingress peers, so the final build adds shared and
+email-scoped limits. Tests used synthetic accounts only.
