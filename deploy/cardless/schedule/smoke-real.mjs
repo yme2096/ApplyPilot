@@ -107,7 +107,7 @@ try {
   await json('/answer-library','POST',{question:'Which language?',answer:'Java',category:'General',evidence},a.token,201)
   await json('/answer-library','POST',{question:'Which unsupported tools?',answer:'Java and Kubernetes',category:'General',evidence},a.token,201)
   const job=await json('/jobs','POST',{title:'Synthetic Java Backend Internship',company:'Synthetic Fixture',
-    location:'Remote',jobUrl:'https://example.test/jobs/fixture',description:'Graduation year 2027 to 2028. Java backend internship. Build REST APIs.',
+    location:'Remote',jobUrl:'https://boards.greenhouse.io/controlled-fixture/jobs/1',description:'Graduation year 2027 to 2028. Java backend internship. Build REST APIs.',
     source:'Controlled QA fixture'},a.token,201)
   const match=await json('/jobs/'+job.id+'/match','GET',undefined,a.token,200)
   if(match.eligibilityStatus!=='ELIGIBLE') throw new Error('Fixture eligibility not confirmed')
