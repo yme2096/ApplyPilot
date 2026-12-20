@@ -49,4 +49,15 @@ class ApplicationAgentPreferenceTest {
         assertFalse(ApplicationAgentService.matchesPreferences(settings(List.of("Java intern"), List.of(), true),
                 job("JavaScript Intern", "India", "Frontend work.")));
     }
+
+    @Test void respectsLocationAliasesExpiredListingsAndExcludedGraduationYears() {
+        var target = settings(List.of("software engineer"), List.of("Bangalore","Hyderabad","Chennai"),true);
+        assertTrue(ApplicationAgentService.matchesPreferences(target,job("SDE Intern","Bengaluru, India","Java")));
+        assertTrue(ApplicationAgentService.matchesPreferences(target,job("Software Engineer Intern","Chennai","Java")));
+        assertTrue(ApplicationAgentService.matchesPreferences(target,job("Software Engineer Intern","Hyderabad","Java")));
+        assertFalse(ApplicationAgentService.matchesPreferences(target,job("Software Engineer Intern","Hyderabad","Graduating in 2027.")));
+        assertFalse(ApplicationAgentService.matchesPreferences(target,job("Software Engineer","Chennai","Mentor a software intern.")));
+        assertFalse(ApplicationAgentService.matchesPreferences(target,new PublicJobDiscoveryService.PublicJob(
+                "SDE Intern","Fictional","Bangalore","Java","",List.of(),"https://example.test/job","",java.time.Instant.EPOCH)));
+    }
 }

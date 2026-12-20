@@ -102,7 +102,7 @@
 <body>
   <div class="header">
     <b>ApplyPilot Assistant</b>
-    <span style="font-size: 11px; color: #94a3b8;">Phase 3</span>
+    <span style="font-size: 11px; color: #cbd5e1;">Manual submission</span>
   </div>
 
   <div class="content">
@@ -112,13 +112,13 @@
     <div id="auth-section" style="display: none;">
       <div class="card">
         <div style="font-weight: 700; margin-bottom: 6px; font-size: 13px;">Sign In to ApplyPilot</div>
-        <div style="font-size: 11px; color: #64748b; margin-bottom: 12px;">Connect with your local ApplyPilot candidate account. Your session ends when this browser session closes.</div>
+        <div style="font-size: 11px; color: #475569; margin-bottom: 12px;">Connect with your ApplyPilot candidate account. Sign in again after restarting Chrome.</div>
         <form id="login-form">
-          <input type="email" id="login-email" class="input-field" placeholder="you@example.com" required />
-          <input type="password" id="login-pass" class="input-field" placeholder="Password" required />
+          <input type="email" id="login-email" aria-label="Email" autocomplete="username" class="input-field" placeholder="you@example.com" required />
+          <input type="password" id="login-pass" aria-label="Password" autocomplete="current-password" class="input-field" placeholder="Password" required />
           <button type="submit" class="button">Connect Workspace</button>
         </form>
-        <div id="login-error" style="color: #dc2626; font-size: 11px; margin-top: 8px;"></div>
+        <div id="login-error" role="status" style="color: #b91c1c; font-size: 11px; margin-top: 8px;"></div>
       </div>
     </div>
 
@@ -135,22 +135,22 @@
         <div style="font-weight: 700; font-size: 13px; margin-bottom: 4px;" id="job-title">Scanning page...</div>
         <div style="font-size: 11px; color: #64748b; margin-bottom: 12px;" id="ats-info">Checking ATS format...</div>
 
-        <label style="font-size: 11px; font-weight: 600; display: block; margin-bottom: 4px; color: #334155;">Active Application Bundle</label>
+        <label for="bundle-select" style="font-size: 11px; font-weight: 600; display: block; margin-bottom: 4px; color: #334155;">Active Application Bundle</label>
         <select id="bundle-select" class="input-field">
           <option value="">-- Select a READY application bundle --</option>
         </select>
 
         <div id="resume-review-info" style="font-size:10px;color:#64748b;margin:4px 0;"></div>
-        <label class="review-check"><input id="resume-approved" type="checkbox" />I reviewed and approve the selected resume version. Attach this exact version to the detected resume field.</label>
-        <label class="review-check"><input id="legal-confirmed" type="checkbox" />I will personally confirm any legal, work-authorization, sponsorship, or declaration answers before they are filled.</label>
+        <label class="review-check"><input id="resume-approved" type="checkbox" />This employer allows assisted filling. I reviewed the saved answers and approve this resume version.</label>
+        <p class="review-check">Answer legal questions, declarations and consent requests yourself.</p>
 
         <button id="autofill-btn" class="button" disabled>Prepare fields for final review</button>
         <button id="attach-resume-btn" class="button outline" disabled style="width:100%;margin-top:8px;height:34px">Attach approved resume version</button>
-        <label class="review-check" style="margin-top:12px"><input id="submitted-confirmed" type="checkbox" />I manually submitted this application on the employer's website.</label>
+        <label class="review-check" style="margin-top:12px"><input id="submitted-confirmed" type="checkbox" />I personally submitted this exact resume and saved answers and saw the employer's confirmation.</label>
         <button id="submitted-btn" class="button outline" disabled>Record candidate-confirmed submission</button>
       </div>
 
-      <div id="feedback" style="font-size: 11px; margin-top: 6px;"></div>
+      <div id="feedback" role="status" style="font-size: 12px; margin-top: 6px;"></div>
 
       <div class="disclaimer">
         <strong>Candidate Control Guarantee:</strong> ApplyPilot populates verified details and highlights uncertain fields. The final review and application submission are always completed manually by you.

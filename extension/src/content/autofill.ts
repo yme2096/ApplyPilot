@@ -1,6 +1,7 @@
 import { detectAtsForm } from './detector';
 import { mapCandidateFieldsToForm } from './field-mapper';
 import { CandidateProfile, ApplicationBundleData, AutofillResult, MappedFieldAssignment } from '../types';
+import { samePostingScope, supportedUrl } from '../posting';
 
 export function executeAutofill(
   profile: CandidateProfile,
@@ -37,19 +38,6 @@ export function executeAutofill(
 
   const detectedCount = Object.keys(detected.detectedFields).length;
   const unsupportedCount = Math.max(0, detectedCount - filledLabels.length);
-
-  // Record that the candidate entered review. Filling never marks a job as submitted/applied.
-  if (bundle?.id && typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-    try {
-      chrome.runtime.sendMessage({
-        type: 'SYNC_BUNDLE_STATUS',
-        bundleId: bundle.id,
-        status: 'IN_REVIEW'
-      });
-    } catch {
-      // Runtime might be disconnected in fixture tests
-    }
-  }
 
   return {
     filledCount: filledLabels.length,
@@ -113,39 +101,26 @@ export function applyValueToElement(item: MappedFieldAssignment): boolean {
 
   // 3. Radio Buttons
   if (el instanceof HTMLInputElement && el.type === 'radio') {
-    const isBool = typeof item.value === 'boolean';
-    const isYes = item.value === true || String(item.value).toLowerCase() === 'yes';
-
-    // Find sibling radio buttons in same group
+    if (!el.name) return false;
     const form = el.form || el.ownerDocument;
-    const groupRadios = form.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${CSS.escape(el.name)}"]`);
-
-    for (const radio of groupRadios) {
-      const radioLabel = (radio.getAttribute('aria-label') || radio.closest('label')?.textContent || radio.value).trim().toLowerCase();
-
-      if (isBool) {
-        if (isYes && booleanChoice(radioLabel) === true) {
-          radio.checked = true;
-          radio.dispatchEvent(new Event('change', { bubbles: true }));
-          radio.dispatchEvent(new Event('click', { bubbles: true }));
-          applyVisualFeedback(radio, isHigh, item.fieldLabel);
-          return true;
-        }
-        if (!isYes && booleanChoice(radioLabel) === false) {
-          radio.checked = true;
-          radio.dispatchEvent(new Event('change', { bubbles: true }));
-          radio.dispatchEvent(new Event('click', { bubbles: true }));
-          applyVisualFeedback(radio, isHigh, item.fieldLabel);
-          return true;
-        }
-      }
-    }
+    const group = Array.from(form.querySelectorAll<HTMLInputElement>('input[type="radio"]')).filter(r=>r.name===el.name);
+    if (group.some(r=>r.checked)) return false;
+    const matches = group.filter(r => {
+      if (r.disabled || r.closest('[hidden],[aria-hidden="true"]')) return false;
+      const label = (r.getAttribute('aria-label') || r.labels?.[0]?.textContent || r.value).trim().toLowerCase();
+      return typeof item.value === 'boolean' ? booleanChoice(label) === item.value : label === item.value.trim().toLowerCase();
+    });
+    if (matches.length !== 1) return false;
+    matches[0].checked = true;
+    matches[0].dispatchEvent(new Event('change', { bubbles: true }));
+    applyVisualFeedback(matches[0],isHigh,item.fieldLabel);
+    return true;
   }
 
   // 4. Checkboxes
   if (el instanceof HTMLInputElement && el.type === 'checkbox') {
-    const shouldCheck = typeof item.value === 'boolean' ? item.value : String(item.value).toLowerCase() === 'true';
-    el.checked = shouldCheck;
+    if (typeof item.value !== 'boolean') return false;
+    el.checked = item.value;
     el.dispatchEvent(new Event('change', { bubbles: true }));
     applyVisualFeedback(el, isHigh, item.fieldLabel);
     return true;
@@ -191,22 +166,44 @@ function applyVisualFeedback(element: HTMLElement, isHighConfidence: boolean, fi
   element.setAttribute('title', `ApplyPilot: ${fieldLabel} (${isHighConfidence ? 'Mapped from saved profile — review' : 'Needs candidate review'})`);
 }
 
+function challengeVisible(): boolean {
+  const selectors = 'input[type=password],input[autocomplete=one-time-code],iframe[src*="captcha" i],iframe[title*="captcha" i],[id*="captcha" i],[data-sitekey]';
+  return Array.from(document.querySelectorAll(selectors)).some(el => el.getClientRects().length > 0)
+    || /verify (that )?you are human|complete the captcha|enter (your|the) (verification|security) code/i.test(document.body.innerText);
+}
+
+export function submissionConfirmed(doc: Document): boolean {
+  const visible = (el: Element) => Boolean(el.getClientRects().length);
+  if (Array.from(doc.querySelectorAll('form input,form textarea,form select')).some(visible)) return false;
+  return Array.from(doc.querySelectorAll('h1,h2,[role=status],[role=alert]')).filter(visible)
+    .some(el => /^(thank you for (applying|your application)|your application (has been|was) (submitted|received)|application (submitted|received))[.!]?$/i.test(el.textContent?.trim() ?? ''));
+}
+
+function requiredCount(): number {
+  return Array.from(document.querySelectorAll<HTMLInputElement>('input:required,select:required,textarea:required'))
+    .filter(el=>el.getClientRects().length && !el.disabled && !el.validity.valid).length;
+}
+
 // Chrome content script listener
 if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    const blocked = challengeVisible();
+    const confirmed = !blocked && submissionConfirmed(document);
+    const d = detectAtsForm();
+    const detected = d.isApplicationPage && d.ats !== 'generic' && !blocked && !confirmed &&
+      !!supportedUrl(location.href) && Object.keys(d.detectedFields).length>0;
+    if (msg.type !== 'DETECT_PAGE' && (!detected || !samePostingScope(msg.jobUrl ?? msg.bundle?.jobUrl, location.href))) {
+      sendResponse({success:false,error:'Check the exact employer posting and complete any verification prompts before continuing.'});
+      return false;
+    }
     if (msg.type === 'ATTACH_APPROVED_RESUME') {
-      try {
-        const result = attachApprovedResume(msg);
-        sendResponse(result);
-      } catch {
-        sendResponse({ success: false, error: 'The employer form rejected the resume attachment. Attach the approved file manually.' });
-      }
+      verifyAttachment(msg).then(sendResponse).catch(()=>
+        sendResponse({ success: false, error: 'The employer form did not confirm the resume. Review the selected file manually.' }));
       return true;
     }
     if (msg.type === 'DETECT_PAGE') {
-      const d = detectAtsForm();
       sendResponse({
-        detected: d.isApplicationPage,
+        detected, blocked, confirmed, url:supportedUrl(location.href),
         ats: d.ats,
         jobTitle: d.jobTitle,
         company: d.companyName,
@@ -217,10 +214,11 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     }
 
     if (msg.type === 'TRIGGER_AUTOFILL') {
-      const res = executeAutofill(msg.profile, msg.bundle, document, { confirmLegalAnswers: msg.confirmLegalAnswers === true });
+      const res = executeAutofill(msg.profile, msg.bundle, document, { confirmLegalAnswers: false });
       sendResponse({
         success: true,
         filledCount: res.filledCount,
+        missing: requiredCount(),
         uncertainCount: res.uncertainCount,
         fields: res.labels,
         hasResumeUpload: res.resumeFieldDetected,
@@ -229,6 +227,29 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
       return true;
     }
   });
+}
+
+function resumeInput(): HTMLInputElement | undefined {
+  const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]'));
+  const matches = inputs.filter(el => {
+    const label = [el.name,el.id,el.getAttribute('aria-label'),...Array.from(el.labels ?? []).map(l=>l.textContent)].join(' ');
+    return !el.disabled && /resume|\bcv\b|curriculum vitae/i.test(label.replaceAll('_',' ')) &&
+      !/cover[-_ ]?letter|transcript|certificate/i.test(label);
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+async function verifyAttachment(msg: {bytesBase64:string; mimeType:string; filename:string; version:number}) {
+  const input=resumeInput();
+  const result=attachApprovedResume(msg);
+  if (!result.success) return result;
+  const file=input?.files?.[0];
+  if (!file) return {success:false,error:'Check the employer portal to verify your upload.'};
+  const original=Uint8Array.from(atob(msg.bytesBase64),c=>c.charCodeAt(0));
+  const hashes=await Promise.all([crypto.subtle.digest('SHA-256',original),crypto.subtle.digest('SHA-256',await file.arrayBuffer())]);
+  if (input?.files?.[0]!==file || !new Uint8Array(hashes[0]).every((b,i)=>b===new Uint8Array(hashes[1])[i]))
+    return {success:false,error:'The selected file changed. Review your attachment manually.'};
+  return result;
 }
 
 export function attachApprovedResume(msg: { bytes?: ArrayBuffer; bytesBase64?: string; filename?: string; mimeType?: string; version?: number }): { success: boolean; filename?: string; version?: number; error?: string } {
@@ -248,10 +269,11 @@ export function attachApprovedResume(msg: { bytes?: ArrayBuffer; bytesBase64?: s
   if (!['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(msg.mimeType || '')) {
     return { success: false, error: 'Only verified PDF and DOCX resume versions can be attached.' };
   }
-  const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]'));
-  const resumeInputs = inputs.filter((input) => /resume|cv/i.test(`${input.name} ${input.id} ${input.getAttribute('aria-label') || ''} ${input.getAttribute('accept') || ''}`));
-  const input = resumeInputs.length === 1 ? resumeInputs[0] : resumeInputs.length === 0 && inputs.length === 1 ? inputs[0] : undefined;
-  if (!input) return { success: false, error: inputs.length ? 'Resume upload control is ambiguous or unsupported. Attach the file manually.' : 'No supported resume upload control was found on this page.' };
+  const input = resumeInput();
+  if (!input) return { success:false, error:'No unique resume upload control. Attach the file manually.' };
+  const formats=input.accept.split(',').map(f=>f.trim().toLowerCase()).filter(Boolean);
+  if (formats.length && !formats.some(f=>f==='*/*' || f===msg.mimeType || f===(msg.mimeType==='application/pdf'?'.pdf':'.docx')))
+    return {success:false,error:'The approved document type is not accepted by this upload control.'};
   if (input.files?.length) return { success: false, error: 'A file is already selected. ApplyPilot preserved it; review or replace it manually.' };
   const filename = String(msg.filename || `resume-v${msg.version}.${msg.mimeType === 'application/pdf' ? 'pdf' : 'docx'}`).replace(/[\\/\r\n"]/g, '_').slice(0, 120);
   try {

@@ -19,6 +19,54 @@ describe('chat workspace', () => {
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+  it.each([
+    ['Start Autopilot','/agent/start','RUNNING'],
+    ['Pause Autopilot','/agent/pause','PAUSED'],
+  ])('routes %s to the account control only after confirmation', async (text,path,state)=>{
+    post.mockResolvedValue({data:{state}} as any);
+    const user=userEvent.setup(); render(<ChatWorkspace/>);
+    await user.type(screen.getByLabelText('Message ApplyPilot'),text);
+    await user.click(screen.getByRole('button',{name:'Send message'}));
+    expect(post).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button',{name:'Confirm'}));
+    expect(post).toHaveBeenCalledWith(path,{});
+    expect(await screen.findByText(/Autopilot (started|paused)/)).toBeTruthy();
+    expect(stream).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Resume Autopilot','AGENT_RESUME',{state:'RUNNING'}],
+    ['Prepare resumes for eligible jobs','AGENT_PREPARE_ELIGIBLE',{queued:0}],
+  ])('executes confirmed %s using the persistent conversation action',async (text,type,result)=>{
+    post.mockImplementation(async (path:string)=>({data:path==='/conversations'?{id:'thread'}:{result}}) as any);
+    const user=userEvent.setup(); render(<ChatWorkspace/>);
+    await user.type(screen.getByLabelText('Message ApplyPilot'),text);
+    await user.click(screen.getByRole('button',{name:'Send message'}));
+    expect(post).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button',{name:'Confirm'}));
+    expect(post).toHaveBeenCalledWith('/conversations/thread/actions',expect.objectContaining({type,actionKey:expect.any(String)}));
+    expect(stream).not.toHaveBeenCalled();
+  });
+
+  it('filters unknown matches and saves a public listing only on confirmation',async ()=>{
+    const job={title:'Software intern',company:'Example Labs',applicationUrl:'https://jobs.smartrecruiters.com/Example/123',location:'Remote',description:'Java internship',deadlineAt:'2028-01-01T00:00:00Z'};
+    const excluded={...job,title:'Unclear role',applicationUrl:'https://jobs.smartrecruiters.com/Example/456'};
+    post.mockImplementation(async (path:string)=>({data:path==='/jobs/discover/curated'?{
+      search:{source:'Curated boards',jobs:[job,excluded]},matches:{[job.applicationUrl]:{eligibilityStatus:'ELIGIBLE'},[excluded.applicationUrl]:{eligibilityStatus:'UNKNOWN'}}
+    }:{id:'owned-id',...job}}) as any);
+    const user=userEvent.setup(); render(<ChatWorkspace/>);
+    await user.type(screen.getByLabelText('Message ApplyPilot'),'Find eligible internships in Chennai');
+    await user.click(screen.getByRole('button',{name:'Send message'}));
+    expect(post).toHaveBeenCalledWith('/jobs/discover/curated',{role:'software',location:'chennai'});
+    expect(await screen.findByText('Software intern')).toBeTruthy();
+    expect(screen.queryByText('Unclear role')).toBeNull();
+    await user.click(screen.getByRole('button',{name:'Review import'}));
+    expect(post).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button',{name:'Confirm'}));
+    expect(post).toHaveBeenCalledWith('/jobs',expect.objectContaining({jobUrl:job.applicationUrl,source:'Curated boards',deadlineAt:job.deadlineAt}));
+    expect(stream).not.toHaveBeenCalled();
+  });
+
   it('identifies Ollama as private local chat without describing it as Gemini', async () => {
     get.mockImplementation(async (path: string) => path === '/conversations/ai-status'
       ? { data: { provider: 'ollama', available: true, ollamaAvailable: true, geminiAvailable: false } } as any
@@ -154,7 +202,7 @@ describe('chat workspace', () => {
     expect(screen.getByRole('button', { name: 'Confirm skill: Java' })).toBeTruthy();
     expect(post).not.toHaveBeenCalledWith('/profile/records/skills', expect.anything());
     await user.click(screen.getByRole('button', { name: 'Confirm skill: Java' }));
-    expect(post).toHaveBeenCalledWith('/profile/records/skills', { name: 'Java', verified: true, evidence: { sourceType: 'resume', resumeId: 'resume-review', version: 1, excerpt: 'built a sample Java service', confirmedByCandidate: true } });
+    expect(post).toHaveBeenCalledWith('/profile/records/skills', { name: 'Java', verified: true, evidence: 'Candidate-confirmed resume resume-review v1 — built a sample Java service' });
     await user.clear(extracted);
     await user.type(extracted, 'Synthetic candidate built and tested a Java service.');
     await user.click(screen.getByRole('button', { name: 'Save reviewed version' }));

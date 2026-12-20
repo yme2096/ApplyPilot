@@ -26,7 +26,7 @@ app:
   cardless: true
   realcloud: true
   discovery:
-    boards: https://boards.greenhouse.io/stripe,https://boards.greenhouse.io/figma,https://careers.smartrecruiters.com/Visa,https://careers.smartrecruiters.com/SAP
+    boards: https://jobs.lever.co/hevodata,https://jobs.lever.co/Wayground,https://boards.greenhouse.io/enterpret,https://jobs.lever.co/weekdayworks,https://boards.greenhouse.io/stripe,https://boards.greenhouse.io/figma,https://careers.smartrecruiters.com/Visa,https://careers.smartrecruiters.com/SAP
   origin: ${RENDER_EXTERNAL_URL:http://127.0.0.1:18184}
   jwt-secret: ${CARDLESS_JWT_SECRET}
   extension-origin: ${REALCLOUD_EXTENSION_ORIGIN:}

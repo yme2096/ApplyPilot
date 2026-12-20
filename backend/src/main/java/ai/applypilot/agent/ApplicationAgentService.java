@@ -13,7 +13,6 @@ import ai.applypilot.resume.TailorRequest;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -43,6 +42,7 @@ public class ApplicationAgentService {
     private final boolean autopilotGate;
     private final boolean schedulerEnabled;
     private final boolean syntheticOnly;
+    private final java.util.concurrent.atomic.AtomicBoolean workerBusy = new java.util.concurrent.atomic.AtomicBoolean();
     @Value("${app.discovery.boards:}")
     private String discoveryBoards = "";
     @org.springframework.beans.factory.annotation.Autowired
@@ -273,7 +273,7 @@ public class ApplicationAgentService {
           WHERE mode='AUTOPILOT' AND enabled=TRUE AND paused=FALSE AND discovery_enabled=TRUE
             AND (?=FALSE OR EXISTS(SELECT 1 FROM users u WHERE u.id=application_agent_settings.user_id AND lower(u.email) LIKE '%@example.test'))
             AND (next_discovery_at IS NULL OR next_discovery_at<=CURRENT_TIMESTAMP)
-          ORDER BY next_discovery_at NULLS FIRST LIMIT 10
+          ORDER BY next_discovery_at NULLS FIRST LIMIT 10 FOR UPDATE SKIP LOCKED
           """,syntheticOnly);
         for(var row:rows){
             UUID user=(UUID)row.get("user_id");String query=Objects.toString(row.get("search_query"),"java internship");
@@ -293,6 +293,33 @@ public class ApplicationAgentService {
         return processNext(true);
     }
 
+    /** A worker can be between claiming DISCOVER and inserting its PREPARE tasks. */
+    public boolean scheduledWorkPending() {
+        if (!schedulerEnabled) return false;
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS (
+              SELECT 1 FROM application_agent_tasks t
+              JOIN application_agent_settings s ON s.user_id=t.user_id
+              WHERE s.enabled AND NOT s.paused AND s.mode='AUTOPILOT'
+                AND t.task_type IN ('DISCOVER','PREPARE') AND NOT t.cancel_requested
+                AND (t.status='RUNNING' OR
+                  (t.status='QUEUED' AND available_at<=CURRENT_TIMESTAMP + INTERVAL '30 seconds'))
+                AND (?=FALSE OR EXISTS(SELECT 1 FROM users u WHERE u.id=t.user_id AND lower(u.email) LIKE '%@example.test'))
+            )
+            """,Boolean.class,syntheticOnly));
+    }
+
+    /** A crashed final attempt must surface for review instead of remaining RUNNING forever. */
+    public void recoverExpiredAttempts() {
+        jdbc.update("""
+            UPDATE application_agent_tasks t SET status='NEEDS_ATTENTION',lease_until=NULL,
+              last_error_code='ATTEMPTS_EXHAUSTED',updated_at=CURRENT_TIMESTAMP,completed_at=CURRENT_TIMESTAMP
+            WHERE status='RUNNING' AND lease_until<CURRENT_TIMESTAMP AND attempt_count>=max_attempts
+              AND task_type IN ('DISCOVER','PREPARE') AND NOT cancel_requested
+              AND (?=FALSE OR EXISTS(SELECT 1 FROM users u WHERE u.id=t.user_id AND lower(u.email) LIKE '%@example.test'))
+            """,syntheticOnly);
+    }
+
     private boolean processNext(boolean preparationOnly){
         return processNext(preparationOnly,null);
     }
@@ -303,6 +330,13 @@ public class ApplicationAgentService {
     }
 
     private boolean processNext(boolean preparationOnly,UUID owner){
+        // The hosted tick, Spring poller and manual request share one small worker.
+        if (!workerBusy.compareAndSet(false,true)) return false;
+        try { return processClaimedWork(preparationOnly,owner); }
+        finally { workerBusy.set(false); }
+    }
+
+    private boolean processClaimedWork(boolean preparationOnly,UUID owner){
         if(!schedulerEnabled||!resourceBudget.resourcesNormal()||!resourceBudget.canStartBackgroundTask())return false;
         Task task;
         if(preparationOnly) task=claim("PREPARATION_ONLY",owner);
@@ -364,18 +398,25 @@ public class ApplicationAgentService {
         }
         int imported=0,duplicates=0,skipped=0;List<String> ids=new ArrayList<>();
         int retrieved=0;
+        Set<String> activePostings=new HashSet<>();
+        long autoSaved=jobs.countByUserIdAndStatusAndSourceStartingWith(task.userId(),"saved","Agent discovery: ");
         for (var result:results) for(var publicJob:result.jobs()){
             retrieved++;
+            if(result.stale() || publicJob.expired()){skipped++;continue;}
             if(isStopped(task.userId())){cancel(task);return;}
             if(publicJob.applicationUrl()==null||!publicJob.applicationUrl().startsWith("https://")||publicJob.title()==null||publicJob.title().isBlank()){skipped++;continue;}
             if(!matchesPreferences(preferences,publicJob)){skipped++;continue;}
+            activePostings.add(publicJob.applicationUrl());
             if(jobs.findByUserIdAndJobUrl(task.userId(),publicJob.applicationUrl()).isPresent()){duplicates++;continue;}
+            if(imported>=25 || autoSaved+imported>=250){skipped++;continue;}
             var job=new SavedJob(task.userId(),publicJob.title(),publicJob.company(),publicJob.location(),publicJob.applicationUrl(),publicJob.description(),"Agent discovery: "+result.source());
-            job.setRawData(Map.of("sourceUrl",publicJob.sourceUrl(),"retrievedAt",result.retrievedAt().toString(),"stale",result.stale()));
+            job.setDeadlineAt(publicJob.deadlineAt());
+            job.setRawData(Map.of("sourceUrl",publicJob.sourceUrl(),"retrievedAt",result.retrievedAt().toString(),"stale",result.stale(),"tags",publicJob.tags()));
             var skills=JobIngestionService.extractSkills(publicJob.description());
             job.setRequiredSkills(skills.getOrDefault("required",List.of()));job.setPreferredSkills(skills.getOrDefault("preferred",List.of()));
             if(publicJob.postedAt()!=null&&!publicJob.postedAt().isBlank())try{job.setPostedAt(Instant.parse(publicJob.postedAt()));}catch(Exception ignored){}
-            var match=matching.calculateMatch(task.userId(),job.getTitle(),job.getLocation(),job.getDescription());
+            var match=matching.calculateMatch(task.userId(),job);
+            if ("NOT_ELIGIBLE".equals(match.eligibilityStatus())) {skipped++;continue;}
             job.setMatchScore(match.score());
             try{
                 SavedJob saved=jobs.save(job);ids.add(saved.getId().toString());imported++;
@@ -388,18 +429,22 @@ public class ApplicationAgentService {
                           AND NOT EXISTS(SELECT 1 FROM in_app_notifications WHERE user_id=? AND kind='NEW_JOB' AND body=?)
                         """,task.userId(),body,task.userId(),task.userId(),body);
                 }
-            }catch(DuplicateKeyException race){duplicates++;}
+            }catch(org.springframework.dao.DataIntegrityViolationException race){
+                if(jobs.findByUserIdAndJobUrl(task.userId(),publicJob.applicationUrl()).isEmpty())throw race;
+                duplicates++;
+            }
         }
-        enqueueEligiblePreparations(task.userId());
+        enqueueEligiblePreparations(task.userId(),activePostings);
         complete(task,Map.of("retrieved",retrieved,"imported",imported,"duplicates",duplicates,"skipped",skipped,
             "jobIds",ids,"sources",results.stream().map(PublicJobDiscoveryService.SearchResult::sourceUrl).toList(),
-            "stale",results.stream().anyMatch(PublicJobDiscoveryService.SearchResult::stale)));
+            "stale",results.stream().anyMatch(PublicJobDiscoveryService.SearchResult::stale),
+            "savedLimitReached",autoSaved+imported>=250));
     }
 
     /** Queue only confirmed eligible jobs for an opted-in account with an explicitly chosen master. */
-    private void enqueueEligiblePreparations(UUID user) {
+    private void enqueueEligiblePreparations(UUID user, Set<String> activePostings) {
         new org.springframework.transaction.support.TransactionTemplate(transactionManager)
-            .executeWithoutResult(status -> enqueueEligibleInTransaction(user));
+            .executeWithoutResult(status -> enqueueEligibleInTransaction(user,activePostings));
     }
 
     /** Candidate-confirmed bulk preparation uses the same limits and eligibility gates as scheduling. */
@@ -410,10 +455,10 @@ public class ApplicationAgentService {
                 settings.dailyApplicationLimit()<=0 || isStopped(user) || master(user).isEmpty())
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Select a master resume and enable Autopilot with a daily preparation limit first.");
-        return enqueueEligibleInTransaction(user);
+        return enqueueEligibleInTransaction(user,null);
     }
 
-    private int enqueueEligibleInTransaction(UUID user) {
+    private int enqueueEligibleInTransaction(UUID user, Set<String> activePostings) {
         Settings settings = getSettings(user);
         if (!autopilotGate || !"AUTOPILOT".equals(settings.mode()) || !settings.enabled() ||
                 settings.dailyApplicationLimit() <= 0 || isStopped(user)) return 0;
@@ -428,17 +473,21 @@ public class ApplicationAgentService {
                 AND idempotency_key LIKE 'auto:%' AND created_at >= date_trunc('day',now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'
                 """, Integer.class,user)).orElse(0);
             int queued=0;
-            for (var job : jobs.findAllByUserIdAndStatusOrderBySavedAtDesc(user,"saved")) {
+            for (var job : jobs.findPreparationCandidates(user)) {
                 if (used >= settings.dailyApplicationLimit() || isStopped(user)) break;
+                if (activePostings!=null && Objects.toString(job.getSource(),"").startsWith("Agent discovery: ") &&
+                        !activePostings.contains(job.getJobUrl())) continue;
+                List<String> tags = job.getRawData().get("tags") instanceof List<?> values ?
+                        values.stream().filter(String.class::isInstance).map(String.class::cast).toList() : List.of();
                 if (!matchesPreferences(settings, new PublicJobDiscoveryService.PublicJob(
                         job.getTitle(), Objects.toString(job.getCompany(),""), job.getLocation(),
-                        job.getDescription(), "", List.of(), job.getJobUrl(), ""))) continue;
+                        job.getDescription(), "", tags, job.getJobUrl(), "",job.getDeadlineAt()))) continue;
                 if (bundleRepo.findFirstByUserIdAndJobIdOrderByCreatedAtDesc(user,job.getId()).isPresent()) continue;
                 String key = "auto:" + job.getId();
                 if (Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT EXISTS(SELECT 1 FROM application_agent_tasks WHERE user_id=? AND task_type='PREPARE' AND idempotency_key=?)
                     """,Boolean.class,user,key))) continue;
-                if (!"ELIGIBLE".equals(matching.calculateMatch(user,job.getTitle(),job.getLocation(),job.getDescription()).eligibilityStatus())) continue;
+                if (!"ELIGIBLE".equals(matching.calculateMatch(user,job).eligibilityStatus())) continue;
                 enqueue(user,"PREPARE",key,Map.of("jobId",job.getId().toString(),"resumeId",source.resumeId().toString(),"resumeVersion",source.version()));
                 used++; queued++;
             }
@@ -450,13 +499,13 @@ public class ApplicationAgentService {
         String title=Objects.toString(job.title(),"").toLowerCase(Locale.ROOT);
         String description=Objects.toString(job.description(),"").toLowerCase(Locale.ROOT);
         String location=Objects.toString(job.location(),"").toLowerCase(Locale.ROOT);
-        String combined=title+" "+description;
+        if(job.expired() || JobMatchService.excludesGraduationYear(title,description,settings.graduationYear()))return false;
+        String combined=title+" "+String.join(" ",job.tags())+" "+description;
         if(!settings.targetRoles().isEmpty()&&settings.targetRoles().stream()
                 .noneMatch(role -> roleMatches(role,combined)))return false;
         if(!settings.targetLocations().isEmpty()&&settings.targetLocations().stream()
-                .map(v->v.toLowerCase(Locale.ROOT)).noneMatch(location::contains))return false;
-        return !settings.internshipsOnly()||combined.matches("(?s).*(?<![a-z])intern(?:ship)?(?![a-z]).*")
-                ||combined.contains("co-op")||combined.contains("co op");
+                .noneMatch(v->PublicJobDiscoveryService.locationMatches(location,v)))return false;
+        return !settings.internshipsOnly()||PublicJobDiscoveryService.internship(job);
     }
 
     private static boolean roleMatches(String role,String text) {
@@ -466,7 +515,9 @@ public class ApplicationAgentService {
 
     private static Set<String> roleTokens(String text) {
         Set<String> tokens=new HashSet<>();
-        for (String word:Objects.toString(text,"").toLowerCase(Locale.ROOT).split("[^a-z0-9]+")) {
+        for (String word:Objects.toString(text,"").toLowerCase(Locale.ROOT)
+                .replaceAll("\\bback[ -]end\\b","backend").replaceAll("\\bfullstack\\b","full stack")
+                .replaceAll("\\b(?:sde|swe)\\b","software engineer").split("[^a-z0-9]+")) {
             String normalized=switch(word) {
                 case "engineering", "engineers" -> "engineer";
                 case "development", "developers" -> "developer";
@@ -485,7 +536,7 @@ public class ApplicationAgentService {
         var job=jobs.findByIdAndUserId(jobId,task.userId()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Job not found."));
         var prior=bundleRepo.findFirstByUserIdAndJobIdOrderByCreatedAtDesc(task.userId(),jobId);
         if(prior.isPresent()){complete(task,Map.of("bundleId",prior.get().getId().toString(),"duplicatePrevented",true));return;}
-        var eligibility=matching.calculateMatch(task.userId(),job.getTitle(),job.getLocation(),job.getDescription());
+        var eligibility=matching.calculateMatch(task.userId(),job);
         if(!"ELIGIBLE".equals(eligibility.eligibilityStatus())){
             needsAttention(task,"ELIGIBILITY_NOT_CONFIRMED",Map.of("eligibility",eligibility.eligibilityStatus(),"reasons",eligibility.eligibilityReasons()));return;
         }

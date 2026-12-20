@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {api} from '../api';
 import {Check,LoaderCircle,Save,ShieldCheck,Download,Sparkles,Eye,Edit3,Wand2} from 'lucide-react';
 
@@ -12,7 +12,7 @@ type Version={
 };
 type CertOption={id:string;name:string;issuer:string|null;expirationStatus:string};
 
-export default function ResumeVersions({resumes}:{resumes:Resume[]}){
+export default function ResumeVersions({resumes,targetJob}:{resumes:Resume[];targetJob?:{title:string;company:string|null;description:string|null}|null}){
   const [id,setId]=useState('');
   const [versions,setVersions]=useState<Version[]>([]);
   const [selected,setSelected]=useState<Version|null>(null);
@@ -23,20 +23,23 @@ export default function ResumeVersions({resumes}:{resumes:Resume[]}){
   const [message,setMessage]=useState('');
 
   // Tailoring state
-  const [targetRole,setTargetRole]=useState('');
-  const [jobDescription,setJobDescription]=useState('');
+  const [targetRole,setTargetRole]=useState(targetJob ? [targetJob.title,targetJob.company].filter(Boolean).join(' at ').slice(0,200) : '');
+  const [jobDescription,setJobDescription]=useState(targetJob?.description?.slice(0,10000) ?? '');
   const [viewMode,setViewMode]=useState<'edit'|'preview'>('edit');
-  const [showTailor,setShowTailor]=useState(false);
+  const [showTailor,setShowTailor]=useState(Boolean(targetJob));
   const [certifications,setCertifications]=useState<CertOption[]>([]);
   const [selectedCertifications,setSelectedCertifications]=useState<string[]>([]);
 
   useEffect(()=>{if(!id&&resumes.length)setId(resumes[0].id);},[resumes]);
   useEffect(()=>{void api.get('/certifications').then(res=>setCertifications(res.data)).catch(()=>setCertifications([]));},[]);
 
+  const requestId=useRef(0);
   const load=async(resumeId:string)=>{
+    const request=++requestId.current;
     if(!resumeId)return;
     try{
       const {data:vList}=await api.get(`/resumes/${resumeId}/versions`);
+      if(request!==requestId.current)return;
       setVersions(vList);
       if(vList.length){
         setSelected(vList[0]);
@@ -144,7 +147,7 @@ export default function ResumeVersions({resumes}:{resumes:Resume[]}){
       <div style={{display:'flex',gap:'12px',flexWrap:'wrap',alignItems:'flex-end',marginBottom:'12px'}}>
         <label className="review-label" style={{flex:1,minWidth:'180px',margin:0}}>
           Resume
-          <select value={id} onChange={e=>setId(e.target.value)}>
+          <select value={id} disabled={busy} onChange={e=>{setVersions([]);setSelected(null);setId(e.target.value);}}>
             {resumes.map(r=><option value={r.id} key={r.id}>{r.filename}</option>)}
           </select>
         </label>

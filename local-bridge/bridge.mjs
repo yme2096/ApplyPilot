@@ -1,5 +1,7 @@
 import { chromium } from 'playwright'
-import { mkdir, readFile, writeFile, rename, open, unlink } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { acquireLock, lockState, recoverQueue, pendingBundles } from './control.mjs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { dpapi } from './dpapi.mjs'
@@ -17,6 +19,7 @@ const queueFile = join(home, 'queue.json')
 const mapper = await readFile(new URL('./form-mapper.js', import.meta.url), 'utf8')
 let access
 let accountEmail
+let owner
 let activeContext
 const permitted = createPortalPolicy()
 
@@ -30,7 +33,11 @@ async function api(path, method = 'GET', data, authenticated = true) {
       ...(data ? {body:JSON.stringify(data)} : {}), signal:AbortSignal.timeout(180000) })
   let response = await send()
   if (response.status === 401 && authenticated && access) { await restore(); response = await send() }
-  if (!response.ok) throw new Error('ApplyPilot request failed (HTTP ' + response.status + ').')
+  if (!response.ok) {
+    if (response.status===401 || response.status===403) throw new Error('Sign in again using the login command (HTTP '+response.status+').')
+    if (response.status===429) throw new Error('Rate limit reached. Wait before retrying.')
+    throw new Error('ApplyPilot request failed (HTTP ' + response.status + '). Check your connection and the status command.')
+  }
   return response
 }
 let refreshing
@@ -47,6 +54,8 @@ async function restoreSession() {
   if (!session.accessToken || !session.refreshToken) throw new Error('Invalid session response. Run login again.')
   access = session.accessToken
   accountEmail = session.email || stored.email
+  if (!accountEmail) throw new Error('This session has no account identity. Sign in again.')
+  owner = createHash('sha256').update(accountEmail.trim().toLowerCase()).digest('hex')
   await saveSession(session.refreshToken, accountEmail)
 }
 async function queue() {
@@ -59,16 +68,9 @@ async function saveQueue(items) {
   await writeFile(queueFile + '.tmp', JSON.stringify(items,null,2), {mode:0o600})
   await rename(queueFile + '.tmp', queueFile)
 }
-async function acquireLock() {
-  const path = join(home,'bridge.lock')
-  try {
-    const lock = await open(path,'wx',0o600)
-    await lock.writeFile(String(process.pid)); await lock.close()
-    return async () => { await unlink(path).catch(()=>{}) }
-  } catch (error) {
-    if (error.code === 'EEXIST') throw new Error('Bridge already running or interrupted. Close it first; see the recovery instructions.')
-    throw error
-  }
+async function pending() {
+  const [bundles,history]=await Promise.all(['/bundles','/applications'].map(async path=>(await api(path)).json()))
+  return pendingBundles(bundles,history).filter(reviewable)
 }
 async function ask(question, secret = false) {
   if (!process.stdin.isTTY) throw new Error('An interactive terminal is required.')
@@ -81,7 +83,7 @@ async function ask(question, secret = false) {
 async function bundleById(id) {
   if (!/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(id ?? '')) throw new Error('Provide a bundle UUID.')
   const bundle = await (await api('/bundles/' + id)).json()
-  if (!reviewable(bundle)) throw new Error('Bundle must be READY with a supported URL and exact PDF version.')
+  if (!reviewable(bundle)) throw new Error('Bundle must be READY or IN_REVIEW with a supported URL and exact PDF version.')
   return bundle
 }
 async function profile() {
@@ -99,6 +101,8 @@ async function review(id, authorization) {
   if (!(await (await api('/agent/bridge-state')).json()).reviewAllowed)
     throw new Error('ApplyPilot is paused or stopped. Resume it before reviewing.')
   const bundle = await bundleById(id)
+  if (authorization?.id !== id || authorization.owner !== owner || !(await pending()).some(b=>b.id===id))
+    throw new Error('This review is no longer authorized. Check the pending bundle and history.')
   if (supportedUrl(bundle.jobUrl) !== authorization?.url || bundle.resumeId !== authorization.resumeId ||
       bundle.resumeVersionNumber !== authorization.version || reviewFingerprint(bundle) !== authorization.fingerprint)
     throw new Error('The authorized posting or resume changed. Reauthorize this bundle.')
@@ -111,7 +115,7 @@ async function review(id, authorization) {
   const target = new URL(supportedUrl(bundle.jobUrl))
   await permitted(target.href)
   // Use the posting's own page. The candidate can navigate to the application form.
-  const context = await chromium.launchPersistentContext(join(home,'chrome-profile'),
+  const context = await chromium.launchPersistentContext(join(home,'chrome-profile-'+owner),
     { channel:'chrome', headless:false, acceptDownloads:false })
   activeContext = context
   try {
@@ -133,10 +137,12 @@ async function review(id, authorization) {
         console.log('ApplyPilot is paused or stopped. Nothing was filled.'); return
       }
       const fresh = await bundleById(id)
-      if (exactResumePath(fresh) !== exactResumePath(bundle) || supportedUrl(fresh.jobUrl) !== target.href ||
+      if (!(await pending()).some(b=>b.id===id) || exactResumePath(fresh) !== exactResumePath(bundle) || supportedUrl(fresh.jobUrl) !== target.href ||
           reviewFingerprint(fresh) !== authorization.fingerprint)
         throw new Error('The approved bundle changed. Close and queue it again.')
-      const result = await fillAndAttach(page,mapper,candidate,fresh,bytes,bundle.resumeVersionNumber)
+      if (!samePostingScope(target.href,page.url()) || await needsIntervention(page))
+        throw new Error('The portal changed during review. Recheck the posting and any verification prompts.')
+      const result = await fillAndAttach(page,mapper,candidate,fresh,bytes,bundle.resumeVersionNumber,target.href)
       if (!result.detected) { console.log('Application form not detected. Navigate manually and retry.'); return }
       console.log('Fields filled:',result.filled,'; uncertain:',result.uncertain,'; unsupported:',result.unsupported)
       console.log(result.attached ? 'Exact approved PDF attached; SHA-256 verified.' :
@@ -164,11 +170,14 @@ async function review(id, authorization) {
         }
         if (await ask('Type I SUBMITTED to confirm the saved answers and attached PDF match your submission: ') !== 'I SUBMITTED') continue
         const fresh = await bundleById(id)
-        if (reviewFingerprint(fresh) !== authorization.fingerprint || exactResumePath(fresh) !== exactResumePath(lastFilled))
+        if (!samePostingScope(target.href,page.url()) || !await hasConfirmation(page) || await needsIntervention(page) ||
+            supportedUrl(fresh.jobUrl)!==target.href || reviewFingerprint(fresh) !== authorization.fingerprint || exactResumePath(fresh) !== exactResumePath(lastFilled))
           throw new Error('The bundle changed. Verify the submitted record manually in ApplyPilot.')
-        await api('/applications/confirm-bundle','POST',{bundleId:id,resumeId:lastFilled.resumeId,
+        const saved = await (await api('/applications/confirm-bundle','POST',{bundleId:id,resumeId:lastFilled.resumeId,
           resumeVersionNumber:lastFilled.resumeVersionNumber,answerSnapshot:lastFilled.applicationAnswers,
-          certificationsSnapshot:lastFilled.certificationsSnapshot,candidateConfirmed:true})
+          certificationsSnapshot:lastFilled.certificationsSnapshot,candidateConfirmed:true})).json()
+        if (saved.status!=='APPLIED' || saved.resume_id!==lastFilled.resumeId || saved.resume_version_number!==lastFilled.resumeVersionNumber)
+          throw new Error('Check application history manually. Do not resubmit.')
         console.log('Candidate-confirmed application and exact snapshot recorded.'); return true
       }
       await fillCurrentPage()
@@ -178,18 +187,18 @@ async function review(id, authorization) {
 }
 
 async function runQueue() {
-  const items = await queue()
-  // An interrupted window may already have been used. Never reopen it automatically.
-  for (const item of items) if (item.state === 'OPEN') item.state = 'ATTENTION'
+  const items = recoverQueue(await queue())
   await saveQueue(items)
-  for (const item of items.filter(x=>x.state === 'QUEUED')) {
+  for (const item of items.filter(x=>x.state === 'QUEUED' && (!x.owner || x.owner===owner))) {
     if (!(await (await api('/agent/bridge-state')).json()).reviewAllowed) {
       console.log('ApplyPilot is paused or stopped. Queue remains pending.'); return
     }
-    if (item.authorized !== true) { item.state = 'ATTENTION'; await saveQueue(items); continue }
+    if (item.authorized !== true || !item.approval) { item.state = 'ATTENTION'; await saveQueue(items); continue }
     item.state = 'OPEN'; await saveQueue(items)
-    try { item.state = await review(item.id,item.scope) ? 'CONFIRMED' : 'ATTENTION' }
-    catch (error) { item.state = 'ATTENTION'; console.log(error.message) }
+    try { item.state = await review(item.id,JSON.parse(dpapi(item.approval,true))) ? 'CONFIRMED' : 'ATTENTION' }
+    catch (error) { item.state = 'ATTENTION'; console.log(error.message.split('\n')[0]) }
+    item.authorized=false
+    delete item.approval
     await saveQueue(items)
   }
 }
@@ -198,7 +207,7 @@ async function watchQueue() {
     try {
       const allowed = (await (await api('/agent/bridge-state')).json()).reviewAllowed
       if (allowed) {
-        const ready = await (await api('/bundles?status=READY')).json()
+        const ready = await pending()
         const items = await queue()
         const unreviewed = ready.filter(reviewable).filter(b=>!items.some(x=>x.id === b.id))
         if (unreviewed.length) console.log(unreviewed.length,'new READY bundles await per-posting authorization; use enqueue.')
@@ -212,12 +221,28 @@ async function watchQueue() {
 
 async function main() {
   const [command,id] = process.argv.slice(2)
+  if (command==='status') {
+    console.log('Bridge:',await lockState(home))
+    const items=recoverQueue(await queue())
+    console.log('Local queue:',items.filter(i=>i.state==='QUEUED').length,'pending,',items.filter(i=>i.state==='ATTENTION').length,'need review.')
+    const session = await readFile(sessionFile,'utf8').catch(()=>null)
+    if (session) {
+      const data=JSON.parse(dpapi(session,true))
+      if (!data.refreshToken) throw new Error('Session unreadable. Sign in again.')
+      console.log('Windows session readable. Use list to verify cloud sign-in and pending jobs.')
+    } else console.log('No saved session. Use login to connect.')
+    const response=await api('/health','GET',undefined,false)
+    if ((await response.json()).status!=='UP') throw new Error('Cloud is not ready. Retry in a minute.')
+    console.log('Cloud health UP (HTTP '+response.status+').')
+    return
+  }
   if (command === 'login') {
     const email = await ask('Email: ')
     const password = await ask('Password: ',true)
     const session = await (await api('/auth/login','POST',{email,password},false)).json()
     if (!session.accessToken || !session.refreshToken) throw new Error('Invalid login response.')
-    await saveSession(session.refreshToken, session.email)
+    await saveSession(session.refreshToken, session.email || email)
+    await writeFile(join(home,'review-enabled'),'false',{mode:0o600})
     console.log('Session saved with Windows user protection.'); return
   }
   if (command === 'forget') {
@@ -233,8 +258,13 @@ async function main() {
   }
   await restore()
   if (command === 'list') {
-    const bundles = await (await api('/bundles?status=READY')).json()
-    for (const b of bundles.filter(reviewable)) console.log(b.id, b.company, b.jobTitle)
+    const bundles = await pending()
+    const items = recoverQueue(await queue())
+    console.log(bundles.length,'supported pending bundles. Review each exact posting before using enqueue.')
+    for (const b of bundles) {
+      const state=items.find(item=>item.id===b.id)?.state || 'AVAILABLE'
+      console.log(b.id,state,String(b.company+' '+b.jobTitle).replace(/[\x00-\x1f\x7f-\x9f]/g,' '),supportedUrl(b.jobUrl))
+    }
     return
   }
   if (command === 'verify') {
@@ -251,15 +281,18 @@ async function main() {
   if (command === 'enqueue') {
     const bundle = await bundleById(id)
     await permitted(bundle.jobUrl)
-    const host = new URL(supportedUrl(bundle.jobUrl)).hostname
-    if (await ask('Confirm this employer permits review-only automation. Type ALLOW ' + id + ' for ' + host + ': ') !== 'ALLOW ' + id) return
-    const items = await queue()
+    if (!(await pending()).some(b=>b.id===id)) throw new Error('Check the submitted history. This bundle is unavailable.')
+    const items = recoverQueue(await queue())
     if (items.some(x=>x.id === id && x.state !== 'ATTENTION')) throw new Error('Bundle already queued or reviewed.')
     const previous = items.find(x=>x.id === id)
-    const scope = {url:supportedUrl(bundle.jobUrl),resumeId:bundle.resumeId,version:bundle.resumeVersionNumber,
+    const scope = {id,owner,url:supportedUrl(bundle.jobUrl),resumeId:bundle.resumeId,version:bundle.resumeVersionNumber,
       fingerprint:reviewFingerprint(bundle)}
-    if (previous) { previous.state = 'QUEUED'; previous.authorized = true; previous.scope = scope }
-    else items.push({id,state:'QUEUED',authorized:true,scope})
+    if (previous) console.log('Check the employer portal and history first. A prior review may already have been submitted.')
+    console.log('Review-only assistance for',scope.url,'with resume v'+scope.version)
+    if (await ask('Confirm permission and no previous submission. Type ALLOW ' + id + ': ') !== 'ALLOW ' + id) return
+    const item={id,owner,state:'QUEUED',authorized:true,approval:dpapi(JSON.stringify(scope))}
+    if (previous) items[items.indexOf(previous)]=item
+    else items.push(item)
     await saveQueue(items); console.log('Queued for candidate review.'); return
   }
   if (command === 'run') {
@@ -271,7 +304,7 @@ async function main() {
     await writeFile(join(home,'review-enabled'),'true',{mode:0o600})
     await watchQueue()
   }
-  if (command === 'resume') {
+  if (command === 'resume' || command === 'restart') {
     const enabled = await readFile(join(home,'review-enabled'),'utf8').catch(()=> 'false')
     if (enabled.trim() === 'true') await watchQueue()
     else await runQueue()
@@ -281,7 +314,7 @@ async function main() {
 }
 let release
 try {
-  release = await acquireLock()
+  if (process.argv[2]!=='status') release = await acquireLock(home)
   const stop = async () => {
     if (activeContext) await activeContext.close().catch(()=>{})
     if (release) await release()
@@ -290,5 +323,10 @@ try {
   process.once('SIGINT',stop); process.once('SIGTERM',stop)
   await main()
 }
-catch (error) { console.error(error.message); process.exitCode=1 }
+catch (error) {
+  console.error(error.name==='TimeoutError' || error.message==='fetch failed'
+    ? 'ApplyPilot could not connect. Check your internet connection, run status, then retry.'
+    : error.message.split('\n')[0])
+  process.exitCode=1
+}
 finally { if (release) await release() }

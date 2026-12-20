@@ -2,6 +2,39 @@
 (function() {
   'use strict';
 
+  // Only allow a public posting. Never send profile data to a search page or tracking link.
+function supportedUrl(value                    )                {
+  try {
+    const url = new URL(value ?? '');
+    if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+        /%(?:2f|5c|00)/i.test(url.pathname)) return null;
+    const host = url.hostname;
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (host === 'boards.greenhouse.io' || host === 'job-boards.greenhouse.io') {
+      const match = url.pathname.match(/^\/[^/]+\/jobs\/(\d+)(?:\/|$)/);
+      if (!match || url.searchParams.getAll('gh_jid').some(id => id !== match[1])) return null;
+    } else if (['jobs.lever.co','jobs.ashbyhq.com','jobs.smartrecruiters.com'].includes(host)) {
+      if (parts.length < 2 || /^(jobs|search|careers)$/i.test(parts[1])) return null;
+    } else if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.myworkdayjobs\.com$/.test(host) ||
+               !/\/job\/[^/]+/i.test(url.pathname)) return null;
+    url.hash = '';
+    url.search = '';
+    return url.href;
+  } catch { return null; }
+}
+
+function samePostingScope(original                    , current                    )          {
+  const a = supportedUrl(original), b = supportedUrl(current);
+  if (!a || !b) return false;
+  const canonical = (value        ) => {
+    const url = new URL(value);
+    if (url.hostname === 'boards.greenhouse.io') url.hostname = 'job-boards.greenhouse.io';
+    return url.origin + url.pathname.replace(/\/(apply|application)\/?$/i,'').replace(/\/$/,'');
+  };
+  const base = canonical(a), candidate = canonical(b);
+  return candidate === base || candidate.startsWith(base + '/');
+}
+
   // --- DETECTOR MODULE ---
 
 
@@ -121,7 +154,8 @@ function catalogFields(container             )                                  
     if (['hidden', 'password', 'submit', 'button', 'reset', 'search'].includes(type)) {
       return;
     }
-    if (input.disabled || ('readOnly' in input && input.readOnly)) {
+    if (input.disabled || ('readOnly' in input && input.readOnly) || input.closest('[hidden],[inert],[aria-hidden="true"]') ||
+        input.matches(':disabled') || (typeof input.checkVisibility === 'function' && !input.checkVisibility({checkVisibilityCSS:true,checkOpacity:true}))) {
       return;
     }
 
@@ -165,6 +199,10 @@ function catalogFields(container             )                                  
 }
 
 function resolveLabelText(element             )         {
+  if (element instanceof HTMLInputElement && element.type === 'radio') {
+    const legend=element.closest('fieldset')?.querySelector('legend');
+    if (legend?.textContent) return cleanLabel(legend.textContent);
+  }
   // 1. Label by 'for' attribute matching element id
   if (element.id && typeof document !== 'undefined') {
     const labelFor = Array.from(element.ownerDocument.querySelectorAll('label')).find((label) => label.htmlFor === element.id);
@@ -197,7 +235,8 @@ function resolveLabelText(element             )         {
   // 5. Preceding sibling or parent container label (e.g. .field-label, dt, legend)
   const container = element.closest('.field, .form-group, .input-group, div, fieldset');
   if (container) {
-    const label = container.querySelector('label, .field-label, legend, dt');
+    const label = container.querySelectorAll('input,textarea,select').length === 1
+      ? container.querySelector('label, .field-label, legend, dt') : null;
     if (label && label.textContent) {
       return cleanLabel(label.textContent);
     }
@@ -222,6 +261,11 @@ function cleanLabel(text        )         {
 
   // --- FIELD MAPPER MODULE ---
 
+
+const sensitive = /\b(work authori[sz]ation|authori[sz]ed to work|legally authori[sz]ed|right to work|sponsorship|sponsor|citizenship|visa|criminal history|background check|terms and conditions|attest|certify|declaration|agree|consent|acknowledge|signature|disability|gender|ethnicity|race|veteran|privacy policy|age|nationality)\b/i;
+function fieldText(field                   )         {
+  return [field.resolvedLabel,field.name,field.id,field.placeholder,field.ariaLabel].filter(Boolean).join(' ').replace(/[_-]/g,' ').toLowerCase();
+}
 
 function mapCandidateFieldsToForm(
   detectedFields                                   ,
@@ -386,12 +430,12 @@ function mapCandidateFieldsToForm(
   for (const [, field] of Object.entries(detectedFields)) {
     if (assignedElements.has(field.element)) continue;
 
-    const queryKey = [field.resolvedLabel, field.name, field.id, field.placeholder, field.ariaLabel]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
-    const legalOrWorkAuthorization = /\b(work authorization|authorized to work|legally authorized|sponsorship|sponsor|citizenship|visa|criminal history|background check|terms and conditions|attest|certify|declaration)\b/.test(queryKey);
+    const queryKey = fieldText(field);
+    const legalOrWorkAuthorization = sensitive.test(queryKey);
     if (legalOrWorkAuthorization && !options.confirmLegalAnswers) continue;
+    if (/\b(reference|referrer|referral|emergency|manager|guardian|parent|supervisor|recruiter|former name|previous name|preferred name|middle name)\b/.test(queryKey)) continue;
+    // Screening questions require an exact saved answer, even if a skill or contact word occurs in them.
+    if (!legalOrWorkAuthorization && (field.resolvedLabel.includes('?') || /^(please (describe|explain)|why|how|what|when|where|are you|do you|can you|will you|tell us)\b/i.test(field.resolvedLabel))) continue;
 
     // Check specific rules first
     for (const rule of rules) {
@@ -400,7 +444,10 @@ function mapCandidateFieldsToForm(
       const hasNegative = rule.negativeAliases?.some((neg) => queryKey.includes(neg));
       if (hasNegative) continue;
 
-      const matches = rule.aliases.some((alias) => queryKey.includes(alias));
+      const matches = rule.aliases.some((alias) =>
+        alias === 'name' || alias === 'url'
+          ? [field.resolvedLabel || field.name || field.id].some(v => v.trim().toLowerCase() === alias)
+          : queryKey.includes(alias));
       if (matches) {
         const val = rule.getValue();
         if (val !== null && val !== undefined && val !== '') {
@@ -423,11 +470,11 @@ function mapCandidateFieldsToForm(
   if (bundle?.applicationAnswers && bundle.applicationAnswers.length > 0) {
     for (const qa of bundle.applicationAnswers) {
       if (!qa.question || !qa.answer) continue;
-      const sensitiveQuestion = /\b(work authorization|authorized to work|legally authorized|sponsorship|sponsor|citizenship|visa|criminal history|background check|terms and conditions|attest|certify|declaration)\b/i.test(qa.question);
+      const sensitiveQuestion = sensitive.test(qa.question);
       if (sensitiveQuestion && !options.confirmLegalAnswers) continue;
       for (const [, field] of Object.entries(detectedFields)) {
-        if (assignedElements.has(field.element)) continue;
-        const normalizeQuestion = (value        ) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        if (assignedElements.has(field.element) || (!options.confirmLegalAnswers && sensitive.test(fieldText(field)))) continue;
+        const normalizeQuestion = (value        ) => value.toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim();
         const question = normalizeQuestion(qa.question);
         const labels = [field.resolvedLabel, field.ariaLabel].filter(Boolean).map(normalizeQuestion);
         if (question && labels.includes(question)) {
@@ -450,7 +497,7 @@ function mapCandidateFieldsToForm(
   if (bundle?.coverLetterText) {
     for (const [, field] of Object.entries(detectedFields)) {
       if (assignedElements.has(field.element)) continue;
-      if (field.tag !== 'textarea') continue;
+      if (field.tag !== 'textarea' || sensitive.test(fieldText(field))) continue;
 
       const queryKey = [field.resolvedLabel, field.name, field.id, field.placeholder]
         .filter(Boolean)
@@ -483,6 +530,7 @@ function isHighConfidence(field                   , aliases          )          
 
 
   // --- AUTOFILL ENGINE ---
+
 
 
 
@@ -522,19 +570,6 @@ function executeAutofill(
 
   const detectedCount = Object.keys(detected.detectedFields).length;
   const unsupportedCount = Math.max(0, detectedCount - filledLabels.length);
-
-  // Record that the candidate entered review. Filling never marks a job as submitted/applied.
-  if (bundle?.id && typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-    try {
-      chrome.runtime.sendMessage({
-        type: 'SYNC_BUNDLE_STATUS',
-        bundleId: bundle.id,
-        status: 'IN_REVIEW'
-      });
-    } catch {
-      // Runtime might be disconnected in fixture tests
-    }
-  }
 
   return {
     filledCount: filledLabels.length,
@@ -598,39 +633,26 @@ function applyValueToElement(item                       )          {
 
   // 3. Radio Buttons
   if (el instanceof HTMLInputElement && el.type === 'radio') {
-    const isBool = typeof item.value === 'boolean';
-    const isYes = item.value === true || String(item.value).toLowerCase() === 'yes';
-
-    // Find sibling radio buttons in same group
+    if (!el.name) return false;
     const form = el.form || el.ownerDocument;
-    const groupRadios = form.querySelectorAll                  (`input[type="radio"][name="${CSS.escape(el.name)}"]`);
-
-    for (const radio of groupRadios) {
-      const radioLabel = (radio.getAttribute('aria-label') || radio.closest('label')?.textContent || radio.value).trim().toLowerCase();
-
-      if (isBool) {
-        if (isYes && booleanChoice(radioLabel) === true) {
-          radio.checked = true;
-          radio.dispatchEvent(new Event('change', { bubbles: true }));
-          radio.dispatchEvent(new Event('click', { bubbles: true }));
-          applyVisualFeedback(radio, isHigh, item.fieldLabel);
-          return true;
-        }
-        if (!isYes && booleanChoice(radioLabel) === false) {
-          radio.checked = true;
-          radio.dispatchEvent(new Event('change', { bubbles: true }));
-          radio.dispatchEvent(new Event('click', { bubbles: true }));
-          applyVisualFeedback(radio, isHigh, item.fieldLabel);
-          return true;
-        }
-      }
-    }
+    const group = Array.from(form.querySelectorAll                  ('input[type="radio"]')).filter(r=>r.name===el.name);
+    if (group.some(r=>r.checked)) return false;
+    const matches = group.filter(r => {
+      if (r.disabled || r.closest('[hidden],[aria-hidden="true"]')) return false;
+      const label = (r.getAttribute('aria-label') || r.labels?.[0]?.textContent || r.value).trim().toLowerCase();
+      return typeof item.value === 'boolean' ? booleanChoice(label) === item.value : label === item.value.trim().toLowerCase();
+    });
+    if (matches.length !== 1) return false;
+    matches[0].checked = true;
+    matches[0].dispatchEvent(new Event('change', { bubbles: true }));
+    applyVisualFeedback(matches[0],isHigh,item.fieldLabel);
+    return true;
   }
 
   // 4. Checkboxes
   if (el instanceof HTMLInputElement && el.type === 'checkbox') {
-    const shouldCheck = typeof item.value === 'boolean' ? item.value : String(item.value).toLowerCase() === 'true';
-    el.checked = shouldCheck;
+    if (typeof item.value !== 'boolean') return false;
+    el.checked = item.value;
     el.dispatchEvent(new Event('change', { bubbles: true }));
     applyVisualFeedback(el, isHigh, item.fieldLabel);
     return true;
@@ -676,22 +698,44 @@ function applyVisualFeedback(element             , isHighConfidence         , fi
   element.setAttribute('title', `ApplyPilot: ${fieldLabel} (${isHighConfidence ? 'Mapped from saved profile — review' : 'Needs candidate review'})`);
 }
 
+function challengeVisible()          {
+  const selectors = 'input[type=password],input[autocomplete=one-time-code],iframe[src*="captcha" i],iframe[title*="captcha" i],[id*="captcha" i],[data-sitekey]';
+  return Array.from(document.querySelectorAll(selectors)).some(el => el.getClientRects().length > 0)
+    || /verify (that )?you are human|complete the captcha|enter (your|the) (verification|security) code/i.test(document.body.innerText);
+}
+
+function submissionConfirmed(doc          )          {
+  const visible = (el         ) => Boolean(el.getClientRects().length);
+  if (Array.from(doc.querySelectorAll('form input,form textarea,form select')).some(visible)) return false;
+  return Array.from(doc.querySelectorAll('h1,h2,[role=status],[role=alert]')).filter(visible)
+    .some(el => /^(thank you for (applying|your application)|your application (has been|was) (submitted|received)|application (submitted|received))[.!]?$/i.test(el.textContent?.trim() ?? ''));
+}
+
+function requiredCount()         {
+  return Array.from(document.querySelectorAll                  ('input:required,select:required,textarea:required'))
+    .filter(el=>el.getClientRects().length && !el.disabled && !el.validity.valid).length;
+}
+
 // Chrome content script listener
 if (false) {
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    const blocked = challengeVisible();
+    const confirmed = !blocked && submissionConfirmed(document);
+    const d = detectAtsForm();
+    const detected = d.isApplicationPage && d.ats !== 'generic' && !blocked && !confirmed &&
+      !!supportedUrl(location.href) && Object.keys(d.detectedFields).length>0;
+    if (msg.type !== 'DETECT_PAGE' && (!detected || !samePostingScope(msg.jobUrl ?? msg.bundle?.jobUrl, location.href))) {
+      sendResponse({success:false,error:'Check the exact employer posting and complete any verification prompts before continuing.'});
+      return false;
+    }
     if (msg.type === 'ATTACH_APPROVED_RESUME') {
-      try {
-        const result = attachApprovedResume(msg);
-        sendResponse(result);
-      } catch {
-        sendResponse({ success: false, error: 'The employer form rejected the resume attachment. Attach the approved file manually.' });
-      }
+      verifyAttachment(msg).then(sendResponse).catch(()=>
+        sendResponse({ success: false, error: 'The employer form did not confirm the resume. Review the selected file manually.' }));
       return true;
     }
     if (msg.type === 'DETECT_PAGE') {
-      const d = detectAtsForm();
       sendResponse({
-        detected: d.isApplicationPage,
+        detected, blocked, confirmed, url:supportedUrl(location.href),
         ats: d.ats,
         jobTitle: d.jobTitle,
         company: d.companyName,
@@ -702,10 +746,11 @@ if (false) {
     }
 
     if (msg.type === 'TRIGGER_AUTOFILL') {
-      const res = executeAutofill(msg.profile, msg.bundle, document, { confirmLegalAnswers: msg.confirmLegalAnswers === true });
+      const res = executeAutofill(msg.profile, msg.bundle, document, { confirmLegalAnswers: false });
       sendResponse({
         success: true,
         filledCount: res.filledCount,
+        missing: requiredCount(),
         uncertainCount: res.uncertainCount,
         fields: res.labels,
         hasResumeUpload: res.resumeFieldDetected,
@@ -714,6 +759,29 @@ if (false) {
       return true;
     }
   });
+}
+
+function resumeInput()                               {
+  const inputs = Array.from(document.querySelectorAll                  ('input[type="file"]'));
+  const matches = inputs.filter(el => {
+    const label = [el.name,el.id,el.getAttribute('aria-label'),...Array.from(el.labels ?? []).map(l=>l.textContent)].join(' ');
+    return !el.disabled && /resume|\bcv\b|curriculum vitae/i.test(label.replaceAll('_',' ')) &&
+      !/cover[-_ ]?letter|transcript|certificate/i.test(label);
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+async function verifyAttachment(msg                                                                        ) {
+  const input=resumeInput();
+  const result=attachApprovedResume(msg);
+  if (!result.success) return result;
+  const file=input?.files?.[0];
+  if (!file) return {success:false,error:'Check the employer portal to verify your upload.'};
+  const original=Uint8Array.from(atob(msg.bytesBase64),c=>c.charCodeAt(0));
+  const hashes=await Promise.all([crypto.subtle.digest('SHA-256',original),crypto.subtle.digest('SHA-256',await file.arrayBuffer())]);
+  if (input?.files?.[0]!==file || !new Uint8Array(hashes[0]).every((b,i)=>b===new Uint8Array(hashes[1])[i]))
+    return {success:false,error:'The selected file changed. Review your attachment manually.'};
+  return result;
 }
 
 function attachApprovedResume(msg                                                                                                       )                                                                            {
@@ -733,10 +801,11 @@ function attachApprovedResume(msg                                               
   if (!['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(msg.mimeType || '')) {
     return { success: false, error: 'Only verified PDF and DOCX resume versions can be attached.' };
   }
-  const inputs = Array.from(document.querySelectorAll                  ('input[type="file"]'));
-  const resumeInputs = inputs.filter((input) => /resume|cv/i.test(`${input.name} ${input.id} ${input.getAttribute('aria-label') || ''} ${input.getAttribute('accept') || ''}`));
-  const input = resumeInputs.length === 1 ? resumeInputs[0] : resumeInputs.length === 0 && inputs.length === 1 ? inputs[0] : undefined;
-  if (!input) return { success: false, error: inputs.length ? 'Resume upload control is ambiguous or unsupported. Attach the file manually.' : 'No supported resume upload control was found on this page.' };
+  const input = resumeInput();
+  if (!input) return { success:false, error:'No unique resume upload control. Attach the file manually.' };
+  const formats=input.accept.split(',').map(f=>f.trim().toLowerCase()).filter(Boolean);
+  if (formats.length && !formats.some(f=>f==='*/*' || f===msg.mimeType || f===(msg.mimeType==='application/pdf'?'.pdf':'.docx')))
+    return {success:false,error:'The approved document type is not accepted by this upload control.'};
   if (input.files?.length) return { success: false, error: 'A file is already selected. ApplyPilot preserved it; review or replace it manually.' };
   const filename = String(msg.filename || `resume-v${msg.version}.${msg.mimeType === 'application/pdf' ? 'pdf' : 'docx'}`).replace(/[\\/\r\n"]/g, '_').slice(0, 120);
   try {

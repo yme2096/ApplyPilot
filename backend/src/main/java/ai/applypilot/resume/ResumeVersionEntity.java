@@ -10,5 +10,9 @@ import jakarta.persistence.*; import org.hibernate.annotations.JdbcTypeCode; imp
  public ResumeVersionEntity(UUID resume,int version,String key,String hash){resumeId=resume;versionNumber=version;storageKey=key;sha256=hash;}
  public void applyParsed(String text,Map<String,Object> data,List<Object> proof){extractedText=text;structuredData=data;evidence=proof;}
  public int getVersionNumber(){return versionNumber;} public String getSha256(){return sha256;} public String getExtractedText(){return extractedText;} public Map<String,Object> getStructuredData(){return structuredData;} public List<Object> getEvidence(){return evidence;} public Instant getCreatedAt(){return createdAt;}
+ public boolean hasExactFile(){
+  return storageKey!=null && (versionNumber==1 || storageKey.endsWith("/export-v"+versionNumber+".pdf")
+       || storageKey.endsWith("/export-v"+versionNumber+".docx"));
+ }
  public String getStorageKey(){return storageKey;}
 }

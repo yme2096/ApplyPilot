@@ -58,46 +58,14 @@ export type ResumeVersion = {
   extractedText?: string;
   evidence?: unknown[];
   version: number;
+  fileAvailable?: boolean;
   sha256: string;
   structuredData?: Record<string, unknown>;
 };
 
-function targetResume(source: string, title: string, company: string, description: string) {
-  const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
-  const terms = (s: string) => s.toLowerCase().match(/[a-z0-9]+(?:[.\-][a-z0-9]+)*(?:\+\+|#)?/g) ?? [];
-  const stop = new Set('and for the you with are have from work will your skills experience required ability team this that our role knowledge working using good'.split(' '));
-  const wanted = new Set(terms(description + ' ' + title).filter(t => t.length >= 2 && !stop.has(t)));
-  const score = (s: string) => [...new Set(terms(s))].filter(t => wanted.has(t)).length;
-  const lines = source.replace(/\r/g, '').trim().split('\n');
-  if (!clean(title) || !clean(company) || !description.trim() || !source.trim()) throw Error('Missing input');
-  if (/^--- TAILORED FOR:|^Target role:/im.test(source)) throw Error('Choose an original master resume');
-  const heading = /^(?:(?:technical |core |key |professional )?skills|technologies|(?:personal |academic |selected |key )?projects|education|(?:work |professional )?experience|certifications?|achievements?|summary|professional summary|internships?|awards|leadership|activities|languages|coding profiles|links|interests|references|positions of responsibility)\s*:?$/i;
-  const output: string[] = [];
-  for (let i=0;i<lines.length;) {
-    const line=lines[i++];
-    output.push(line);
-    if (i===1) output.push('Target role: '+clean(title)+' | '+clean(company));
-    if (!heading.test(line.trim())) continue;
-    const body: string[] = [];
-    while (i<lines.length && !heading.test(lines[i].trim())) body.push(lines[i++]);
-    if (/skills|technologies/i.test(line)) {
-      for (const row of body) {
-        const prefix = row.match(/^.{1,40}:\s*/)?.[0] ?? '';
-        const list = row.slice(prefix.length);
-        if (!list.includes(',') || /[()<>]|https?:|\b(?:not|no|learning|beginner)\b/i.test(list)) output.push(row);
-        else output.push(prefix + list.split(',').map(s=>s.trim()).sort((a,b)=>score(b)-score(a)).join(', '));
-      }
-    } else if (/projects/i.test(line)) {
-      const groups=body.join('\n').trim().split(/\n\s*\n/);
-      if (groups.length>1 && groups.every(g=>!/^\s*[-•*]/.test(g) && g.includes('\n'))) {
-        output.push(groups.sort((a,b)=>score(b)-score(a)).join('\n\n'));
-      } else output.push(...body);
-    } else output.push(...body);
-  }
-  return output.join('\n').trim();
-}
+import { privateArchive } from './privateArchive';
 
-export default function ApplicationBundles() {
+export default function ApplicationBundles({initialJobId=''}:{initialJobId?:string}={}) {
   const [bundles, setBundles] = useState<ApplicationBundle[]>([]);
   const [jobs, setJobs] = useState<SavedJob[]>([]);
   const [resumes, setResumes] = useState<Resume[]>([]);
@@ -105,12 +73,12 @@ export default function ApplicationBundles() {
   const [selectedResumeId, setSelectedResumeId] = useState<string>('');
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(Boolean(initialJobId));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
   // Create form state
-  const [formJobId, setFormJobId] = useState('');
+  const [formJobId, setFormJobId] = useState(initialJobId);
   const [formResumeId, setFormResumeId] = useState('');
   const [formVersion, setFormVersion] = useState<number | ''>('');
   const [formCoverLetter, setFormCoverLetter] = useState('');
@@ -158,14 +126,17 @@ export default function ApplicationBundles() {
   }, []);
 
   useEffect(() => {
+    let active=true;
+    setResumeVersions([]); setFormVersion('');
     if (formResumeId) {
-      void api.get(`/resumes/${formResumeId}/versions`).then((res) => {
-        setResumeVersions(res.data);
-        if (res.data.length > 0) {
-          setFormVersion(res.data[0].version);
-        }
-      }).catch(() => {});
+      void api.get<ResumeVersion[]>(`/resumes/${formResumeId}/versions`).then((res) => {
+        if(!active)return;
+        const files=res.data.filter(v=>v.fileAvailable!==false);
+        setResumeVersions(files);
+        if(files.length)setFormVersion(files[0].version);
+      }).catch(() => { if(active)setMessage('Could not load downloadable versions. Retry before attaching.'); });
     }
+    return ()=>{active=false;};
   }, [formResumeId]);
 
   useEffect(() => {
@@ -178,6 +149,20 @@ export default function ApplicationBundles() {
   const toggleBulkJob = (jobId: string) => setBulkSelectedJobs((current) => current.includes(jobId) ? current.filter((id) => id !== jobId) : planBulkJobIds([...current, jobId], bundles.map((bundle) => bundle.jobId)));
 
   const [master, setMaster] = useState(0);
+  const [downloads,setDownloads]=useState<string[]>([]);
+  const downloadPackage=async()=>{
+    setBulkBusy(true);
+    setMessage('');
+    try {
+      const selected=bundles.filter(b=>downloads.includes(b.id) && b.resumeId && b.resumeVersionNumber)
+        .map(b=>({bundleId:b.id,resumeId:b.resumeId!,version:b.resumeVersionNumber!}));
+      if(!selected.length || selected.length!==downloads.length) throw Error('Refresh selection');
+      await privateArchive(selected);
+      setMessage('Download started. Keep your resume ZIP private.');
+      setDownloads([]);
+    } catch { setMessage('Could not download the ZIP. Select up to 25 bundles with exported PDFs or original PDFs and retry.'); }
+    finally {setBulkBusy(false);}
+  };
   const [progress, setProgress] = useState('');
   const prepareEligible = async () => {
     if (bulkBusy || !master || !bulkResumeId) return;
@@ -202,20 +187,15 @@ export default function ApplicationBundles() {
         setProgress('Checking '+name+' · '+prepared+' prepared');
         const {data:match} = await api.get('/jobs/'+job.id+'/match');
         if (match.eligibilityStatus !== 'ELIGIBLE') {skipped.push(name+' ('+(match.eligibilityStatus || 'unknown')+')');continue;}
-        const extractedText = targetResume(original.extractedText, job.title, job.company, job.description);
-        const prior = [...versions.data].sort((a,b)=>a.version-b.version).find(v=>v.structuredData?.autoJob===job.id && v.structuredData?.master===master && v.extractedText===extractedText);
-        const draft = prior ?? (await api.post(root+'/'+master+'/review',{
-          extractedText, evidence: original.evidence ?? [],
-          structuredData: {...original.structuredData, tailored:true, targetRole:job.title, autoJob:job.id, master}
+        const draft = (await api.post(root+'/'+master+'/tailor',{
+          jobDescription:job.description.slice(0,10000), targetRole:(job.title+' at '+job.company).slice(0,200)
         })).data;
         const pdf = async (version: number) => {
           const {data} = await api.get<Blob>(root+'/'+version+'/download',{responseType:'blob'});
           return await data.slice(0,5).text()==='%PDF-' &&
             Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await data.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('');
         };
-        const cached = versions.data.filter(v=>v.version>draft.version && v.structuredData?.autoJob===job.id && v.extractedText===extractedText && v.structuredData?.master===master).sort((a,b)=>b.version-a.version)[0];
-        const file = cached && await pdf(cached.version)===cached.sha256 ? cached :
-          (await api.post(root+'/'+draft.version+'/export?format=pdf')).data;
+        const file=(await api.post(root+'/'+draft.version+'/export?format=pdf')).data;
         if (!file.sha256 || await pdf(file.version)!==file.sha256) throw Error('PDF verification failed for '+name);
         const items = bulkCreateItems([job.id],bulkResumeId,{[job.id]:file.version});
         await api.post('/bundles/bulk',{items});
@@ -279,6 +259,7 @@ export default function ApplicationBundles() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(formResumeId && !formVersion){setMessage('Choose a downloadable version first.'); return;}
     if (!formJobId) {
       setMessage('Please select a target job.');
       return;
@@ -313,9 +294,17 @@ export default function ApplicationBundles() {
   const handleUpdateStatus = async (bundleId: string, newStatus: string) => {
     const target=bundles.find(bundle=>bundle.id===bundleId);
     if(target&&['READY','SUBMITTED_BY_CANDIDATE'].includes(newStatus)&&(target.certificationsSnapshot?.length??0)>0&&!target.certificationsApproved){setMessage('Review and approve the selected certification snapshot in this bundle before moving it forward.');return;}
-    if(newStatus==='SUBMITTED_BY_CANDIDATE'&&!window.confirm('Confirm that you personally submitted this application outside ApplyPilot?'))return;
     try {
-      await api.patch(`/bundles/${bundleId}`, { status: newStatus });
+      if(newStatus==='SUBMITTED_BY_CANDIDATE') {
+        if(!target?.resumeId || !target.resumeVersionNumber || !['READY','IN_REVIEW'].includes(target.status)) {
+          setMessage('Review the exact resume version and mark the bundle ready before confirming submission.'); return;
+        }
+        if (!window.confirm('Only continue if you personally submitted to '+target.company+' for '+target.jobTitle+' using resume v'+target.resumeVersionNumber+' and these saved answers. Record this exact snapshot in application history?')) return;
+        await api.post('/applications/confirm-bundle',{bundleId,resumeId:target.resumeId,
+          resumeVersionNumber:target.resumeVersionNumber,answerSnapshot:target.applicationAnswers,
+          certificationsSnapshot:target.certificationsSnapshot??[],candidateConfirmed:true});
+        setMessage('Your confirmed submission is in application history.');
+      } else await api.patch(`/bundles/${bundleId}`, { status: newStatus });
       await loadData();
     } catch {
       setMessage('Could not update status.');
@@ -496,7 +485,7 @@ export default function ApplicationBundles() {
             <label style={{ display: 'flex', gap: 7, alignItems: 'center' }}><input type="checkbox" checked={bulkSelectedJobs.includes(job.id)} onChange={() => toggleBulkJob(job.id)} />{job.title}{job.company ? ` · ${job.company}` : ''}</label>
             <select aria-label={`Resume version for ${job.title}`} disabled={!bulkSelectedJobs.includes(job.id) || !bulkResumeId} value={bulkVersionByJob[job.id] ?? ''} onChange={(event) => setBulkVersionByJob((current) => ({ ...current, [job.id]: event.target.value ? Number(event.target.value) : '' }))}>
               <option value="">Choose exact version</option>
-              {bulkVersions.map((version) => <option key={version.version} value={version.version}>Version {version.version}{version.structuredData?.tailored ? ` · ${String(version.structuredData.targetRole || 'Tailored')}` : ''}</option>)}
+              {bulkVersions.filter(v=>v.fileAvailable!==false).map((version) => <option key={version.version} value={version.version}>Version {version.version}{version.structuredData?.tailored ? ` · ${String(version.structuredData.targetRole || 'Tailored')}` : ''}</option>)}
             </select>
           </div>)}
         </div>}
@@ -505,6 +494,7 @@ export default function ApplicationBundles() {
         </button>
       </section>
 
+      {import.meta.env.VITE_REALCLOUD==='true' && bundles.length>0 && <p><button type="button" className="button outline" disabled={bulkBusy||downloads.length===0} onClick={()=>void downloadPackage()}><Download size={15}/> Download selected PDFs ({downloads.length}/25)</button></p>}
       <BulkFinalReview bundles={bulkReviewBundles} onSave={handleApproveBulkReview} onCancel={handleCancelBulk} />
 
       {message && (
@@ -543,6 +533,11 @@ export default function ApplicationBundles() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', flexWrap: 'wrap' }}>
                   <div style={{ flex: 1, minWidth: '220px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      {import.meta.env.VITE_REALCLOUD==='true' && b.resumeId && b.resumeVersionNumber && <label>
+                        <input type="checkbox" aria-label={'Include '+b.jobTitle+' at '+b.company+' in PDF download'}
+                          checked={downloads.includes(b.id)} disabled={bulkBusy||(!downloads.includes(b.id)&&downloads.length>=25)}
+                          onChange={e=>setDownloads(e.target.checked?[...downloads,b.id]:downloads.filter(id=>id!==b.id))}/> ZIP
+                      </label>}
                       <strong style={{ fontSize: '14px', color: '#0f172a' }}>{b.jobTitle}</strong>
                       <span
                         style={{
@@ -580,7 +575,7 @@ export default function ApplicationBundles() {
                     <select
                       value={b.status}
                       onChange={(e) => void handleUpdateStatus(b.id, e.target.value)}
-                      disabled={Boolean(b.preparationBatchId) && b.status === 'DRAFT'}
+                      aria-label={'Status for '+b.jobTitle} disabled={b.status==='SUBMITTED_BY_CANDIDATE'||(Boolean(b.preparationBatchId) && b.status === 'DRAFT')}
                       title={b.preparationBatchId && b.status === 'DRAFT' ? 'Review and approve this job in the consolidated batch review above.' : undefined}
                       style={{
                         height: '28px',
@@ -599,7 +594,7 @@ export default function ApplicationBundles() {
                       <option value="SUBMITTED_BY_CANDIDATE">SUBMITTED (By Candidate)</option>
                     </select>
 
-                    {b.jobUrl && (
+                    {b.jobUrl && /^https?:\/\//i.test(b.jobUrl) && (
                       <a
                         href={b.jobUrl}
                         target="_blank"
@@ -625,7 +620,7 @@ export default function ApplicationBundles() {
                       className="iconbutton"
                       style={{ width: '28px', height: '28px', color: '#ef4444' }}
                       onClick={() => void handleDelete(b.id)}
-                      title="Delete bundle"
+                      disabled={b.status==='SUBMITTED_BY_CANDIDATE'} title="Delete bundle"
                     >
                       <Trash2 size={13} />
                     </button>
@@ -707,7 +702,7 @@ export default function ApplicationBundles() {
                               className="button dark"
                               style={{ minHeight: '28px', fontSize: '10px', padding: '0 10px' }}
                               onClick={() => void handleAddAnswer(b.id)}
-                              disabled={!ansQuestion.trim() || !ansAnswer.trim()}
+                              disabled={b.status==='SUBMITTED_BY_CANDIDATE'||!ansQuestion.trim() || !ansAnswer.trim()}
                             >
                               <Plus size={12} /> Save Answer
                             </button>

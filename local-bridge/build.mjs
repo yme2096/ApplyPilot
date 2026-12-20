@@ -1,4 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
+import { stripTypeScriptTypes } from 'node:module'
+const posting = await readFile(new URL('../extension/src/posting.ts', import.meta.url),'utf8')
+await writeFile(new URL('./posting.mjs',import.meta.url),stripTypeScriptTypes(posting,{mode:'transform'}))
 // Reuse the extension's tested form detection and mapping code.
 const source = await readFile(new URL('../extension/cloud/dist/content.js', import.meta.url), 'utf8')
 const safeSource = source.replace(/if \(typeof chrome !== 'undefined' && chrome\.runtime\?\.onMessage\)/g, 'if (false)')

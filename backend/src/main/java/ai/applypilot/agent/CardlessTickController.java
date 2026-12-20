@@ -38,7 +38,9 @@ public class CardlessTickController {
     public Map<String, String> run(@RequestHeader(value="X-ApplyPilot-Tick",required=false) String secret,
                                    @RequestHeader(value="X-ApplyPilot-Invocation",required=false) String invocation) {
         policy.requireScheduler(secret, invocation);
-        if (!budget.canScheduleDiscovery() || !budget.canStartBackgroundTask()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        // Task starts are paced by the worker itself. A recently started task
+        // must not reject a genuine scheduled delivery or its idempotent replay.
+        if (!budget.canScheduleDiscovery()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         // Persist the lease across process restarts. Reclaim only interrupted runs.
         int claimed = jdbc.update("""
             INSERT INTO cardless_ticks(invocation) VALUES (?) ON CONFLICT(invocation) DO UPDATE SET started_at=now()
@@ -51,22 +53,29 @@ public class CardlessTickController {
         }
         jdbc.update("DELETE FROM cardless_windows WHERE expires_at < now()");
         certificates.syncAllReminders();
-        deadlines.sync();
+        agent.recoverExpiredAttempts();
         agent.enqueueScheduledDiscovery();
         // Drain a bounded batch while preserving the resource and pacing gates.
         long deadline = System.nanoTime() + java.time.Duration.ofSeconds(120).toNanos();
         for (int i=0; i<20 && System.nanoTime()<deadline; i++) {
-            if (!agent.processScheduledPreparation()) break;
-            if (i<19 && System.nanoTime()+java.time.Duration.ofSeconds(6).toNanos()<deadline) {
-                try { Thread.sleep(5500); }
+            if (budget.canScheduleDiscovery()) agent.processScheduledPreparation();
+            if (!agent.scheduledWorkPending()) break;
+            if (i<19) {
+                if (System.nanoTime()+java.time.Duration.ofSeconds(6).toNanos()>=deadline) break;
+                try { waitForWorker(); }
                 catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
                 }
             }
         }
+        // Include jobs imported during this invocation and let in-flight work
+        // finish before writing the once-per-day summary, within the time limit.
+        deadlines.sync();
         summaries.sync();
         jdbc.update("UPDATE cardless_ticks SET finished_at=now() WHERE invocation=?",invocation);
         return Map.of("status","TICK_COMPLETED");
     }
+
+    void waitForWorker() throws InterruptedException { Thread.sleep(5500); }
 }

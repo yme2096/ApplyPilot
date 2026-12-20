@@ -51,24 +51,35 @@ async function readFeed(send) {
   return { payload, count: data.length }
 }
 
-async function tick(env, send, invocationId) {
+async function tick(env, send, invocationId, pause) {
   const { RENDER_ORIGIN: origin, CARDLESS_TICK_SECRET: secret } = env
   if (!origin && !secret) return 'disabled'
   if (!/^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.onrender\.com$/.test(origin) || !secret || secret.length < 32)
     throw new Error('Invalid target')
-  const result = await send(origin + '/api/agent/internal/cardless/tick', {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(180000),
-    headers: {
-      'X-ApplyPilot-Tick': secret,
-      'X-ApplyPilot-Invocation': createHash('sha256').update(invocationId).digest('hex')
+  const headers = {
+    'X-ApplyPilot-Tick': secret,
+    'X-ApplyPilot-Invocation': createHash('sha256').update(invocationId).digest('hex')
+  }
+  // Preserve the same lease across cold-start retries. Never retry authorization errors.
+  const deadline = Date.now() + 180000
+  for (const delay of [0, 12000, 30000, 45000]) {
+    if (Date.now() + delay >= deadline) break
+    if (delay) await pause(delay)
+    const result = await send(origin + '/api/agent/internal/cardless/tick', {
+      method: 'POST', redirect: 'error', headers, signal: AbortSignal.timeout(Math.max(1,deadline-Date.now()))
+    })
+    if (result.ok && /^application\/json\b/i.test(result.headers.get('content-type'))) {
+      const body=await result.json()
+      if (['TICK_COMPLETED','ALREADY_PROCESSED'].includes(body.status)) return 'accepted'
+      throw new Error('Unrecognized acknowledgement')
     }
-  })
-  await result.body?.cancel()
-  if (!result.ok || !/^application\/json\b/i.test(result.headers.get('content-type'))) throw new Error('Tick failed')
-  return 'accepted'
+    await result.body?.cancel()
+    if (![200,202,502,503,504].includes(result.status)) break
+  }
+  throw new Error('Tick unavailable')
 }
 
-export async function handle(request, db = database, send = fetch, env = process.env) {
+export async function handle(request, db = database, send = fetch, env = process.env, pause = ms => new Promise(resolve => setTimeout(resolve,ms))) {
   const path = new URL(request.url).pathname
   if (path === '/health' && request.method === 'GET') return Response.json({ service: 'nightly', status: 'up' })
   if (path !== '/cron' || request.method !== 'POST') return new Response(null, { status: 404 })
@@ -100,7 +111,7 @@ export async function handle(request, db = database, send = fetch, env = process
       count = feed.count
     }
     stage = 'tick'
-    const backend = await tick(env, send, run.invocationId)
+    const backend = await tick(env, send, run.invocationId, pause)
     console.info('Nightly discovery', { scheduled, count, backend })
     return Response.json({ count, backend })
   } catch (error) {

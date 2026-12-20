@@ -11,6 +11,15 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class JobMatchVerifiedSkillsTest {
+    @Test void expiredJobCannotBeTreatedAsCurrentlyEligible() {
+        var service=new JobMatchService(mock(ProfileRepository.class),mock(JdbcTemplate.class));
+        UUID owner=UUID.randomUUID();
+        var job=new SavedJob(owner,"Intern","Test","Remote",null,"Graduation 2027 to 2028.",null);
+        job.setDeadlineAt(java.time.Instant.EPOCH);
+        var result=service.calculateMatch(owner,job);
+        assertThat(result.eligibilityStatus()).isEqualTo("NOT_ELIGIBLE");
+        assertThat(result.eligibilityReasons()).anyMatch(reason->reason.contains("deadline"));
+    }
     @Test void projectTextDoesNotCountAsAVerifiedSkill() {
         UUID owner=UUID.randomUUID();
         var profiles=mock(ProfileRepository.class);

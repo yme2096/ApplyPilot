@@ -202,18 +202,27 @@ public class BundleService {
         return toDto(bundle, job);
     }
 
+    private ApplicationBundle editable(UUID owner,UUID id) {
+        var bundle=bundleRepo.forChange(id,owner).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND,"Application bundle not found."));
+        if("SUBMITTED_BY_CANDIDATE".equals(bundle.getStatus()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"A submitted bundle is read-only.");
+        return bundle;
+    }
+
     @Transactional
     public BundleDto updateBundle(UUID userId, UUID bundleId, UpdateBundleRequest req) {
-        ApplicationBundle bundle = bundleRepo.findByIdAndUserId(bundleId, userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Application bundle not found."));
+        ApplicationBundle bundle = editable(userId,bundleId);
 
+        if ("SUBMITTED_BY_CANDIDATE".equals(req.status()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Confirm your exact snapshot via application history.");
         if ("READY".equals(req.status()) && bundle.getPreparationBatchId() != null && !Boolean.TRUE.equals(req.resumeVersionApproved())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Confirm review of this job's exact resume version before marking it READY.");
         }
         boolean includesCertifications = req.certificationIds() != null
             ? !req.certificationIds().isEmpty()
             : !bundle.getCertificationsSnapshot().isEmpty();
-        if (Set.of("READY", "SUBMITTED_BY_CANDIDATE").contains(req.status()) && includesCertifications && !Boolean.TRUE.equals(req.certificationsApproved()) && !bundle.isCertificationsApproved()) {
+        if (req.status()!=null && Set.of("READY", "SUBMITTED_BY_CANDIDATE").contains(req.status()) && includesCertifications && !Boolean.TRUE.equals(req.certificationsApproved()) && !bundle.isCertificationsApproved()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Review and approve the selected certification snapshot before marking this bundle READY.");
         }
 
@@ -240,6 +249,12 @@ public class BundleService {
         if (req.certificationIds() != null) bundle.setCertificationsSnapshot(certificationSnapshot(userId, req.certificationIds()));
         if (req.certificationsApproved() != null) bundle.setCertificationsApproved(req.certificationsApproved());
 
+        if (Set.of("READY","IN_REVIEW").contains(bundle.getStatus()) && bundle.getResumeId()!=null) {
+            Integer number=bundle.getResumeVersionNumber();
+            if(number==null || !versionRepo.findByResumeIdAndVersionNumber(bundle.getResumeId(),number)
+                    .map(ai.applypilot.resume.ResumeVersionEntity::hasExactFile).orElse(false))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Choose an original or exported resume file before review.");
+        }
         ApplicationBundle updated = bundleRepo.save(bundle);
         SavedJob job = jobRepo.findById(updated.getJobId()).orElse(null);
         return toDto(updated, job);
@@ -247,9 +262,11 @@ public class BundleService {
 
     @Transactional
     public BundleDto addScreeningAnswer(UUID userId, UUID bundleId, ScreeningAnswer answer) {
-        ApplicationBundle bundle = bundleRepo.findByIdAndUserId(bundleId, userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Application bundle not found."));
+        ApplicationBundle bundle = editable(userId,bundleId);
 
+        if(answer==null || answer.question()==null || answer.answer()==null || answer.question().isBlank()
+            || answer.answer().isBlank() || answer.question().length()>1000 || answer.answer().length()>10000)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Provide a question and an answer.");
         List<Map<String, Object>> current = new ArrayList<>(bundle.getApplicationAnswers());
         // Replace or append
         boolean replaced = false;
@@ -280,8 +297,7 @@ public class BundleService {
 
     @Transactional
     public void deleteBundle(UUID userId, UUID bundleId) {
-        ApplicationBundle bundle = bundleRepo.findByIdAndUserId(bundleId, userId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Application bundle not found."));
+        ApplicationBundle bundle = editable(userId,bundleId);
         bundleRepo.delete(bundle);
     }
 

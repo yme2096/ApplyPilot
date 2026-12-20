@@ -34,6 +34,19 @@ public class JobMatchService {
         String disclaimer
     ) {}
 
+    public MatchResult calculateMatch(UUID userId, SavedJob job) {
+        var result = calculateMatch(userId,job.getTitle(),job.getLocation(),job.getDescription());
+        if (job.getDeadlineAt() == null || job.getDeadlineAt().isAfter(java.time.Instant.now())) return result;
+        return new MatchResult(result.score(),result.matchingRequirements(),result.missingRequirements(),
+            result.partialMatches(),"NOT_ELIGIBLE", List.of("The application deadline has passed."),
+            result.relevantProjects(),result.roleAlignment(),result.locationAlignment(),result.disclaimer());
+    }
+
+    /** A preference may rule out an explicitly incompatible graduation year. It cannot establish eligibility. */
+    public static boolean excludesGraduationYear(String title, String description, Integer targetYear) {
+        return targetYear != null && "NOT_ELIGIBLE".equals(new EligibilityAnalyzer().analyze(title,description,targetYear).status());
+    }
+
     public MatchResult calculateMatch(UUID userId, String jobTitle, String jobLocation, String jobDescription) {
         var profile = profileRepo.findById(userId).orElse(null);
         String desc = jobDescription != null ? jobDescription : "";
@@ -110,12 +123,12 @@ public class JobMatchService {
         double locScore = 8.0;
         String locAlign = "Location requires review";
         String lowerLoc = loc.toLowerCase(Locale.ROOT);
-        if (lowerLoc.contains("remote") || desc.toLowerCase(Locale.ROOT).contains("fully remote")) {
+        if (PublicJobDiscoveryService.locationMatches(lowerLoc,"remote")) {
             locScore = 15.0;
-            locAlign = "Remote eligible position";
+            locAlign = "Remote listing. Confirm geographic restrictions.";
         } else if (profile != null && profile.dto().preferredLocations() != null) {
             boolean matchedLoc = profile.dto().preferredLocations().stream()
-                .anyMatch(l -> lowerLoc.contains(l.toLowerCase(Locale.ROOT)));
+                .anyMatch(l -> PublicJobDiscoveryService.locationMatches(lowerLoc,l));
             if (matchedLoc) {
                 locScore = 15.0;
                 locAlign = "Matches preferred candidate location: " + loc;

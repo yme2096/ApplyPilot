@@ -126,6 +126,39 @@ class PublicJobDiscoveryServiceTest {
         assertEquals(503,unavailable.getStatusCode().value());
     }
 
+    @Test void retainsLeverQualificationListsAndGreenhouseEscapedRequirements() throws Exception {
+        var discovery=serviceWithoutServer();
+        var mapper=new ObjectMapper();
+        var gh=discovery.parseGreenhouse(mapper.readTree("""
+            {"jobs":[{"title":"SDE Intern","absolute_url":"https://boards.greenhouse.io/company/jobs/1",
+              "content":"&lt;p&gt;Java &amp;amp; C++&lt;/p&gt;","validThrough":"2020-01-01"}]}
+            """),discovery.resolveBoard("https://boards.greenhouse.io/company")).getFirst();
+        assertEquals("Java & C++",gh.description());
+        assertTrue(gh.expired());
+        assertTrue(JobIngestionService.extractSkills(gh.description()).get("required").contains("C++"));
+        var lever=discovery.parseLever(mapper.readTree("""
+            [{"text":"Developer","hostedUrl":"https://jobs.lever.co/company/1","categories":{"location":"Bengaluru","commitment":"Internship"},
+             "workplaceType":"remote","descriptionPlain":"Build software",
+             "lists":[{"text":"Requirements","content":"<li>Graduating in 2027.</li><li>Java</li>"}]}]
+            """),discovery.resolveBoard("https://jobs.lever.co/company")).getFirst();
+        assertTrue(PublicJobDiscoveryService.internship(lever));
+        assertTrue(PublicJobDiscoveryService.locationMatches(lever.location(),"Remote"));
+        assertTrue(PublicJobDiscoveryService.locationMatches(lever.location(),"Bangalore"));
+        assertTrue(lever.description().contains("Requirements Graduating in 2027. Java"));
+        assertTrue(JobMatchService.excludesGraduationYear(lever.title(),lever.description(),2028));
+    }
+
+    @Test void publicSearchMatchesJobTypeAndSkillBoundaries() throws Exception {
+        start("""
+          {"data":[{"title":"Java Intern","location":"Bengaluru","url":"https://example.test/first"},
+                   {"title":"JavaScript Internship","location":"Bangalore","url":"https://example.test/second"},
+                   {"title":"Internal Java Engineer","location":"Bengaluru","url":"https://example.test/third"}]}
+          """,new AtomicInteger());
+        var result=service().search("Java internship Bangalore");
+        assertEquals(1,result.jobs().size());
+        assertEquals("Java Intern",result.jobs().getFirst().title());
+    }
+
     private void start(String body, AtomicInteger calls) throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/jobs", exchange -> {

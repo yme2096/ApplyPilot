@@ -492,7 +492,7 @@ public class ConversationController {
             UUID id = UUID.fromString(args.path("job_id").asText());
             var job = jobs.findByIdAndUserId(id, user).orElse(null);
             if (job == null) return null;
-            Object result = matching.calculateMatch(user, job.getTitle(), job.getLocation(), job.getDescription());
+            Object result = matching.calculateMatch(user, job);
             return new ToolResult("analyze_saved_job", result, "Here is the explainable match and eligibility result for the saved job.");
         } catch (IllegalArgumentException ex) { return null; }
     }
@@ -501,7 +501,7 @@ public class ConversationController {
         if (args == null || !args.isObject() || args.size() != 1 || !args.path("resume_id").isTextual()) return null;
         try {
             UUID id = UUID.fromString(args.path("resume_id").asText());
-            var versions = resumes.versions(user, id).stream().map(v -> Map.of("resumeId", id, "version", v.version(), "sha256", v.sha256(), "createdAt", v.createdAt())).toList();
+            var versions = resumes.versions(user, id).stream().map(v -> Map.of("resumeId", id, "version", v.version(), "sha256", v.sha256(), "createdAt", v.createdAt(), "fileAvailable", v.fileAvailable())).toList();
             return new ToolResult("get_resume_versions", versions, "Here are your saved resume versions. Resume text and files were not sent to Gemini.");
         } catch (IllegalArgumentException ex) { return null; }
     }
@@ -553,6 +553,23 @@ public class ConversationController {
 
     private ToolResult executeReadTool(UUID user, String content) {
         try {
+            String guard = ChatSafetyGuard.responseFor(content);
+            if (guard != null) return new ToolResult(null, List.of(), guard);
+            if (ChatReviewQueries.daily(content)) {
+                String report = ChatReviewQueries.activity(jdbc, user);
+                return new ToolResult("daily_activity", Map.of("summary", report), report);
+            }
+            boolean pending = ChatReviewQueries.pending(content);
+            boolean historical = ChatReviewQueries.historical(content);
+            String company = ChatReviewQueries.company(content);
+            if (!RESOURCE_ID.matcher(content).find() && (pending || historical || !company.isEmpty()
+                    || APPLICATION_RESUME.matcher(content).find() || content.matches("(?i).*\\bcompany[- ]specific resumes?\\b.*"))) {
+                var rows = ChatReviewQueries.materials(jdbc, user, company, pending, historical);
+                String scope = pending ? "pending applications" : historical ? "submitted resume records" : "application materials";
+                if (!company.isBlank()) scope += " for " + company;
+                return new ToolResult("review_application_materials", rows,
+                    rows.isEmpty() ? "No matching " + scope + " were found." : "Here are your most recent " + scope + ". Choose a row to download its recorded version.");
+            }
             if (APPLICATION_RESUME.matcher(content).find()) return applicationResume(user, content);
             if (RESUME_VERSIONS.matcher(content).find()) return requestedResumeVersions(user, content);
             Matcher jobId = JOB_ID.matcher(content);
@@ -590,7 +607,7 @@ public class ConversationController {
                 List<Map<String,Object>> rows = jdbc.queryForList("SELECT id,title,company,location,job_url,status,saved_at FROM saved_jobs WHERE user_id=? ORDER BY saved_at DESC LIMIT 50", user);
                 return new ToolResult("list_saved_jobs", rows, rows.isEmpty() ? "There are no saved opportunities in your account yet." : "Here are the opportunities saved in your account.");
             }
-            return new ToolResult(null, List.of(), "I can retrieve your saved profile, Resume Vault, saved opportunities, or application history through chat. For job discovery, resume editing, uploads, and application preparation, use the corresponding workspace controls for now. No changes were made.");
+            return new ToolResult(null, List.of(), "Try “Find eligible internships”, “Prepare resumes for eligible jobs”, “Show pending applications”, “Download historical resumes”, or “Show daily results”. No changes were made.");
         } catch (RuntimeException ex) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The requested account data is temporarily unavailable.");
         }
@@ -619,16 +636,13 @@ public class ConversationController {
             UUID applicationId = UUID.fromString(requestedId.group());
             row = jdbc.query("SELECT resume_id,resume_version_number FROM application_tracking WHERE id=? AND user_id=? AND resume_id IS NOT NULL",
                     rs -> rs.next() ? new Object[]{rs.getObject(1, UUID.class), rs.getInt(2)} : null, applicationId, user);
-        } else {
-            row = jdbc.query("SELECT resume_id,resume_version_number FROM application_tracking WHERE user_id=? AND resume_id IS NOT NULL ORDER BY updated_at DESC LIMIT 1",
-                    rs -> rs.next() ? new Object[]{rs.getObject(1, UUID.class), rs.getInt(2)} : null, user);
-        }
+        } else return new ToolResult(null, List.of(), "Choose an application record before requesting an exact resume.");
         if (row == null) return new ToolResult("get_resume_versions", List.of(), "No application record with a saved resume version was found in this account.");
         UUID resumeId = (UUID) row[0];
         int versionNumber = (Integer) row[1];
         List<?> exact = resumes.versions(user, resumeId).stream().filter(version -> version.version() == versionNumber)
                 .map(version -> Map.<String, Object>of("resumeId", resumeId, "version", version.version(),
-                        "sha256", version.sha256(), "createdAt", version.createdAt())).toList();
+                        "sha256", version.sha256(), "createdAt", version.createdAt(), "fileAvailable", version.fileAvailable())).toList();
         return new ToolResult("get_resume_versions", exact, exact.isEmpty()
                 ? "The exact resume version recorded for this application is unavailable. No substitute version was selected."
                 : "Here is the exact resume version recorded for that application. The document was not sent anywhere.");

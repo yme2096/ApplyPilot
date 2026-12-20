@@ -47,6 +47,8 @@ export interface CandidateProfile {
 export interface ApplicationBundleData {
   id: string;
   jobId: string;
+  jobUrl?: string;
+  certificationsSnapshot?: Array<Record<string, unknown>>;
   jobTitle: string;
   company: string;
   resumeId?: string;

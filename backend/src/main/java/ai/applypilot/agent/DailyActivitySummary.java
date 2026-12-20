@@ -17,13 +17,15 @@ public class DailyActivitySummary {
             INSERT INTO in_app_notifications(user_id,kind,title,body)
             SELECT s.user_id,'DAILY_SUMMARY','Daily application activity',
               'Last 24 hours: ' || counts.discovered || ' discovery runs, ' ||
-              counts.prepared || ' prepared drafts, ' || counts.attention || ' tasks needing attention.'
+              counts.prepared || ' prepared drafts, ' || counts.attention || ' tasks needing attention, ' ||
+              counts.pending || ' tasks still pending.'
             FROM application_agent_settings s JOIN users u ON u.id=s.user_id
             LEFT JOIN user_notification_preferences p ON p.user_id=s.user_id
             CROSS JOIN LATERAL (
               SELECT count(*) FILTER (WHERE task_type='DISCOVER' AND status='SUCCEEDED') discovered,
                 count(*) FILTER (WHERE task_type='PREPARE' AND status='SUCCEEDED') prepared,
-                count(*) FILTER (WHERE status IN ('NEEDS_ATTENTION','FAILED')) attention
+                count(*) FILTER (WHERE status IN ('NEEDS_ATTENTION','FAILED')) attention,
+                count(*) FILTER (WHERE status IN ('QUEUED','RUNNING')) pending
               FROM application_agent_tasks t WHERE t.user_id=s.user_id
                 AND t.updated_at >= CURRENT_TIMESTAMP - INTERVAL '24 hours'
             ) counts

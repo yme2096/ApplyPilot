@@ -116,7 +116,8 @@ export function catalogFields(container: HTMLElement): Record<string, DetectedFi
     if (['hidden', 'password', 'submit', 'button', 'reset', 'search'].includes(type)) {
       return;
     }
-    if (input.disabled || ('readOnly' in input && input.readOnly)) {
+    if (input.disabled || ('readOnly' in input && input.readOnly) || input.closest('[hidden],[inert],[aria-hidden="true"]') ||
+        input.matches(':disabled') || (typeof input.checkVisibility === 'function' && !input.checkVisibility({checkVisibilityCSS:true,checkOpacity:true}))) {
       return;
     }
 
@@ -160,6 +161,10 @@ export function catalogFields(container: HTMLElement): Record<string, DetectedFi
 }
 
 export function resolveLabelText(element: HTMLElement): string {
+  if (element instanceof HTMLInputElement && element.type === 'radio') {
+    const legend=element.closest('fieldset')?.querySelector('legend');
+    if (legend?.textContent) return cleanLabel(legend.textContent);
+  }
   // 1. Label by 'for' attribute matching element id
   if (element.id && typeof document !== 'undefined') {
     const labelFor = Array.from(element.ownerDocument.querySelectorAll('label')).find((label) => label.htmlFor === element.id);
@@ -192,7 +197,8 @@ export function resolveLabelText(element: HTMLElement): string {
   // 5. Preceding sibling or parent container label (e.g. .field-label, dt, legend)
   const container = element.closest('.field, .form-group, .input-group, div, fieldset');
   if (container) {
-    const label = container.querySelector('label, .field-label, legend, dt');
+    const label = container.querySelectorAll('input,textarea,select').length === 1
+      ? container.querySelector('label, .field-label, legend, dt') : null;
     if (label && label.textContent) {
       return cleanLabel(label.textContent);
     }

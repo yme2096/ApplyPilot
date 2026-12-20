@@ -77,6 +77,7 @@ import java.nio.file.Paths; import java.time.Duration; import java.net.http.Http
  @Transactional(readOnly=true) public Download downloadVersion(UUID owner,UUID id,int number){
   resumes.findByIdAndUserId(id,owner).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
   var v=versions.findByResumeIdAndVersionNumber(id,number).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+  if(!v.hasExactFile())throw new ResponseStatusException(HttpStatus.CONFLICT,"This is a text draft. Export it to create a downloadable file.");
   String key=v.getStorageKey();
   return new Download(readOwned(owner,key,v.getSha256()),key.substring(key.lastIndexOf('.')+1));
  }
@@ -92,7 +93,7 @@ import java.nio.file.Paths; import java.time.Duration; import java.net.http.Http
   catch(java.io.IOException unavailable){throw new ResponseStatusException(HttpStatus.NOT_FOUND);}
  }
  public record ResumeDto(UUID id,String filename,String sha256,long size,java.time.Instant createdAt){static ResumeDto from(ResumeEntity r){return new ResumeDto(r.getId(),r.getFilename(),r.getSha256(),r.getSize(),r.getCreatedAt());}}
- public record VersionDto(int version,String sha256,String extractedText,Map<String,Object> structuredData,List<Object> evidence,java.time.Instant createdAt){static VersionDto from(ResumeVersionEntity v){return new VersionDto(v.getVersionNumber(),v.getSha256(),v.getExtractedText(),v.getStructuredData(),v.getEvidence(),v.getCreatedAt());}}
+ public record VersionDto(int version,String sha256,String extractedText,Map<String,Object> structuredData,List<Object> evidence,java.time.Instant createdAt,boolean fileAvailable){static VersionDto from(ResumeVersionEntity v){return new VersionDto(v.getVersionNumber(),v.getSha256(),v.getExtractedText(),v.getStructuredData(),v.getEvidence(),v.getCreatedAt(),v.hasExactFile());}}
  public record ResumeReview(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=100000) String extractedText,@jakarta.validation.constraints.NotNull Map<String,Object> structuredData,@jakarta.validation.constraints.NotNull List<Object> evidence){}
  public record Download(byte[] bytes,String extension){}
 }

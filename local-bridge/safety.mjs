@@ -1,46 +1,13 @@
 import { createHash } from 'node:crypto'
 
-const hosts = ['boards.greenhouse.io', 'job-boards.greenhouse.io', 'jobs.lever.co',
-  'jobs.ashbyhq.com', 'jobs.smartrecruiters.com']
-
-export function supportedUrl(value) {
-  try {
-    const url = new URL(value)
-    const host = url.hostname.toLowerCase()
-    const allowed = hosts.includes(host) || /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.myworkdayjobs\.com$/.test(host)
-    if (url.protocol !== 'https:' || url.username || url.password || url.port || !allowed) return null
-    const parts = url.pathname.split('/').filter(Boolean)
-    const isPosting = host.endsWith('greenhouse.io')
-      ? /\/jobs\/\d+(?:\/|$)/i.test(url.pathname)
-      : host.endsWith('myworkdayjobs.com') ? /\/job\/[^/]+/i.test(url.pathname)
-      : parts.length >= 2 && !['jobs','search','careers'].includes(parts[1].toLowerCase())
-    if (!isPosting) return null
-    url.hash = ''
-    // Tracking parameters can contain personal data. Keep only Greenhouse's posting ID.
-    const posting = url.searchParams.get('gh_jid')
-    url.search = ''
-    if (posting && /^\d{1,20}$/.test(posting)) url.searchParams.set('gh_jid', posting)
-    return url.toString()
-  } catch { return null }
-}
+import { supportedUrl, samePostingScope } from './posting.mjs'
+export { supportedUrl, samePostingScope }
 
 export function exactResumePath(bundle) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(bundle?.resumeId ?? '') ||
       !Number.isInteger(bundle.resumeVersionNumber) || bundle.resumeVersionNumber < 1) return null
   const path = '/api/resumes/' + bundle.resumeId + '/versions/' + bundle.resumeVersionNumber + '/download'
   return bundle.resumeDownloadUrl === path ? path : null
-}
-
-export function samePostingScope(original, current) {
-  const a = supportedUrl(original), b = supportedUrl(current)
-  if (!a || !b) return false
-  const first = new URL(a), next = new URL(b)
-  const postingPath = url => url.pathname.replace(/\/(apply|application)\/?$/i,'').replace(/\/$/,'')
-  const base = postingPath(first), path = postingPath(next)
-  const id = first.searchParams.get('gh_jid')
-  return Boolean(base) && first.origin === next.origin &&
-    (!id || next.searchParams.get('gh_jid') === id || path.includes('/jobs/' + id)) &&
-    (path === base || path.startsWith(base + '/'))
 }
 
 export function pdfHash(bytes) {
@@ -59,5 +26,5 @@ export function reviewFingerprint(bundle) {
 }
 
 export function reviewable(bundle) {
-  return bundle?.status === 'READY' && Boolean(supportedUrl(bundle.jobUrl)) && Boolean(exactResumePath(bundle))
+  return ['READY','IN_REVIEW'].includes(bundle?.status) && Boolean(supportedUrl(bundle.jobUrl)) && Boolean(exactResumePath(bundle))
 }

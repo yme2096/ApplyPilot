@@ -29,6 +29,9 @@ const defaults: Settings = {
 };
 
 export default function ApplicationAgentDashboard() {
+  const [roleText,setRoleText]=useState('');
+  const [locationText,setLocationText]=useState('');
+  const [master,setMaster]=useState<{resumeId:string;version:number}|null>(null);
   const [settings, setSettings] = useState<Settings>(defaults);
   const [tasks, setTasks] = useState<any[]>([]);
   const [activity, setActivity] = useState<any[]>([]);
@@ -44,7 +47,9 @@ export default function ApplicationAgentDashboard() {
   const refresh = async () => {
     setBusy(true); setError('');
     try {
-      const [s, t, a, j, r] = await Promise.all([api.get('/agent/settings'), api.get('/agent/tasks'), api.get('/agent/activity'), api.get('/jobs'), api.get('/resumes')]);
+      const [s, t, a, j, r, m] = await Promise.all([api.get('/agent/settings'), api.get('/agent/tasks'), api.get('/agent/activity'), api.get('/jobs'), api.get('/resumes'), api.get('/agent/master-resume')]);
+      setMaster(m.data?.resumeId ? m.data : null);
+      setRoleText((s.data.targetRoles ?? []).join(', ')); setLocationText((s.data.targetLocations ?? []).join(', '));
       setSettings({ ...defaults, ...s.data }); setTasks(Array.isArray(t.data) ? t.data : []); setActivity(Array.isArray(a.data) ? a.data : []);
       setJobs(Array.isArray(j.data) ? j.data : []); setResumes(Array.isArray(r.data) ? r.data : []);
     } catch { setError('Agent settings are unavailable. Check the API and migration state.'); }
@@ -53,7 +58,7 @@ export default function ApplicationAgentDashboard() {
   useEffect(() => { void refresh(); }, []);
   const save = async () => {
     setBusy(true); setMessage(''); setError('');
-    try { const { data } = await api.put('/agent/settings', settings); setSettings({ ...defaults, ...data }); setMessage('Preferences saved. Background automation stays off unless all safety gates are enabled.'); }
+    try { const { data } = await api.put('/agent/settings', {...settings, targetRoles:roleText.split(',').map(s=>s.trim()).filter(Boolean),targetLocations:locationText.split(',').map(s=>s.trim()).filter(Boolean)}); setSettings({ ...defaults, ...data }); setMessage('Preferences saved. Background automation stays off unless all safety gates are enabled.'); }
     catch (e: any) { setError(e.response?.data?.message ?? 'Could not save agent preferences.'); }
     finally { setBusy(false); }
   };
@@ -104,8 +109,8 @@ export default function ApplicationAgentDashboard() {
           setSettings({ ...settings, mode, ...(mode!=='AUTOPILOT'?{enabled:false,discoveryEnabled:false}:{}) });
         }}><option value="MANUAL">Manual</option><option value="ASSISTED">Assisted</option><option value="AUTOPILOT" disabled={!settings.globalAutopilotEnabled}>Autopilot</option></select></label>
         <label>Search phrase<input maxLength={200} value={settings.searchQuery} onChange={e => setSettings({ ...settings, searchQuery: e.target.value })}/></label>
-        <label>Target roles, comma separated<input value={settings.targetRoles.join(', ')} onChange={e => setSettings({ ...settings, targetRoles: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })}/></label>
-        <label>Target locations, comma separated<input value={settings.targetLocations.join(', ')} onChange={e => setSettings({ ...settings, targetLocations: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })}/></label>
+        <label>Target roles, comma separated<input value={roleText} onChange={e => setRoleText(e.target.value)}/></label>
+        <label>Target locations, comma separated<input value={locationText} onChange={e => setLocationText(e.target.value)}/></label>
         <label>Graduation year<input type="number" min="1950" max="2100" value={settings.graduationYear ?? ''} onChange={e => setSettings({ ...settings, graduationYear: e.target.value ? Number(e.target.value) : null })}/></label>
         <label>Daily automatic preparation limit<input type="number" min="0" max="20" value={settings.dailyApplicationLimit} onChange={e => setSettings({ ...settings, dailyApplicationLimit: Number(e.target.value) })}/></label>
         <label>Discovery interval in minutes<input type="number" min="60" max="1440" value={settings.discoveryIntervalMinutes} onChange={e => setSettings({ ...settings, discoveryIntervalMinutes: Number(e.target.value) })}/></label>
@@ -127,10 +132,11 @@ export default function ApplicationAgentDashboard() {
       <div className="agent-actions"><button className="button outline" disabled={busy || !resumeId || !resumeVersion} onClick={async () => {
         try {
           await api.put('/agent/master-resume', { resumeId, version: Number(resumeVersion) });
-          setMessage('Master version saved for automatic preparation.');
+          setMaster({resumeId,version:Number(resumeVersion)}); setMessage('Master version saved for automatic preparation.');
           setError('');
         } catch (e: any) { setError(e.response?.data?.message ?? 'Choose an original parsed resume.'); }
       }}>Use as automatic master</button></div>
+      {master && <p className="integrity">Automatic master · {resumes.find(r=>r.id===master.resumeId)?.filename ?? 'Saved resume'} · Version {master.version}</p>}
       <p className="integrity">Choose an original version for Autopilot. Scheduled discovery queues eligible jobs up to your daily limit. Every draft requires review.</p>
     </section>
     <section className="card"><div className="eyebrow">PERSISTENT QUEUE</div><h2>Recent tasks</h2>

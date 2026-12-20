@@ -1,5 +1,10 @@
 import { CandidateProfile, ApplicationBundleData, DetectedFieldInfo, MappedFieldAssignment } from '../types';
 
+const sensitive = /\b(work authori[sz]ation|authori[sz]ed to work|legally authori[sz]ed|right to work|sponsorship|sponsor|citizenship|visa|criminal history|background check|terms and conditions|attest|certify|declaration|agree|consent|acknowledge|signature|disability|gender|ethnicity|race|veteran|privacy policy|age|nationality)\b/i;
+function fieldText(field: DetectedFieldInfo): string {
+  return [field.resolvedLabel,field.name,field.id,field.placeholder,field.ariaLabel].filter(Boolean).join(' ').replace(/[_-]/g,' ').toLowerCase();
+}
+
 export function mapCandidateFieldsToForm(
   detectedFields: Record<string, DetectedFieldInfo>,
   profile: CandidateProfile,
@@ -163,12 +168,12 @@ export function mapCandidateFieldsToForm(
   for (const [, field] of Object.entries(detectedFields)) {
     if (assignedElements.has(field.element)) continue;
 
-    const queryKey = [field.resolvedLabel, field.name, field.id, field.placeholder, field.ariaLabel]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
-    const legalOrWorkAuthorization = /\b(work authorization|authorized to work|legally authorized|sponsorship|sponsor|citizenship|visa|criminal history|background check|terms and conditions|attest|certify|declaration)\b/.test(queryKey);
+    const queryKey = fieldText(field);
+    const legalOrWorkAuthorization = sensitive.test(queryKey);
     if (legalOrWorkAuthorization && !options.confirmLegalAnswers) continue;
+    if (/\b(reference|referrer|referral|emergency|manager|guardian|parent|supervisor|recruiter|former name|previous name|preferred name|middle name)\b/.test(queryKey)) continue;
+    // Screening questions require an exact saved answer, even if a skill or contact word occurs in them.
+    if (!legalOrWorkAuthorization && (field.resolvedLabel.includes('?') || /^(please (describe|explain)|why|how|what|when|where|are you|do you|can you|will you|tell us)\b/i.test(field.resolvedLabel))) continue;
 
     // Check specific rules first
     for (const rule of rules) {
@@ -177,7 +182,10 @@ export function mapCandidateFieldsToForm(
       const hasNegative = rule.negativeAliases?.some((neg) => queryKey.includes(neg));
       if (hasNegative) continue;
 
-      const matches = rule.aliases.some((alias) => queryKey.includes(alias));
+      const matches = rule.aliases.some((alias) =>
+        alias === 'name' || alias === 'url'
+          ? [field.resolvedLabel || field.name || field.id].some(v => v.trim().toLowerCase() === alias)
+          : queryKey.includes(alias));
       if (matches) {
         const val = rule.getValue();
         if (val !== null && val !== undefined && val !== '') {
@@ -200,11 +208,11 @@ export function mapCandidateFieldsToForm(
   if (bundle?.applicationAnswers && bundle.applicationAnswers.length > 0) {
     for (const qa of bundle.applicationAnswers) {
       if (!qa.question || !qa.answer) continue;
-      const sensitiveQuestion = /\b(work authorization|authorized to work|legally authorized|sponsorship|sponsor|citizenship|visa|criminal history|background check|terms and conditions|attest|certify|declaration)\b/i.test(qa.question);
+      const sensitiveQuestion = sensitive.test(qa.question);
       if (sensitiveQuestion && !options.confirmLegalAnswers) continue;
       for (const [, field] of Object.entries(detectedFields)) {
-        if (assignedElements.has(field.element)) continue;
-        const normalizeQuestion = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        if (assignedElements.has(field.element) || (!options.confirmLegalAnswers && sensitive.test(fieldText(field)))) continue;
+        const normalizeQuestion = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim();
         const question = normalizeQuestion(qa.question);
         const labels = [field.resolvedLabel, field.ariaLabel].filter(Boolean).map(normalizeQuestion);
         if (question && labels.includes(question)) {
@@ -227,7 +235,7 @@ export function mapCandidateFieldsToForm(
   if (bundle?.coverLetterText) {
     for (const [, field] of Object.entries(detectedFields)) {
       if (assignedElements.has(field.element)) continue;
-      if (field.tag !== 'textarea') continue;
+      if (field.tag !== 'textarea' || sensitive.test(fieldText(field))) continue;
 
       const queryKey = [field.resolvedLabel, field.name, field.id, field.placeholder]
         .filter(Boolean)

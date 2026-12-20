@@ -363,6 +363,8 @@ public class JobIngestionService {
         String location = node.path("location").path("name").asText("Unspecified");
         String contentHtml = node.path("content").asText();
         String cleanDesc = stripHtml(contentHtml);
+        Instant deadline=PublicJobDiscoveryService.deadline(node);
+        if (deadline != null && !deadline.isAfter(Instant.now())) return null;
 
         String company = capitalize(boardToken);
 
@@ -371,6 +373,7 @@ public class JobIngestionService {
         }
 
         SavedJob job = new SavedJob(userId, title, company, location, jobUrl, cleanDesc, "Greenhouse");
+        job.setDeadlineAt(deadline);
         job.setExternalJobId(extId);
 
         var skills = extractSkills(cleanDesc);
@@ -395,12 +398,11 @@ public class JobIngestionService {
         if (title.isBlank()) return null;
 
         String jobUrl = node.path("hostedUrl").asText();
-        String location = node.path("categories").path("location").asText("Unspecified");
+        String location = PublicJobDiscoveryService.leverLocation(node);
         String commitment = node.path("categories").path("commitment").asText("Full-time");
-        String desc = node.path("descriptionPlain").asText();
-        if (desc.isBlank()) {
-            desc = stripHtml(node.path("description").asText());
-        }
+        String desc = PublicJobDiscoveryService.leverDescription(node);
+        Instant deadline=PublicJobDiscoveryService.deadline(node);
+        if (deadline != null && !deadline.isAfter(Instant.now())) return null;
 
         String company = capitalize(site);
 
@@ -409,6 +411,7 @@ public class JobIngestionService {
         }
 
         SavedJob job = new SavedJob(userId, title, company, location, jobUrl, desc, "Lever");
+        job.setDeadlineAt(deadline);
         job.setExternalJobId(extId);
         job.setJobType(commitment);
 
@@ -582,7 +585,7 @@ public class JobIngestionService {
         List<String> pref = new ArrayList<>();
 
         for (String skill : COMMON_SKILLS) {
-            Pattern p = Pattern.compile("\\b" + Pattern.quote(skill) + "\\b", Pattern.CASE_INSENSITIVE);
+            Pattern p = Pattern.compile("(?<![a-z0-9+#])" + Pattern.quote(skill) + "(?![a-z0-9+#])", Pattern.CASE_INSENSITIVE);
             if (p.matcher(requiredPart).find()) {
                 req.add(skill);
             } else if (!preferredPart.isBlank() && p.matcher(preferredPart).find()) {
@@ -769,9 +772,12 @@ public class JobIngestionService {
         return null;
     }
 
-    private String stripHtml(String html) {
+    static String stripHtml(String html) {
         if (html == null) return "";
-        return html.replaceAll("<[^>]*>", " ").replaceAll("&nbsp;", " ").replaceAll("&amp;", "&").replaceAll("\\s+", " ").trim();
+        String decoded = org.springframework.web.util.HtmlUtils.htmlUnescape(html);
+        String plain = decoded.replaceAll("(?is)<(script|style)\\b[^>]*>.*?</\\1>", " ")
+            .replaceAll("</?[a-zA-Z][^<>]*>", " ");
+        return org.springframework.web.util.HtmlUtils.htmlUnescape(plain).replace('\u00a0',' ').replaceAll("\\s+", " ").trim();
     }
 
     private String extractMetaContent(String html, String propertyName) {

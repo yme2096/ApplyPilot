@@ -14,8 +14,8 @@ try {
         if (Test-Path -LiteralPath $shortcut) { throw 'The startup shortcut already exists; inspect it first.' }
         $shell = New-Object -ComObject WScript.Shell
         $link = $shell.CreateShortcut($shortcut)
-        $link.TargetPath = (Get-Command powershell.exe).Source
-        $link.Arguments = '-NoProfile -File "' + (Join-Path $PSScriptRoot 'Start-ApplyPilotBridge.ps1') + '" resume'
+        $link.TargetPath = (Get-Command node.exe).Source
+        $link.Arguments = '"' + (Join-Path $PSScriptRoot 'bridge.mjs') + '" resume'
         $link.WorkingDirectory = $PSScriptRoot
         $link.Save()
         Write-Host 'Review bridge will resume at Windows sign-in.'

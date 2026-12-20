@@ -149,12 +149,25 @@ public class JobController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public JobDto save(Authentication a, @Valid @RequestBody SaveRequest req) {
+        String url=req.jobUrl()==null || req.jobUrl().isBlank() ? null : req.jobUrl().trim();
+        if (url != null) {
+            try {
+                var parsed=java.net.URI.create(url);
+                if (parsed.getHost()==null || parsed.getUserInfo()!=null ||
+                    !("https".equalsIgnoreCase(parsed.getScheme()) || "http".equalsIgnoreCase(parsed.getScheme())))
+                    throw new IllegalArgumentException();
+            } catch (IllegalArgumentException invalid) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Use an HTTP or HTTPS job posting link.");
+            }
+            if (repo.findByUserIdAndJobUrl(owner(a),url).isPresent())
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"This job link is already saved.");
+        }
         var job = new SavedJob(
             owner(a),
             req.title(),
             req.company(),
             req.location(),
-            req.jobUrl(),
+            url,
             req.description(),
             req.source()
         );
@@ -175,7 +188,12 @@ public class JobController {
         var match = matchService.calculateMatch(owner(a), req.title(), req.location(), req.description());
         job.setMatchScore(match.score());
 
-        return JobDto.from(repo.save(job));
+        try { return JobDto.from(repo.save(job)); }
+        catch (org.springframework.dao.DataIntegrityViolationException race) {
+            if (url != null && repo.findByUserIdAndJobUrl(owner(a),url).isPresent())
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"This job link is already saved.");
+            throw race;
+        }
     }
 
     @GetMapping("/{id}")
@@ -189,7 +207,7 @@ public class JobController {
     public JobMatchService.MatchResult getMatch(Authentication a, @PathVariable UUID id) {
         var job = repo.findByIdAndUserId(id, owner(a))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
-        return matchService.calculateMatch(owner(a), job.getTitle(), job.getLocation(), job.getDescription());
+        return matchService.calculateMatch(owner(a), job);
     }
 
     @GetMapping("/{id}/questions") public List<?> retiredQuestions(){throw new ResponseStatusException(HttpStatus.GONE,"Interview preparation is outside the active ApplyPilot product scope. Historical records are retained.");}

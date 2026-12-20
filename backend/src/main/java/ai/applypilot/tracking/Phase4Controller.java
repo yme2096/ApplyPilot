@@ -61,6 +61,13 @@ public class Phase4Controller {
            !Objects.equals(request.certificationsSnapshot(),bundle.getCertificationsSnapshot()) ||
            (!bundle.getCertificationsSnapshot().isEmpty() && !bundle.isCertificationsApproved()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"The approved bundle changed or requires review.");
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM resume_versions v JOIN resumes r ON r.id=v.resume_id
+            WHERE r.user_id=? AND v.resume_id=? AND v.version_number=? AND (v.version_number=1
+            OR v.storage_key LIKE '%/export-v'||v.version_number||'.pdf'
+            OR v.storage_key LIKE '%/export-v'||v.version_number||'.docx'))
+            """,Boolean.class,user,bundle.getResumeId(),bundle.getResumeVersionNumber())))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Only an original or exported file can be confirmed.");
         String answers=write(bundle.getApplicationAnswers()), certs=write(bundle.getCertificationsSnapshot());
         UUID id=UUID.randomUUID();
         int inserted=jdbc.update("""
@@ -70,6 +77,14 @@ public class Phase4Controller {
             ON CONFLICT (user_id,job_id) DO NOTHING
             """,id,user,bundle.getJobId(),bundle.getId(),bundle.getResumeId(),bundle.getResumeVersionNumber(),
             answers,certs,bundle.isCertificationsApproved());
+        // Preserve a previously submitted record, but allow edits made during preparation.
+        if(inserted==0) jdbc.update("""
+            UPDATE application_tracking SET resume_id=?,resume_version_number=?,answer_snapshot=?::jsonb,
+              certifications_snapshot=?::jsonb,certifications_approved=?
+            WHERE user_id=? AND job_id=? AND bundle_id=? AND applied_at IS NULL
+              AND status IN ('SAVED','PREPARING','READY_FOR_REVIEW')
+            """,bundle.getResumeId(),bundle.getResumeVersionNumber(),answers,certs,bundle.isCertificationsApproved(),
+            user,bundle.getJobId(),bundle.getId());
         var matches=jdbc.queryForList("""
             SELECT id,status FROM application_tracking WHERE user_id=? AND job_id=? AND bundle_id=?
               AND resume_id=? AND resume_version_number=? AND answer_snapshot=?::jsonb

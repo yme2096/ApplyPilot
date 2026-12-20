@@ -4,7 +4,14 @@ import { hasExactResumeDownloadPath } from '../resume-version';
 const API_BASE = 'http://localhost:8081/api';
 const SESSION_KEYS = ['accessToken', 'refreshToken', 'email'];
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+// Restrict all traffic carrying candidates' credentials or saved answers to the configured API.
+const apiFetch = (url:string, init:RequestInit) => fetch(url,{signal:AbortSignal.timeout(120000),...init,redirect:'error'});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('popup.html')) {
+    sendResponse({success:false, error:'Open ApplyPilot to authorize this action.'});
+    return false;
+  }
   const handlers: Record<string, () => Promise<unknown>> = {
     LOGIN: () => handleLogin(message.email, message.password),
     LOGOUT: () => handleLogout(),
@@ -12,6 +19,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     FETCH_PROFILE: () => handleFetchProfile(),
     FETCH_BUNDLES: () => handleFetchBundles(),
     GET_APPROVED_RESUME: () => handleGetApprovedResume(message.bundleId),
+    CHECK_REVIEW: () => checkReview(message.bundle),
+    CONFIRM_BUNDLE: () => confirmBundle(message.bundle,message.candidateConfirmed),
     SYNC_BUNDLE_STATUS: () => handleUpdateBundleStatus(message.bundleId, message.status)
   };
   const handler = handlers[message.type];
@@ -25,16 +34,17 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
 async function handleLogin(email: string, password: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const response = await fetch(`${API_BASE}/auth/login`, {
+    const response = await apiFetch(`${API_BASE}/auth/login`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password })
     });
     if (!response.ok) return { success: false, error: response.status === 401 ? 'Email or password was not accepted.' : 'ApplyPilot could not sign you in.' };
     const session = await response.json();
+    if (!session.accessToken || !session.refreshToken || !session.email) return {success:false,error:'Incomplete session. Retry sign-in.'};
     await chrome.storage.session.set({ accessToken: session.accessToken, refreshToken: session.refreshToken, email: session.email });
     return { success: true };
   } catch {
-    return { success: false, error: 'Cannot reach ApplyPilot at http://localhost:8081. Start the local app and retry.' };
+    return { success: false, error: 'Cannot reach ApplyPilot. Allow time for the service to wake, then try again.' };
   }
 }
 
@@ -42,7 +52,7 @@ async function handleLogout(): Promise<{ success: boolean }> {
   const session = await chrome.storage.session.get(['refreshToken']);
   if (session.refreshToken) {
     try {
-      await fetch(`${API_BASE}/auth/logout`, {
+      await apiFetch(`${API_BASE}/auth/logout`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: session.refreshToken })
       });
@@ -63,7 +73,7 @@ async function refreshAccess(): Promise<string | undefined> {
     const session = await chrome.storage.session.get(['refreshToken']);
     if (!session.refreshToken) return undefined;
     try {
-      const response = await fetch(`${API_BASE}/auth/refresh`, {
+      const response = await apiFetch(`${API_BASE}/auth/refresh`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: session.refreshToken })
       });
@@ -84,12 +94,21 @@ async function authenticatedFetch(path: string, init: RequestInit = {}): Promise
   if (!session.accessToken) throw new Error('SESSION_MISSING');
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${session.accessToken}`);
-  const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const response = await apiFetch(`${API_BASE}${path}`, { ...init, headers });
   if (response.status !== 401) return response;
   const access = await refreshAccess();
   if (!access) return response;
   headers.set('Authorization', `Bearer ${access}`);
-  return fetch(`${API_BASE}${path}`, { ...init, headers });
+  return apiFetch(`${API_BASE}${path}`, { ...init, headers });
+}
+
+async function closedJobs(): Promise<Set<string>> {
+  const response=await authenticatedFetch('/applications');
+  if(!response.ok) throw new Error('History unavailable');
+  const rows=await response.json();
+  return new Set(rows.filter((row:any)=>row.applied_at ||
+    ['APPLIED','SHORTLISTED','INTERVIEW','REJECTED','OFFER','WITHDRAWN'].includes(row.status))
+    .map((row:any)=>row.job_id));
 }
 
 async function handleFetchProfile(): Promise<{ success: boolean; profile?: CandidateProfile; error?: string }> {
@@ -127,7 +146,7 @@ async function handleFetchProfile(): Promise<{ success: boolean; profile?: Candi
     return { success: true, profile };
   } catch (error) {
     return { success: false, error: error instanceof Error && error.message === 'SESSION_MISSING'
-      ? 'Sign in to load your verified profile.' : 'ApplyPilot could not load your profile. Check the local API and retry.' };
+      ? 'Sign in to load your verified profile.' : 'ApplyPilot could not load your profile. Check your connection and retry.' };
   }
 }
 
@@ -139,13 +158,14 @@ async function handleFetchBundles(): Promise<{ success: boolean; bundles: Applic
       return { success: false, bundles: [], error: 'Your session expired. Sign in again.' };
     }
     if (!response.ok) return { success: false, bundles: [], error: 'Could not load application bundles.' };
-    return { success: true, bundles: await response.json() };
+    const closed=await closedJobs();
+    return { success: true, bundles:(await response.json() as ApplicationBundleData[]).filter(bundle=>!closed.has(bundle.jobId)) };
   } catch {
-    return { success: false, bundles: [], error: 'Cannot reach ApplyPilot. Check that the local API is running.' };
+    return { success: false, bundles: [], error: 'Cannot reach ApplyPilot. Check your connection and retry.' };
   }
 }
 
-async function handleGetApprovedResume(bundleId: string): Promise<{ success: boolean; bundleId?: string; resumeId?: string; version?: number; filename?: string; mimeType?: string; bytesBase64?: string; error?: string }> {
+async function handleGetApprovedResume(bundleId: string): Promise<{ success: boolean; jobUrl?:string; bundleId?: string; resumeId?: string; version?: number; filename?: string; mimeType?: string; bytesBase64?: string; error?: string }> {
   try {
     const response = await authenticatedFetch('/bundles');
     if (response.status === 401) {
@@ -159,6 +179,8 @@ async function handleGetApprovedResume(bundleId: string): Promise<{ success: boo
       return { success: false, error: 'This reviewed bundle does not identify an exact approved resume version.' };
     }
     if (!hasExactResumeDownloadPath(bundle)) return { success: false, error: 'Resume version reference did not match the selected bundle.' };
+    if (bundles.some(b=>b.jobId===bundle.jobId && b.status==='SUBMITTED_BY_CANDIDATE') ||
+        !(await checkReview(bundle)).success) return {success:false,error:'Review paused, already submitted or changed. Check your pending bundles.'};
     const fileResponse = await authenticatedFetch(bundle.resumeDownloadUrl.slice('/api'.length), { signal: AbortSignal.timeout(20000) });
     if (fileResponse.status === 401) {
       await handleLogout();
@@ -172,9 +194,12 @@ async function handleGetApprovedResume(bundleId: string): Promise<{ success: boo
     const filename = fileResponse.headers.get('content-disposition')?.match(/filename="?([^";]+)"?/i)?.[1] || `resume-v${bundle.resumeVersionNumber}.${mimeType === 'application/pdf' ? 'pdf' : 'docx'}`;
     const bytes = await fileResponse.arrayBuffer();
     if (!bytes.byteLength || bytes.byteLength > 15 * 1024 * 1024) return { success: false, error: 'Resume file is empty or exceeds the 15 MB attachment limit.' };
-    return { success: true, bundleId: bundle.id, resumeId: bundle.resumeId, version: bundle.resumeVersionNumber, filename, mimeType, bytesBase64: encodeBase64(bytes) };
+    const signature = new Uint8Array(bytes,0,Math.min(bytes.byteLength,5));
+    if (mimeType === 'application/pdf' ? String.fromCharCode(...signature)!=='%PDF-' : signature[0]!==80 || signature[1]!==75)
+      return {success:false,error:'The approved file did not match its format.'};
+    return { success: true, jobUrl:bundle.jobUrl, bundleId: bundle.id, resumeId: bundle.resumeId, version: bundle.resumeVersionNumber, filename, mimeType, bytesBase64: encodeBase64(bytes) };
   } catch (error) {
-    return { success: false, error: error instanceof DOMException && error.name === 'TimeoutError' ? 'Resume retrieval timed out. Retry when the local API is available.' : 'Could not retrieve the exact resume version. Check the local API and retry.' };
+    return { success: false, error: error instanceof DOMException && error.name === 'TimeoutError' ? 'Resume retrieval timed out. Retry when ApplyPilot is available.' : 'Could not retrieve the exact resume version. Check your connection and retry.' };
   }
 }
 
@@ -189,7 +214,7 @@ function encodeBase64(bytes: ArrayBuffer): string {
 }
 
 async function handleUpdateBundleStatus(bundleId: string, status: string): Promise<{ success: boolean; error?: string }> {
-  if (!['IN_REVIEW', 'SUBMITTED_BY_CANDIDATE'].includes(status)) {
+  if (status !== 'IN_REVIEW') {
     return { success: false, error: 'That application state can only be recorded from ApplyPilot.' };
   }
   try {
@@ -204,4 +229,36 @@ async function handleUpdateBundleStatus(bundleId: string, status: string): Promi
   } catch {
     return { success: false, error: 'Cannot reach ApplyPilot to update application status.' };
   }
+}
+
+async function checkReview(selected: ApplicationBundleData) {
+  const [state, current, closed] = await Promise.all([
+    authenticatedFetch('/agent/bridge-state'),
+    authenticatedFetch('/bundles/' + encodeURIComponent(selected.id)),closedJobs()
+  ]);
+  if (!state.ok || !current.ok) return {success:false,error:'Could not recheck approval. Reopen the extension and sign in.'};
+  if ((await state.json()).reviewAllowed !== true)
+    return {success:false,error:'ApplyPilot is paused or stopped. Resume before preparing this form.'};
+  const fresh = await current.json() as ApplicationBundleData;
+  if (closed.has(fresh.jobId) || !['READY','IN_REVIEW'].includes(fresh.status) || fresh.resumeId !== selected.resumeId ||
+      fresh.resumeVersionNumber !== selected.resumeVersionNumber || !hasExactResumeDownloadPath(fresh) ||
+      fresh.jobUrl !== selected.jobUrl || fresh.jobId !== selected.jobId ||
+      fresh.coverLetterText !== selected.coverLetterText ||
+      JSON.stringify(fresh.applicationAnswers) !== JSON.stringify(selected.applicationAnswers) ||
+      JSON.stringify(fresh.certificationsSnapshot) !== JSON.stringify(selected.certificationsSnapshot))
+    return {success:false,error:'This bundle changed. Reopen ApplyPilot and review the new version.'};
+  return {success:true};
+}
+
+async function confirmBundle(bundle: ApplicationBundleData, candidateConfirmed: boolean) {
+  if (candidateConfirmed !== true || !hasExactResumeDownloadPath(bundle))
+    return {success:false,error:'Confirm the exact PDF and submitted answers first.'};
+  const response = await authenticatedFetch('/applications/confirm-bundle', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({bundleId:bundle.id,resumeId:bundle.resumeId,resumeVersionNumber:bundle.resumeVersionNumber,
+      answerSnapshot:bundle.applicationAnswers,certificationsSnapshot:bundle.certificationsSnapshot,candidateConfirmed:true})
+  });
+  if (!response.ok) return {success:false,error:'Confirmation could not be verified. Check your history before trying again.'};
+  const saved = await response.json();
+  return {success:saved.status==='APPLIED' && saved.resume_id===bundle.resumeId && saved.resume_version_number===bundle.resumeVersionNumber};
 }

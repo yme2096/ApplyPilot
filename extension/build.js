@@ -13,7 +13,7 @@ const DIST_DIR = path.join(output, 'dist');
 if (cloud) {
   fs.mkdirSync(output, { recursive: true });
   const manifest = JSON.parse(fs.readFileSync(path.join(EXT_DIR, 'manifest.json'), 'utf8'));
-  manifest.host_permissions.push(origin + '/*');
+  manifest.host_permissions = [...manifest.content_scripts[0].matches, origin + '/*'];
   fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2));
   fs.copyFileSync(path.join(EXT_DIR, 'popup.html'), path.join(output, 'popup.html'));
 }
@@ -36,6 +36,7 @@ function transpileFile(srcPath) {
   return js;
 }
 
+const posting = transpileFile(path.join(SRC_DIR, 'posting.ts')).replace(/export\s+/g, '');
 // 1. Build dist/background.js
 try {
   const bgTs = path.join(SRC_DIR, 'background', 'service-worker.ts');
@@ -62,7 +63,7 @@ try {
     .replace(/export\s+/g, '');
   let popupJs = transpileFile(popupTs);
   popupJs = popupJs.replace(/import\s+[^;]+from\s+['"][^'"]+['"];?/g, '');
-  fs.writeFileSync(path.join(DIST_DIR, 'popup.js'), target(`${workflowJs}\n${popupJs}`), 'utf8');
+  fs.writeFileSync(path.join(DIST_DIR, 'popup.js'), target(`${posting}\n${workflowJs}\n${popupJs}`), 'utf8');
   console.log('✓ Compiled dist/popup.js');
 } catch (e) {
   console.error('Error building popup.js:', e);
@@ -83,6 +84,7 @@ try {
 (function() {
   'use strict';
 
+  ${posting}
   // --- DETECTOR MODULE ---
   ${detectorJs}
 

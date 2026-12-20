@@ -81,10 +81,11 @@ test('cold-start retry skips discovery and uses the same idempotency key on Java
   const send = async (url, options) => {
     if (url === source) return Response.json(payload)
     ticks.push({ url, ...options })
-    return ticks.length === 1 ? new Response('Loading') : Response.json({ queued: 1 })
+    return ticks.length === 1 ? new Response('Loading',{status:502}) : Response.json({status:'TICK_COMPLETED'})
   }
-  assert.equal((await handle(delivery(), db, send, render)).status, 503)
-  assert.equal((await handle(delivery(), db, send, render)).status, 200)
+  const delays=[]
+  assert.equal((await handle(delivery(), db, send, render, ms=>delays.push(ms))).status, 200)
+  assert.deepEqual(delays,[12000])
   assert.equal(writes.length, 1)
   assert.equal(ticks.length, 2)
   assert.deepEqual(ticks[0].headers, ticks[1].headers)
@@ -104,6 +105,16 @@ test('malformed Render origins cannot receive the private tick header', async ()
     assert.equal(result.status, 503)
   }
   assert.deepEqual(requests, [])
+})
+
+test('retries are bounded and invalid acknowledgements never count as success', async()=>{
+  for (const [code,expected] of [[503,4],[403,1],[200,1]]) {
+    let calls=0
+    const {db}=store(2)
+    const result=await handle(delivery(),db,()=>{calls++;return Response.json({}, {status:code})},render,async()=>{})
+    assert.equal(calls,expected)
+    assert.equal(result.status,503)
+  }
 })
 
 test('database errors and credentials never appear in failure responses', async () => {

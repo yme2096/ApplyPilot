@@ -29,6 +29,8 @@ public class PublicJobDiscoveryService {
     private static final Pattern EMAIL = Pattern.compile("(?i)\\b[^\\s@]+@[^\\s@]+\\.[^\\s@]+\\b");
     private static final Pattern PHONE = Pattern.compile("(?<!\\w)(?:\\+?\\d[\\d(). -]{7,}\\d)(?!\\w)");
     private static final Pattern BOARD_SLUG = Pattern.compile("[A-Za-z0-9_-]{1,100}");
+    private static final Pattern INTERN_TITLE = Pattern.compile("(?i)\\b(?:intern(?:ship)?s?|co[- ]?op)\\b");
+    private static final Pattern JAVA = Pattern.compile("(?i)\\bjava\\b");
     private final ObjectMapper mapper;
     private final HttpClient http;
     private final URI source;
@@ -54,21 +56,21 @@ public class PublicJobDiscoveryService {
             try {
                 var result = search("intern",board.trim(), job -> {
                     String title=Objects.toString(job.title(),"").toLowerCase(Locale.ROOT);
-                    String details=title + " " + Objects.toString(job.description(),"").toLowerCase(Locale.ROOT);
-                    String city=Objects.toString(job.location(),"").toLowerCase(Locale.ROOT);
-                    boolean internship=title.matches("(?s).*(?<![a-z])intern(?:ship)?(?![a-z]).*");
+                    String details=title + " " + String.join(" ",job.tags()).toLowerCase(Locale.ROOT) + " " +
+                        Objects.toString(job.description(),"").toLowerCase(Locale.ROOT);
+                    boolean software=title.contains("software") || title.contains("developer") ||
+                        title.matches(".*\\b(?:sde|swe|backend|frontend|full[- ]?stack)\\b.*");
                     boolean matches=switch(focus) {
-                        case "java" -> details.matches("(?s).*(?<![a-z0-9])java(?![a-z0-9]).*");
-                        case "backend" -> title.contains("backend") || title.contains("back-end");
-                        case "full-stack" -> title.contains("full stack") || title.contains("full-stack");
+                        case "java" -> (software || title.contains("engineer") || title.contains("java")) && JAVA.matcher(details).find();
+                        case "backend" -> software && (details.contains("backend") || details.contains("back-end") || details.contains("back end"));
+                        case "full-stack" -> software && (details.contains("full stack") || details.contains("full-stack") || details.contains("fullstack"));
                         case "cloud" -> title.contains("cloud");
                         case "systems" -> title.contains("systems") || title.contains("system software");
-                        default -> title.contains("software") || title.contains("developer");
+                        default -> software;
                     };
                     boolean cityMatch=place.isBlank() || Arrays.stream(place.split(",")).map(String::trim)
-                        .filter(p -> !p.isBlank()).anyMatch(p -> city.contains(p) ||
-                            (Set.of("bangalore","bengaluru").contains(p) && (city.contains("bangalore") || city.contains("bengaluru"))));
-                    return internship && matches && cityMatch;
+                        .filter(p -> !p.isBlank()).anyMatch(p -> locationMatches(job.location(),p));
+                    return internship(job) && matches && cityMatch;
                 });
                 successful++; stale |= result.stale(); batches.add(result.jobs());
                 if (retrievedAt == null || result.retrievedAt().isBefore(retrievedAt)) retrievedAt=result.retrievedAt();
@@ -81,6 +83,17 @@ public class PublicJobDiscoveryService {
                 var job=batch.get(i); unique.putIfAbsent(job.applicationUrl(),job);
             }
         return new SearchResult(focus,"Curated public boards","",retrievedAt,stale,List.copyOf(unique.values()));
+    }
+
+    public static boolean locationMatches(String location, String requested) {
+        String city = Objects.toString(location,"").toLowerCase(Locale.ROOT).replace("bengaluru","bangalore");
+        String target = Objects.toString(requested,"").strip().toLowerCase(Locale.ROOT).replace("bengaluru","bangalore");
+        return !target.isBlank() && Pattern.compile("(?<![a-z0-9])" + Pattern.quote(target) + "(?![a-z0-9])").matcher(city).find();
+    }
+
+    public static boolean internship(PublicJob job) {
+        return INTERN_TITLE.matcher(Objects.toString(job.title(),"")).find()
+            || job.tags().stream().anyMatch(tag -> INTERN_TITLE.matcher(tag).matches());
     }
 
     @Autowired
@@ -109,18 +122,25 @@ public class PublicJobDiscoveryService {
         FeedSource resolved = rawBoardUrl == null || rawBoardUrl.isBlank()
                 ? new FeedSource(source, "Arbeitnow", "https://www.arbeitnow.com/remote-jobs", FeedKind.ARBEITNOW)
                 : resolveBoard(rawBoardUrl);
-        FeedSource feedSource = resolved.kind == FeedKind.SMARTRECRUITERS
-                ? new FeedSource(URI.create(resolved.apiUrl + "&q=" + java.net.URLEncoder.encode(query, java.nio.charset.StandardCharsets.UTF_8)),
+        // Never forward free-form search text to an employer. A fixed internship filter
+        // lets the public API scope its first page, with all personal filtering local.
+        boolean internshipQuery=INTERN_TITLE.matcher(query).find();
+        FeedSource feedSource = resolved.kind == FeedKind.SMARTRECRUITERS && internshipQuery
+                ? new FeedSource(URI.create(resolved.apiUrl + "&q=intern"),
                     resolved.name, resolved.sourceUrl, resolved.kind) : resolved;
         Cache feed = loadFeed(feedSource);
         Set<String> terms = new LinkedHashSet<>(Arrays.stream(query.toLowerCase(Locale.ROOT).split("\\s+")).filter(x -> !x.isBlank()).toList());
         var matches = feed.jobs.stream().filter(job -> {
             String haystack = String.join(" ", job.title(), job.company(), job.location(), job.description(), String.join(" ", job.tags())).toLowerCase(Locale.ROOT);
-            return terms.stream().allMatch(haystack::contains) && filter.test(job);
+            return !job.expired() && terms.stream().allMatch(term ->
+                INTERN_TITLE.matcher(term).matches() ? internship(job)
+                : "java".equals(term) ? JAVA.matcher(haystack).find()
+                : Set.of("bangalore","bengaluru").contains(term) ? locationMatches(job.location(),term)
+                : haystack.contains(term)) && (feedSource.kind == FeedKind.SMARTRECRUITERS || filter.test(job));
         }).limit(25).toList();
         if (feedSource.kind == FeedKind.SMARTRECRUITERS) {
             matches = matches.stream().limit(5).map(job -> enrichSmartRecruiters(job, feedSource))
-                    .flatMap(Optional::stream).toList();
+                    .flatMap(Optional::stream).filter(job->!job.expired()).filter(filter).toList();
         }
         return new SearchResult(query, feedSource.name, feedSource.sourceUrl, feed.retrievedAt, feed.stale, matches);
     }
@@ -228,7 +248,7 @@ public class PublicJobDiscoveryService {
             if (!isHttps(url)) continue;
             JsonNode location = item.path("location");
             jobs.add(new PublicJob(bounded(text(item,"title"),255), boardIdentifier(source), bounded(text(location,"name"),255),
-                    plainText(text(item,"content")), bounded(text(item,"updated_at"),80), List.of("Greenhouse"), url, source.sourceUrl));
+                    plainText(text(item,"content")), bounded(text(item,"updated_at"),80), List.of("Greenhouse"), url, source.sourceUrl,deadline(item)));
             if (jobs.size() >= 1500) break;
         }
         return jobs;
@@ -247,8 +267,8 @@ public class PublicJobDiscoveryService {
             }
             long createdAt = item.path("createdAt").asLong(0);
             String posted = createdAt > 0 ? Instant.ofEpochMilli(createdAt).toString() : "";
-            jobs.add(new PublicJob(bounded(text(item,"text"),255), boardIdentifier(source), bounded(text(categories,"location"),255),
-                    plainText(firstNonBlank(text(item,"descriptionPlain"), text(item,"description"))), posted, List.copyOf(tags), url, source.sourceUrl));
+            jobs.add(new PublicJob(bounded(text(item,"text"),255), boardIdentifier(source), bounded(leverLocation(item),255),
+                    bounded(leverDescription(item),12000), posted, List.copyOf(tags), url, source.sourceUrl,deadline(item)));
             if (jobs.size() >= 500) break;
         }
         return jobs;
@@ -273,7 +293,7 @@ public class PublicJobDiscoveryService {
                     bounded(text(item.path("company"),"name"),255),
                     bounded(text(item.path("location"),"fullLocation"),255), "",
                     bounded(text(item,"releasedDate"),80), List.copyOf(tags),
-                    "https://jobs.smartrecruiters.com/" + slug + "/" + id, source.sourceUrl));
+                    "https://jobs.smartrecruiters.com/" + slug + "/" + id, source.sourceUrl,deadline(item)));
         }
         return jobs;
     }
@@ -302,7 +322,7 @@ public class PublicJobDiscoveryService {
                     .filter(value -> !value.isBlank()).toList());
             if (description.isBlank()) return Optional.empty();
             return Optional.of(new PublicJob(job.title(), job.company(), job.location(), bounded(description,12000),
-                    job.postedAt(), job.tags(), posting.toString(), job.sourceUrl()));
+                    job.postedAt(), job.tags(), posting.toString(), job.sourceUrl(),deadline(root)==null?job.deadlineAt():deadline(root)));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return Optional.empty();
@@ -317,7 +337,27 @@ public class PublicJobDiscoveryService {
     private boolean isHttps(String raw) { try { URI uri = URI.create(raw); return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null; } catch (IllegalArgumentException ex) { return false; } }
     private String text(JsonNode node, String key) { JsonNode value=node.path(key); return value.isTextual() ? value.asText() : ""; }
     private String bounded(String value,int max) { String normalized=value==null?"":value.trim(); return normalized.length()<=max?normalized:normalized.substring(0,max); }
-    private String plainText(String value) { String safe=value.replaceAll("(?is)<(script|style)\\b[^>]*>.*?</\\1>"," "); return bounded(safe.replaceAll("(?s)<[^>]+>"," ").replaceAll("&nbsp;"," ").replaceAll("&amp;","&").replaceAll("\\s+"," ").trim(),12000); }
+    private String plainText(String value) { return bounded(JobIngestionService.stripHtml(value),12000); }
+    static String leverLocation(JsonNode item) {
+        String city=item.path("categories").path("location").asText("");
+        return "remote".equalsIgnoreCase(item.path("workplaceType").asText()) && !city.toLowerCase(Locale.ROOT).contains("remote")
+            ? (city.isBlank() ? "Remote" : city + " · Remote") : city;
+    }
+    static String leverDescription(JsonNode item) {
+        // Lever keeps eligibility and qualifications in independent HTML lists.
+        var parts=new ArrayList<String>();
+        String intro=item.path("descriptionPlain").asText("");
+        parts.add(intro.isBlank()?item.path("description").asText(""):intro);
+        if (item.path("lists").isArray()) for (var section:item.path("lists")) {
+            parts.add(section.path("text").asText(""));
+            parts.add(section.path("content").asText(""));
+        }
+        parts.add(item.path("additionalPlain").asText(item.path("additional").asText("")));
+        return JobIngestionService.stripHtml(String.join(" ",parts));
+    }
+    static Instant deadline(JsonNode item) {
+        return JobIngestionService.parsePublishedDeadline(item.path("validThrough").asText(item.path("expiresAt").asText("")));
+    }
     private List<String> stringList(JsonNode node) { if(!node.isArray())return List.of(); List<String> result=new ArrayList<>(); node.forEach(v->{if(v.isTextual()&&result.size()<30)result.add(v.asText());});return List.copyOf(result); }
     // The public board slug identifies the employer board. It is not a verified legal company name.
     private String boardIdentifier(FeedSource source) {
@@ -328,7 +368,12 @@ public class PublicJobDiscoveryService {
     }
     private String firstNonBlank(String a,String b) { return a==null||a.isBlank()?b:a; }
 
-    public record PublicJob(String title,String company,String location,String description,String postedAt,List<String> tags,String applicationUrl,String sourceUrl) {}
+    public record PublicJob(String title,String company,String location,String description,String postedAt,List<String> tags,String applicationUrl,String sourceUrl,Instant deadlineAt) {
+        public PublicJob(String title,String company,String location,String description,String postedAt,List<String> tags,String applicationUrl,String sourceUrl) {
+            this(title,company,location,description,postedAt,tags,applicationUrl,sourceUrl,null);
+        }
+        public boolean expired() { return deadlineAt != null && !deadlineAt.isAfter(Instant.now()); }
+    }
     public record SearchResult(String query,String source,String sourceUrl,Instant retrievedAt,boolean stale,List<PublicJob> jobs) {}
     enum FeedKind { ARBEITNOW, GREENHOUSE, LEVER, SMARTRECRUITERS }
     record FeedSource(URI apiUrl,String name,String sourceUrl,FeedKind kind) {}

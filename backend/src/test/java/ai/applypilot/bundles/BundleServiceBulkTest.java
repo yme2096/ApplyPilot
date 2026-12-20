@@ -76,11 +76,22 @@ class BundleServiceBulkTest {
         verify(bundleRepo, never()).save(any());
     }
 
+    @Test void submitted_snapshots_cannot_be_edited_or_deleted() {
+        UUID user=UUID.randomUUID(), id=UUID.randomUUID();
+        var bundle=new ApplicationBundle(user,UUID.randomUUID(),UUID.randomUUID(),1,null,null);
+        bundle.setStatus("SUBMITTED_BY_CANDIDATE");
+        when(bundleRepo.forChange(id,user)).thenReturn(Optional.of(bundle));
+        assertThatThrownBy(()->service.deleteBundle(user,id)).hasMessageContaining("read-only");
+        assertThatThrownBy(()->service.addScreeningAnswer(user,id,null)).hasMessageContaining("read-only");
+        assertThatThrownBy(()->service.updateBundle(user,id,null)).hasMessageContaining("read-only");
+        verify(bundleRepo,never()).delete(any());
+    }
+
     @Test void batch_bundle_cannot_be_marked_ready_without_resume_version_approval() {
         UUID owner = UUID.randomUUID();
         UUID bundleId = UUID.randomUUID();
         var groupedDraft = new ApplicationBundle(owner, UUID.randomUUID(), UUID.randomUUID(), 4, null, UUID.randomUUID());
-        when(bundleRepo.findByIdAndUserId(bundleId, owner)).thenReturn(Optional.of(groupedDraft));
+        when(bundleRepo.forChange(bundleId, owner)).thenReturn(Optional.of(groupedDraft));
         var update = new BundleService.UpdateBundleRequest(null, null, null, "READY", null, null, null, null, false);
 
         assertThatThrownBy(() -> service.updateBundle(owner, bundleId, update))
