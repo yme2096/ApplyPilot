@@ -13,6 +13,7 @@ import AnswerLibrary from './AnswerLibrary';
 import MaintenanceDashboard from './MaintenanceDashboard';
 import DeleteAccount from './DeleteAccount';
 import ResumeVersions from './ResumeVersions';
+import { localModels, localAnswer } from './localOllama';
 
 type Conversation = { id: string; title: string; createdAt: string; updatedAt: string };
 type Message = { id: string; role: 'USER' | 'ASSISTANT'; content: string; createdAt: string };
@@ -73,6 +74,18 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const [aiMode, setAiMode] = useState<'gemini' | 'ollama' | 'disabled'>('disabled');
+  const [browserModel, setBrowserModel] = useState('');
+  const [localMessages, setLocalMessages] = useState<Message[]>([]);
+  const connectLocal = async () => {
+    try {
+      const models = await localModels();
+      if (!models.includes('qwen2.5:3b')) throw new Error('The local qwen2.5:3b model is required.');
+      setBrowserModel('qwen2.5:3b');
+      setError('');
+    } catch {
+      setError('Cannot connect to qwen2.5:3b. Check that Ollama is running, the model is installed, and this website origin is allowed.');
+    }
+  };
   const aiAvailable = aiMode !== 'disabled';
   const [streamingText, setStreamingText] = useState('');
   const [error, setError] = useState('');
@@ -476,6 +489,22 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const send = async (text = draft) => {
     const content = text.trim();
     if (!content || busy) return;
+    if (content.startsWith('/local ')) {
+      if (!browserModel) { setError('Connect local Ollama in Chat settings first.'); return; }
+      const prompt = content.slice(7).trim();
+      if (!prompt) return;
+      setBusy(true); setError('');
+      try {
+        const answer = await localAnswer(browserModel, prompt);
+        const createdAt = new Date().toISOString();
+        setLocalMessages(current => [...current,
+          {id: crypto.randomUUID(), role: 'USER', content: prompt, createdAt},
+          {id: crypto.randomUUID(), role: 'ASSISTANT', content: answer, createdAt}]);
+        setDraft('');
+      } catch { setError('Local Ollama could not answer. Check the local service and retry.'); }
+      finally { setBusy(false); }
+      return;
+    }
     const command=content.toLowerCase().replace(/^please\s+/,'').replace(/[.!?]+$/,'').trim();
     const open = (action:()=>void) => {
       setDraft('');setError('');setActionResult('');setUploadMessage('');setPanel(null);setHelpOpen(false);
@@ -726,6 +755,12 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     </details>
     <section className="chat-main" aria-labelledby="chat-title">
       <header className="chat-heading"><h2 id="chat-title">Chat</h2><button className="button outline" onClick={()=>void newChat()}>New chat</button></header>
+      <details className="chat-privacy-note"><summary>AI connection settings</summary>
+        <p>{browserModel ? 'Local Ollama connected: ' + browserModel : 'Cloud AI is unavailable for private accounts. You can connect Ollama on this computer.'}</p>
+        <button className="button outline" onClick={()=>void connectLocal()}>Connect local Ollama</button>
+        {browserModel && <button className="button outline" onClick={()=>{setBrowserModel('');setLocalMessages([]);}}>Disconnect</button>}
+        <p>Use /local followed by your message. Local replies stay in this tab and cannot change your account.</p>
+      </details>
       {error && <div role="alert" className="chat-error">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
       {extensionJobContext && <div className="chat-extension-context" role="status">A public job link from the extension is ready. Review the message and press Send to continue; it will ask before importing.</div>}
       <div className="chat-scroll-area" ref={scrollAreaRef} tabIndex={0} role="region" aria-label="Chat messages and tools">
@@ -764,6 +799,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
           })}
         </article>)}
         {streamingText && <article className="chat-message assistant streaming"><div className="chat-message-label">ApplyPilot</div><p>{streamingText}</p></article>}
+        {localMessages.map(message => <article className="chat-message" key={message.id}><div className="chat-message-label">{message.role === 'USER' ? 'You · local' : 'Ollama · local'}</div><p>{message.content}</p></article>)}
         {busy && !streamingText && <div className="chat-thinking" role="status"><span/> {aiAvailable?'Preparing a response…':'Checking your account data…'}</div>}
         <div ref={endRef}/>
       </div>
