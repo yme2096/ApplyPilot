@@ -16,3 +16,12 @@
 /* Accessibility contrast adjustments for chat helper and empty-state text. */
 .chat-history-empty,.chat-privacy-note{color:#5b6677}
 .chat-composer>small{color:#5b6677}
+
+/* Keep messages, forms and tool controls in one scrollable area. The composer stays reachable. */
+.chat-main{overflow:hidden}
+.chat-heading,.chat-composer{flex:0 0 auto}
+.chat-scroll-area{flex:1 1 0%;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable}
+.chat-scroll-area:focus-visible{outline:3px solid #3157a6;outline-offset:-3px}
+.chat-scroll-area .chat-transcript{flex:none;overflow:visible}
+.chat-scroll-area .chat-confirm-card,.chat-scroll-area .chat-bundle-picker{min-width:0}
+.chat-scroll-area input,.chat-scroll-area select,.chat-scroll-area textarea{max-width:100%;box-sizing:border-box}
