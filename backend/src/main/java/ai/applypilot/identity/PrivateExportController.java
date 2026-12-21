@@ -34,7 +34,7 @@ public class PrivateExportController {
         "candidate_answers","application_bundles","application_tracking","application_followups",
         "in_app_notifications","user_notification_preferences","skill_gap_progress","conversations",
         "conversation_confirmed_actions","conversation_tool_executions","application_agent_settings",
-        "application_agent_activity","application_agent_tasks","agent_master_resume","job_ingestion_logs");
+        "application_agent_activity","application_agent_tasks","agent_master_resume","job_ingestion_logs","user_component_contacts");
 
     private static ZipOutputStream archive(HttpServletResponse response, String name) throws IOException {
         response.setContentType("application/zip");

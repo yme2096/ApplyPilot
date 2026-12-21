@@ -504,3 +504,16 @@ The preferred ₹0 pilot is an isolated private Oracle Always Free A1 VM. This s
 ### Installation
 
 Extract `local-bridge/releases/applypilot-windows-bridge.zip` into a private folder. With Node.js 20+ and Chrome installed, run `.\Install-ApplyPilotBridge.ps1`, then `.\Start-ApplyPilotBridge.ps1 login`. Use `list`, `enqueue <bundle-UUID>` and `run` with the same script after approving a bundle. See `local-bridge/README.md` for intervention and recovery. The Chrome extension is `extension/releases/applypilot-cloud.zip`; extract and select its folder in Chrome's Load unpacked dialog.
+
+## Independent maintenance release
+
+Added the authenticated System health page, owner-scoped task recovery and sanitized
+diagnostics, public source refresh, expired cache cleanup, and device contact timestamps.
+V24 is additive. Updated the Windows maintenance and Chrome release packages and added
+[Troubleshooting](TROUBLESHOOTING.md). Deterministic Java workflows remain available with
+AI disabled. Existing cloud data and encryption keys are preserved.
+
+Local verification passed the backend suite, frontend build and new dashboard tests,
+extension 30 tests, bridge 9 tests, scheduler 7 tests and isolated synthetic bridge
+backup/restore. Live device contact and actual employer form compatibility remain
+unverified. See RELEASE_REPORT.md for deployment verification.

@@ -257,6 +257,8 @@ async function main() {
     console.log('Automatic review checks disabled.'); return
   }
   await restore()
+  // Best effort contact recording must never prevent review or recovery.
+  try { await api('/system/contacts/WINDOWS_BRIDGE','POST') } catch {}
   if (command === 'list') {
     const bundles = await pending()
     const items = recoverQueue(await queue())

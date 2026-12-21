@@ -64,6 +64,7 @@ async function handleLogout(): Promise<{ success: boolean }> {
 
 async function handleGetAuthStatus(): Promise<{ authenticated: boolean; email?: string }> {
   const session = await chrome.storage.session.get(SESSION_KEYS);
+  if (session.accessToken) { try { await authenticatedFetch('/system/contacts/CHROME_EXTENSION',{method:'POST'}); } catch {} }
   return { authenticated: Boolean(session.accessToken), email: session.email };
 }
 

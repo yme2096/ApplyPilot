@@ -218,6 +218,21 @@ public class ApplicationAgentService {
         return id;
     }
 
+    /** Retry only failed preparation owned by this candidate. Never retry browser execution. */
+    @Transactional
+    public void retryPreparation(UUID user, UUID taskId) {
+        int changed=jdbc.update("""
+            UPDATE application_agent_tasks SET status='QUEUED',attempt_count=0,
+              available_at=CURRENT_TIMESTAMP,lease_until=NULL,last_error_code=NULL,
+              completed_at=NULL,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND user_id=? AND task_type='PREPARE' AND status='FAILED'
+              AND NOT cancel_requested
+            """,taskId,user);
+        if(changed!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Only your failed preparation tasks can be retried.");
+        activity(user,taskId,"RETRY_REQUESTED","USER_RETRY","Preparation was queued for another attempt.");
+    }
+
     @Transactional
     public void pause(UUID user) {
         jdbc.update("""

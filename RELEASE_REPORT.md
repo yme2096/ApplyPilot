@@ -17,3 +17,16 @@ The private registration invitation was renewed for 24 hours. Its token is in th
 See [USER_GUIDE.md](USER_GUIDE.md). Packages are in `extension/releases/applypilot-cloud.zip` and `local-bridge/releases/applypilot-windows-bridge.zip`.
 
 The previous Render deployment remains in deployment history for rollback. Free-tier cold starts and resource limits can delay processing. Preserve the encryption key alongside the private backup recovery materials.
+
+## Maintenance release verification
+
+- IMPLEMENTED: Account-scoped system dashboard, bounded failed-preparation retries,
+  discovery refresh, expired public-cache cleanup, diagnostics and device contact timestamps.
+  V24 adds the contact table without modifying existing records.
+- PASS: Backend Maven suite and focused MaintenanceControllerTest; frontend production
+  build and two dashboard tests; extension cloud build and 30 tests; bridge 9 tests
+  including a controlled Chrome fixture; scheduler 7 tests.
+- PASS: Synthetic Windows bridge backup, isolated restore, hash comparison and rejection
+  of an existing destination. No real bridge state was used.
+- NOT TESTED: Live device contact from a newly installed package and live dashboard
+  controls against a real candidate account.

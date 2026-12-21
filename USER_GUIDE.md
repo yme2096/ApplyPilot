@@ -25,3 +25,36 @@ Render Free may sleep. Retry after a cold start. If preparation remains pending,
 ## Backups
 
 The operator runs `node deploy/realcloud/recovery.mjs backup --drill` from the repository with the private configuration in the existing ApplyPilot local folder and PostgreSQL 19 tools installed. To test an existing encrypted archive use `node deploy/realcloud/recovery.mjs verify PATH`. Verification starts a temporary loopback PostgreSQL instance. Keep the original document encryption key and backup private. The drill never restores over the cloud database.
+
+## System health and recovery
+
+Open **System health** after signing in. The page shows your queue counts, last successful
+discovery and preparation, the latest cloud tick and public feed timestamp, storage use,
+resource gate and AI status. A device contact timestamp means the bridge or extension
+last reached the API; it does not indicate that the tool is still running.
+
+Use **Queue discovery refresh** to request another discovery run. Retry is available only
+for your failed preparation tasks. Review tasks needing attention individually. Use
+Autopilot to change scheduling preferences or resume paused work. Clearing the public
+cache does not delete saved jobs. Download diagnostics for support; the report omits
+account identifiers, document contents and credentials. Account exports contain private
+documents and should be stored securely.
+
+The cloud workspace works without ChatGPT or an AI subscription. Tailoring and matching
+use verified local records and deterministic rules. AI is disabled on the cloud workspace.
+Review all claims and unknown eligibility before approving a bundle. A cold start or
+free-tier quota may delay processing. Browser review requires your Windows computer.
+Employer submission remains manual.
+
+## Independent maintenance release
+
+The signed-in **System health** page exposes account-scoped queue and storage status,
+last successful scheduling and discovery timestamps, public feed freshness and
+last contact from the Windows bridge and Chrome extension. It offers bounded
+preparation retries, discovery refresh, expired public-cache cleanup, account export
+and sanitized diagnostics. Device contact is not a continuous online indicator.
+
+The Windows package includes `Manage-ApplyPilotBridge.ps1` for cloud checks,
+dependency repair, private state backup and isolated restore. The Chrome package records
+contact when its signed-in popup opens. Reinstall the current packages to see contacts.
+See [User guide](USER_GUIDE.md) and [Troubleshooting](TROUBLESHOOTING.md).

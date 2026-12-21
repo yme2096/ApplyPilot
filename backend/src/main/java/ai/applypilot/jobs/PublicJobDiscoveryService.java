@@ -39,6 +39,14 @@ public class PublicJobDiscoveryService {
     @org.springframework.beans.factory.annotation.Value("${app.realcloud:false}") private boolean realCloud;
     @org.springframework.beans.factory.annotation.Value("${app.discovery.boards:}") private String curatedBoards = "";
 
+    /** Remove only expired public-feed cache entries; stored jobs are untouched. */
+    public synchronized int clearExpiredCache() {
+        Instant cutoff = Instant.now().minus(Duration.ofMinutes(15));
+        int before = cache.size();
+        cache.entrySet().removeIf(entry -> entry.getValue().retrievedAt().isBefore(cutoff));
+        return Math.max(0, before - cache.size());
+    }
+
     /** Search the configured public boards using a bounded, locally filtered internship query. */
     public SearchResult searchCurated(String role, String location) {
         String focus = Objects.toString(role,"").trim().toLowerCase(Locale.ROOT);

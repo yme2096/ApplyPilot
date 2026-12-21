@@ -39,3 +39,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .agent-task time{font-size:11px;color:#4b5668}
 .danger{border-color:#bb4545;color:#8a2828}
 @media(max-width:680px){.agent-hero{grid-template-columns:1fr}.agent-state{justify-self:start}.agent-fields{grid-template-columns:1fr}.agent-controls .button,.agent-actions .button{flex:1;justify-content:center}}
+
+.maintenance-page{display:grid;gap:16px;max-width:1040px;margin:0 auto}
+.maintenance-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.maintenance-facts div{border-bottom:1px solid #dce1e8;padding:8px 0}
+.maintenance-facts dt{font-size:13px;color:#4b5668}
+.maintenance-facts dd{margin:4px 0;font-weight:600;overflow-wrap:anywhere}
+.maintenance-page .button{margin:4px 8px 4px 0}
