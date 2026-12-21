@@ -517,3 +517,7 @@ Local verification passed the backend suite, frontend build and new dashboard te
 extension 30 tests, bridge 9 tests, scheduler 7 tests and isolated synthetic bridge
 backup/restore. Live device contact and actual employer form compatibility remain
 unverified. See RELEASE_REPORT.md for deployment verification.
+
+The maintenance release `2138c2e` is live. Live synthetic dashboard and authorization
+checks passed, including cleanup. See [RELEASE_REPORT.md](RELEASE_REPORT.md) for
+actual HTTP results and remaining limits.

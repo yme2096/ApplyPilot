@@ -76,3 +76,9 @@ V15 additively creates owner-scoped agent settings, an idempotent persistent tas
 # V16 fixture browser execution
 
 V16 is a forward-only, additive migration that extends the task type for **controlled local fixtures only** and adds cancellation/idempotency support. The primary PostgreSQL 16.15 database was migrated through normal guarded API startup on 2026-12-15 after creating and validating paired backup `%LOCALAPPDATA%\ApplyPilot\backups\applypilot-20261215-193653-072.manifest.json`. Direct SQL reports Flyway V16; API logs confirm exactly one migration applied. Counts remained users=107, jobs=163, resumes=65, applications=40. The isolated PostgreSQL 16 fixture database also started from an empty volume and applied all 16 migrations successfully; its health endpoint returned HTTP 200 and it contained zero users before stopping. Queue-to-browser task execution did not run because the host memory gate became CRITICAL. V16 does not enable real-employer submission.
+
+## V24 — component contacts
+
+Adds `user_component_contacts`, keyed by account and component. It stores only the
+last authenticated contact timestamp for the Windows bridge or Chrome extension.
+Account deletion cascades to these records. No existing documents or accounts are rewritten.

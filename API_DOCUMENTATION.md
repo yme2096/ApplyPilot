@@ -148,3 +148,17 @@ The fixture executor checks the attached file's SHA-256 in Chromium and stores i
 V15 and V16 are applied to the primary PostgreSQL database through normal Flyway startup; the V16 activation followed a verified paired backup. Current configuration defaults `app.agent.autopilot.enabled=false`; the scheduler can be independently disabled with `app.agent.scheduler.enabled=false`. Real employer submission remains deliberately unavailable: the backend policy always denies it, `autoSubmissionEnabled=true` is rejected, and generated bundles remain DRAFT. The earlier live synthetic API workflow verified discovery enqueue/retry idempotency, pause/resume/stop, preparation, exact resume ID/version and PDF hash in a DRAFT bundle, and absence of an application submission. The new queue-to-Playwright fixture execution, scheduled discovery trigger, and queue recovery across API/worker restart remain NOT TESTED because the host memory gate paused the isolated workload. Do not treat this control plane as an autonomous real-application agent. The Qwen model benchmark found 6/10 strict cases for qwen2.5:3b and 2/10 for qwen3:4b; neither model passed the safety bar.
 
 Background queue safety: `AgentResourceBudget` reads Redis keys written by the local Windows resource watcher. Missing/stale host state or Redis errors fail closed before claiming a task. Runtime pacing is DAYTIME (one task start per minute) or OVERNIGHT (one per five seconds; scheduled discovery gated to overnight). Host memory pause/resume thresholds and local controls are documented in `LOCAL_DEVELOPMENT_GUIDE.md`. This resource gate does not add a submission capability.
+
+## System maintenance API
+
+All routes require the signed-in candidate's bearer token. No account identifier is
+accepted from the caller.
+
+- `GET /api/system` returns account-scoped task counts, recent failures, source and
+  scheduler timestamps, storage usage, AI state and last device contacts.
+- `POST /api/system/contacts/{component}` records a contact for
+  `WINDOWS_BRIDGE` or `CHROME_EXTENSION`.
+- `POST /api/system/retry/{id}` queues only an owned failed PREPARE task.
+- `POST /api/system/refresh-sources` queues discovery with a 15-minute deduplication window.
+- `POST /api/system/clear-expired-cache` removes only expired in-memory public feed entries.
+- `GET /api/system/diagnostics` returns a sanitized operational report.

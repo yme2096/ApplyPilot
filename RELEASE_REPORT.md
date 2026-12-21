@@ -30,3 +30,20 @@ The previous Render deployment remains in deployment history for rollback. Free-
   of an existing destination. No real bridge state was used.
 - NOT TESTED: Live device contact from a newly installed package and live dashboard
   controls against a real candidate account.
+
+## Deployed maintenance release
+
+Commit `2138c2e` is live on the existing free Render service at
+https://applypilot-real-free.onrender.com. Deployment `dep-dckcqdom7kps73csm77g`
+reached live. No paid resources or new services were created.
+
+- PASS: API health and frontend HTTP 200.
+- PASS: Synthetic live maintenance smoke. Registration 201, unauthenticated status 401,
+  authenticated status 200, device contact 200, contact status 200, unknown device 400,
+  diagnostics 200, unknown task retry 409, synthetic cleanup 204.
+- PASS: Backend reports 173 tests, zero failures or errors. Focused dashboard tests 2,
+  extension tests 30, bridge tests 9 and scheduler tests 7. Frontend and extension builds passed.
+- PASS: Both release ZIP contents verified. Synthetic bridge backup and isolated restore
+  preserved file hashes and refused an existing destination.
+- NOT TESTED: Live use of the newly packaged tools by the registered candidate.
+  Real employer autofill and submission remain unverified and candidate-controlled.
