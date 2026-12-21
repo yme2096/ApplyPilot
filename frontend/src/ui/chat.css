@@ -25,3 +25,34 @@
 .chat-scroll-area .chat-transcript{flex:none;overflow:visible}
 .chat-scroll-area .chat-confirm-card,.chat-scroll-area .chat-bundle-picker{min-width:0}
 .chat-scroll-area input,.chat-scroll-area select,.chat-scroll-area textarea{max-width:100%;box-sizing:border-box}
+
+/* The signed-in workspace is a single conversation. Tools open only on request. */
+.chat-only-shell{height:100vh;height:100dvh;display:flex;flex-direction:column;background:#f4f6fa;color:#26334b}
+.chat-only-header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px clamp(16px,4vw,48px);border-bottom:1px solid #dfe4ed;background:#fff}
+.chat-only-header .brand{display:flex;align-items:center;gap:8px;padding:0;margin:0;font-size:19px}
+.chat-only-header .button{min-height:36px}
+.chat-only-main{flex:1;min-height:0;width:min(1120px,100%);margin:0 auto;padding:clamp(8px,2vw,24px);box-sizing:border-box}
+.chat-focused.chat-workspace{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.chat-focused .chat-history{display:block;flex:none;padding:8px 18px;border:0;border-bottom:1px solid #e3e7ee;background:#fafbfc;max-height:32vh;overflow:auto}
+.chat-focused .chat-history summary{cursor:pointer;font-size:13px;color:#47566d;padding:5px 0}
+.chat-focused .chat-history[open]>.button{margin:8px 0;max-width:200px}
+.chat-focused .chat-history-list{display:grid;max-height:160px;overflow:auto}
+.chat-focused .chat-privacy-note{display:none}
+.chat-focused .chat-main{flex:1;min-height:0}
+.chat-focused .chat-heading{padding:10px clamp(14px,3vw,28px);justify-content:space-between}
+.chat-focused .chat-heading .button{min-height:34px;font-size:12px}
+.chat-focused .chat-welcome{margin:clamp(38px,12vh,130px) auto;text-align:center}
+.chat-focused .chat-welcome h3{font-size:24px}
+.chat-focused .chat-welcome p{font-size:15px}
+.chat-focused .chat-composer{margin:8px clamp(10px,3vw,24px) 12px}
+.chat-focused .chat-composer textarea{font-size:15px;min-height:46px}
+.chat-inline-panel{margin:12px clamp(12px,3vw,24px);display:grid;gap:12px}
+.chat-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.chat-panel-heading h3{text-transform:capitalize;margin:0}
+@media(max-width:650px){
+ .chat-only-header{padding:8px 12px}
+ .chat-only-main{padding:5px}
+ .chat-focused.chat-workspace{height:100%;min-height:0}
+ .chat-focused .chat-heading{padding:8px 12px}
+ .chat-focused .chat-composer{margin:6px 8px 8px}
+}

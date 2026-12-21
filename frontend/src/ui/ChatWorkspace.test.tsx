@@ -11,6 +11,11 @@ const get = vi.mocked(api.get);
 const post = vi.mocked(api.post);
 const put = vi.mocked(api.put);
 const stream = vi.mocked(streamChat);
+async function ask(user:ReturnType<typeof userEvent.setup>, text:string) {
+  await user.type(screen.getByLabelText('Message ApplyPilot'),text);
+  await user.click(screen.getByRole('button',{name:'Send message'}));
+}
+
 
 describe('chat workspace', () => {
   beforeEach(() => {
@@ -67,13 +72,14 @@ describe('chat workspace', () => {
     expect(stream).not.toHaveBeenCalled();
   });
 
-  it('identifies Ollama as private local chat without describing it as Gemini', async () => {
+  it('keeps the home focused on chat without exposing provider controls', async () => {
     get.mockImplementation(async (path: string) => path === '/conversations/ai-status'
       ? { data: { provider: 'ollama', available: true, ollamaAvailable: true, geminiAvailable: false } } as any
       : { data: [] } as any);
     render(<ChatWorkspace/>);
-    expect(await screen.findByText('Private local AI · Ollama')).toBeTruthy();
-    expect(screen.getByText(/Candidate information is not sent to a cloud AI provider/)).toBeTruthy();
+    expect(await screen.findByText('How can I help?')).toBeTruthy();
+    expect(screen.queryByText(/Private local AI/)).toBeNull();
+    expect(screen.queryByRole('button',{name:'Set up profile'})).toBeNull();
   });
 
   it('announces an empty conversation history as a named region rather than an invalid empty list', async () => {
@@ -99,12 +105,21 @@ describe('chat workspace', () => {
     });
     const user = userEvent.setup();
     render(<ChatWorkspace/>);
-    await user.click(await screen.findByRole('button', { name: 'List my resumes' }));
+    await ask(user,'List my resumes');
     expect(post).toHaveBeenCalledWith('/conversations', {});
     expect(stream).toHaveBeenCalledWith('/conversations/conv-1/stream', { content: 'List my resumes' }, expect.any(Function), expect.any(Function));
     expect(await screen.findByText('There are no resumes in your Resume Vault yet.')).toBeTruthy();
     expect(screen.getByText('You')).toBeTruthy();
     expect(screen.getByText('ApplyPilot')).toBeTruthy();
+  });
+
+  it('searches public jobs directly from a chat request',async()=>{
+    post.mockResolvedValue({data:{source:'Public feed',sourceUrl:'https://example.test',retrievedAt:'2026-12-03T00:00:00Z',jobs:[]}} as any);
+    const user=userEvent.setup();render(<ChatWorkspace/>);
+    await ask(user,'Find Java jobs in Bangalore');
+    expect(post).toHaveBeenCalledWith('/jobs/discover',{query:'Java Bangalore'});
+    expect(await screen.findByText(/No listings matched/)).toBeTruthy();
+    expect(stream).not.toHaveBeenCalled();
   });
 
   it('searches attributed public listings without putting search terms into chat or asking AI', async () => {
@@ -113,8 +128,8 @@ describe('chat workspace', () => {
       : path === '/jobs/analyze' ? { data: { eligibilityStatus: 'UNKNOWN', matchingRequirements: ['Java'], missingRequirements: ['Kubernetes'] } } as any
       : { data: {} } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
-    await user.click(await screen.findByRole('button', { name: 'Java internships · 2028 graduate' }));
-    expect((screen.getByLabelText('Job search keywords') as HTMLInputElement).value).toBe('Java internships · 2028 graduate');
+    await ask(user,'Find jobs');
+    expect((screen.getByLabelText('Job search keywords') as HTMLInputElement).value).toBe('');
     await user.clear(screen.getByLabelText('Job search keywords'));
     await user.type(await screen.findByLabelText('Job search keywords'), 'Java engineer');
     await user.click(screen.getByRole('button', { name: 'Search jobs' }));
@@ -149,6 +164,7 @@ describe('chat workspace', () => {
   it('searches a candidate-selected Greenhouse or Lever company board through its official feed', async () => {
     post.mockResolvedValue({ data: { source: 'Greenhouse public board', sourceUrl: 'https://boards.greenhouse.io/acme', retrievedAt: '2026-12-09T00:00:00Z', stale: false, jobs: [] } } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
+    await ask(user,'Find jobs');
     await user.type(await screen.findByLabelText('Job search keywords'), 'Java internship');
     await user.type(screen.getByLabelText('Company careers board URL'), 'https://boards.greenhouse.io/acme');
     await user.click(screen.getByRole('button', { name: 'Search jobs' }));
@@ -157,12 +173,22 @@ describe('chat workspace', () => {
     expect(stream).not.toHaveBeenCalled();
   });
 
+  it('prefills a private profile update requested in chat',async()=>{
+    get.mockImplementation(async path=>({data:path==='/profile'?{fullName:'Example',phone:'123',preferredRoles:[],preferredLocations:[]}:[]}) as any);
+    const user=userEvent.setup();render(<ChatWorkspace/>);
+    await ask(user,'Update my phone to 456');
+    expect((await screen.findByLabelText('Phone') as HTMLInputElement).value).toBe('456');
+    expect(put).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button',{name:'Save profile details'}));
+    expect(put).toHaveBeenCalledWith('/profile',expect.objectContaining({phone:'456',fullName:'Example'}));
+  });
+
   it('collects onboarding details in a private form and saves only after candidate action', async () => {
     get.mockImplementation(async (path: string) => path === '/profile'
       ? { data: { fullName: '', location: '', preferredRoles: [], preferredLocations: [] } } as any
       : { data: [] } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
-    await user.click(screen.getByRole('button', { name: 'Set up profile' }));
+    await ask(user,'Edit my profile');
     await user.type(await screen.findByLabelText('Name'), 'Synthetic Candidate');
     await user.type(screen.getByLabelText('Location'), 'Remote');
     expect(put).not.toHaveBeenCalled();
@@ -184,6 +210,7 @@ describe('chat workspace', () => {
       : { data: [] } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
     const pdf = new File(['%PDF-1.4 synthetic'], 'synthetic-resume.pdf', { type: 'application/pdf' });
+    await ask(user,'Upload resume');
     await user.upload(screen.getByLabelText('Upload resume PDF or DOCX'), pdf);
     expect((await screen.findByRole('status')).textContent).toContain('Resume uploaded');
     expect(post).toHaveBeenCalledWith('/resumes', expect.any(FormData), expect.objectContaining({ onUploadProgress: expect.any(Function) }));
@@ -195,6 +222,7 @@ describe('chat workspace', () => {
     get.mockImplementation(async (path: string) => path === '/resumes/resume-review/versions' ? { data: [{ version: 1, extractedText: 'Synthetic candidate built a sample Java service.', structuredData: { skills: ['Java'] }, evidence: [{ field: 'skill', value: 'Java', excerpt: 'built a sample Java service' }] }] } as any : { data: [] } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
     const pdf = new File(['%PDF-1.4 synthetic'], 'synthetic-resume.pdf', { type: 'application/pdf' });
+    await ask(user,'Upload resume');
     await user.upload(screen.getByLabelText('Upload resume PDF or DOCX'), pdf);
     const extracted = await screen.findByLabelText('Correct extracted resume text');
     expect((extracted as HTMLTextAreaElement).value).toContain('sample Java service');
@@ -216,6 +244,7 @@ describe('chat workspace', () => {
       ? { data: [{ version: 1, extractedText: '', structuredData: {}, evidence: [] }] } as any
       : { data: [] } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
+    await ask(user,'Upload resume');
     await user.upload(screen.getByLabelText('Upload resume PDF or DOCX'), new File(['%PDF-1.4 synthetic image-only fixture'], 'scanned-fixture.pdf', { type: 'application/pdf' }));
     expect(await screen.findByText(/No selectable text was extracted.*local OCR is not enabled/)).toBeTruthy();
     expect(screen.getByLabelText('Correct extracted resume text')).toBeTruthy();
@@ -225,7 +254,7 @@ describe('chat workspace', () => {
   it('requires the candidate to enter certification metadata and uploads through the private vault endpoint', async () => {
     post.mockResolvedValue({ data: { id: 'cert-1' } } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
-    await user.click(screen.getByRole('button', { name: 'Add certificate' }));
+    await ask(user,'Add certificate');
     await user.type(screen.getByLabelText('Certification name'), 'Synthetic Cloud Fundamentals');
     await user.type(screen.getByLabelText('Issuing organization'), 'Example Learning Lab');
     await user.upload(screen.getByLabelText('Upload certificate PDF'), new File(['%PDF-1.4 synthetic'], 'certificate.pdf', { type: 'application/pdf' }));
@@ -242,7 +271,7 @@ describe('chat workspace', () => {
       return { data: {} } as any;
     });
     const user = userEvent.setup(); render(<ChatWorkspace/>);
-    await user.click(screen.getByRole('button', { name: 'Add certificate' }));
+    await ask(user,'Add certificate');
     await user.type(screen.getByLabelText('Certification name'), 'Synthetic Data Basics');
     await user.type(screen.getByLabelText('Issuing organization'), 'Example Academy');
     const picker = screen.getByLabelText('Upload certificate PDF');
@@ -336,7 +365,7 @@ describe('chat workspace', () => {
       : path === '/conversations/conv-tailor/actions' ? { data: { result: { resumeId: 'resume-tailor', resumeVersionNumber: 3, jobTitle: 'Synthetic Backend Engineer', sha256: 'synthetic' } } } as any
       : { data: { version: 4 } } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
-    await user.click(screen.getByRole('button', { name: 'Tailor resume for job' }));
+    await ask(user,'Tailor my resume');
     await user.selectOptions(await screen.findByLabelText('Saved job'), 'job-tailor');
     await user.selectOptions(screen.getByLabelText('Resume'), 'resume-tailor');
     await user.selectOptions(await screen.findByLabelText('Exact source version'), '2');
@@ -363,7 +392,7 @@ describe('chat workspace', () => {
       : path.endsWith('/actions') ? { data: { actionKey: 'action-track', type: 'CREATE_APPLICATION', status: 'COMPLETED', result: { job_title: 'Synthetic QA Engineer', resume_id: 'resume-ready', resume_version_number: 5, answer_snapshot: [] } } } as any
       : { data: {} } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
-    await user.click(screen.getByRole('button', { name: 'Track prepared application' }));
+    await ask(user,'Track prepared application');
     await user.selectOptions(await screen.findByLabelText('Prepared application'), 'bundle-ready');
     await user.click(screen.getByRole('button', { name: 'Review tracking record' }));
     expect(screen.getByRole('region', { name: 'Confirm requested action' }).textContent).toContain('Synthetic QA Engineer');
@@ -467,7 +496,7 @@ describe('chat workspace', () => {
     post.mockImplementation(async (path: string) => path === '/conversations' ? { data: { id: 'conv-bundle' } } as any
       : { data: { result: { jobTitle: 'Engineer', resumeVersionNumber: 2 } } } as any);
     const user = userEvent.setup(); render(<ChatWorkspace/>);
-    await user.click(screen.getByRole('button', { name: 'Prepare application draft' }));
+    await ask(user,'Prepare application draft');
     await user.selectOptions(await screen.findByLabelText('Saved job'), '00000000-0000-4000-8000-000000000001');
     await user.selectOptions(screen.getByLabelText('Resume'), '00000000-0000-4000-8000-000000000002');
     await screen.findByRole('option', { name: /Version 2/ });
@@ -521,7 +550,7 @@ describe('chat workspace', () => {
       : path.endsWith('/versions') ? { data: [{ version: 3, createdAt: '2026-12-01T00:00:00Z', extractedText: 'Synthetic candidate used Java to build a sample service. The local exercise included writing SQL queries.' }] } as any : { data: [] } as any);
     post.mockImplementation(async (path: string) => { if (path === '/answer-library/draft') throw { response: { data: { message: 'Local Ollama is unavailable.' } } }; return { data: {} } as any; });
     const user = userEvent.setup(); render(<ChatWorkspace/>);
-    await user.click(screen.getByRole('button', { name: 'Draft answer with evidence' }));
+    await ask(user,'Draft answer with evidence');
     await user.selectOptions(await screen.findByLabelText('Saved job'), 'job-1');
     await user.selectOptions(screen.getByLabelText('Resume'), 'resume-1');
     await user.selectOptions(await screen.findByLabelText('Exact resume version'), '3');

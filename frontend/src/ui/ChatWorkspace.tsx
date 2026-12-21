@@ -4,6 +4,15 @@ import { api, streamChat } from '../api';
 import { Copy, FileText, MessageSquarePlus, Pencil, Paperclip, Search, Send, Trash2, UploadCloud } from 'lucide-react';
 import './chat.css';
 import { consumeExtensionJobContext } from './extension-context';
+import ProfileRecords from './ProfileRecords';
+import CertificationVault from './CertificationVault';
+import ApplicationsDashboard from './ApplicationsDashboard';
+import ApplicationBundles from './ApplicationBundles';
+import ApplicationAgentDashboard from './ApplicationAgentDashboard';
+import AnswerLibrary from './AnswerLibrary';
+import MaintenanceDashboard from './MaintenanceDashboard';
+import DeleteAccount from './DeleteAccount';
+import ResumeVersions from './ResumeVersions';
 
 type Conversation = { id: string; title: string; createdAt: string; updatedAt: string };
 type Message = { id: string; role: 'USER' | 'ASSISTANT'; content: string; createdAt: string };
@@ -52,10 +61,9 @@ function actionSummary(action:ConfirmedActionView):[string,string] {
   if (action.type==='CREATE_APPLICATION'||action.type==='UPDATE_APPLICATION_STATUS') details=result.status ?? '';
   return [labels[action.type] ?? 'Confirmed action',details];
 }
-const suggestions = ['Show my profile', 'List my resumes', 'Show saved jobs', 'Show my applications'];
-const jobSearchPresets = ['Java internships · 2028 graduate', 'Backend engineering internships', 'Full-stack software internships'];
 
-export default function ChatWorkspace() {
+type ChatPanel = 'resumes'|'profile records'|'certifications'|'applications'|'bundles'|'autopilot'|'answers'|'system health'|'account';
+export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationId, setConversationId] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
@@ -74,6 +82,10 @@ export default function ChatWorkspace() {
   const [reviewSaving, setReviewSaving] = useState(false);
   const [confirmedResumeSkills, setConfirmedResumeSkills] = useState<string[]>([]);
   const [certFormOpen, setCertFormOpen] = useState(false);
+  const [uploadPrompt,setUploadPrompt]=useState(false);
+  const [searchOpen,setSearchOpen]=useState(false);
+  const [panel,setPanel]=useState<ChatPanel|null>(null);
+  const [helpOpen,setHelpOpen]=useState(false);
   const [certName, setCertName] = useState('');
   const [certIssuer, setCertIssuer] = useState('');
   const [certBusy, setCertBusy] = useState(false);
@@ -107,7 +119,7 @@ export default function ChatWorkspace() {
   const [discoverySource, setDiscoverySource] = useState<{name:string;url:string;retrievedAt:string;stale:boolean}|null>(null);
   const [discoveryBusy, setDiscoveryBusy] = useState(false);
   const [profileWizardOpen, setProfileWizardOpen] = useState(false);
-  const [profileWizardDraft, setProfileWizardDraft] = useState({ fullName:'', location:'', graduationYear:'', preferredRoles:'', preferredLocations:'', jobType:'', salaryPreference:'' });
+  const [profileWizardDraft, setProfileWizardDraft] = useState({ fullName:'', phone:'', linkedinUrl:'', githubUrl:'', portfolioUrl:'', location:'', graduationYear:'', preferredRoles:'', preferredLocations:'', jobType:'', salaryPreference:'' });
   const [jobMatchResults, setJobMatchResults] = useState<Record<string, any>>({});
   const [matchBusy, setMatchBusy] = useState('');
   const [tailoredResume, setTailoredResume] = useState<{resumeId:string;version:number;jobTitle:string;exported:boolean}|null>(null);
@@ -255,23 +267,25 @@ export default function ChatWorkspace() {
     finally { setMatchBusy(''); }
   };
 
-  const searchPublicJobs = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (discoveryBusy || discoveryQuery.trim().length < 2) return;
+  const runPublicSearch = async (query:string, boardUrl='') => {
+    if (discoveryBusy || query.trim().length < 2) return;
     setDiscoveryBusy(true); setError(''); setDiscoveryResults([]); setDiscoverySource(null);
     try {
-      const request = { query: discoveryQuery.trim(), ...(discoveryBoardUrl.trim() ? { boardUrl: discoveryBoardUrl.trim() } : {}) };
+      const request = { query: query.trim(), ...(boardUrl.trim() ? { boardUrl: boardUrl.trim() } : {}) };
       const { data } = await api.post('/jobs/discover', request);
-      setDiscoveryResults(data.jobs ?? []); setDiscoverySource({ name: data.source, url: data.sourceUrl, retrievedAt: data.retrievedAt, stale: Boolean(data.stale) });
+      setSearchOpen(false); setDiscoveryResults(data.jobs ?? []); setDiscoverySource({ name: data.source, url: data.sourceUrl, retrievedAt: data.retrievedAt, stale: Boolean(data.stale) });
     } catch (e: any) { setError(e.response?.data?.message ?? 'Public job search is temporarily unavailable. Your search was not saved.'); }
     finally { setDiscoveryBusy(false); }
   };
+  const searchPublicJobs = (event:React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();void runPublicSearch(discoveryQuery,discoveryBoardUrl);
+  };
 
-  const openProfileWizard = async () => {
+  const openProfileWizard = async (overrides:Partial<typeof profileWizardDraft> = {}) => {
     setError('');
     try {
       const { data } = await api.get('/profile');
-      setProfileWizardDraft({ fullName:data.fullName ?? '', location:data.location ?? '', graduationYear:data.graduationYear ? String(data.graduationYear) : '', preferredRoles:(data.preferredRoles ?? []).join(', '), preferredLocations:(data.preferredLocations ?? []).join(', '), jobType:data.jobType ?? '', salaryPreference:data.salaryPreference ?? '' });
+      setProfileWizardDraft({ fullName:data.fullName ?? '', phone:data.phone ?? '', linkedinUrl:data.linkedinUrl ?? '', githubUrl:data.githubUrl ?? '', portfolioUrl:data.portfolioUrl ?? '', location:data.location ?? '', graduationYear:data.graduationYear ? String(data.graduationYear) : '', preferredRoles:(data.preferredRoles ?? []).join(', '), preferredLocations:(data.preferredLocations ?? []).join(', '), jobType:data.jobType ?? '', salaryPreference:data.salaryPreference ?? '', ...overrides });
       setProfileWizardOpen(true);
     } catch { setError('Profile details could not be loaded. No information was changed.'); }
   };
@@ -284,8 +298,8 @@ export default function ChatWorkspace() {
     const roleValues = split(profileWizardDraft.preferredRoles), locationValues = split(profileWizardDraft.preferredLocations);
     if (roleValues.length > 20 || locationValues.length > 20 || [...roleValues, ...locationValues].some(value => value.length > 120)) { setBusy(false); setError('Use at most 20 role and location entries, with no entry longer than 120 characters.'); return; }
     // PUT replaces the profile. Keep contact details that this wizard does not edit.
-    const payload = { fullName:profileWizardDraft.fullName.trim() || null, location:profileWizardDraft.location.trim() || null, graduationYear:year ? Number(year) : null, preferredRoles:roleValues, preferredLocations:locationValues, jobType:profileWizardDraft.jobType.trim() || null, salaryPreference:profileWizardDraft.salaryPreference.trim() || null };
-    try { const {data:existing} = await api.get('/profile'); await api.put('/profile', { phone:existing.phone, linkedinUrl:existing.linkedinUrl, githubUrl:existing.githubUrl, portfolioUrl:existing.portfolioUrl, ...payload }); setProfileWizardOpen(false); setUploadMessage('Profile details saved to your account. They were not sent to an AI provider.'); }
+    const payload = { phone:profileWizardDraft.phone.trim() || null, linkedinUrl:profileWizardDraft.linkedinUrl.trim() || null, githubUrl:profileWizardDraft.githubUrl.trim() || null, portfolioUrl:profileWizardDraft.portfolioUrl.trim() || null, fullName:profileWizardDraft.fullName.trim() || null, location:profileWizardDraft.location.trim() || null, graduationYear:year ? Number(year) : null, preferredRoles:roleValues, preferredLocations:locationValues, jobType:profileWizardDraft.jobType.trim() || null, salaryPreference:profileWizardDraft.salaryPreference.trim() || null };
+    try { await api.put('/profile', payload); setProfileWizardOpen(false); setUploadMessage('Profile details saved to your account. They were not sent to an AI provider.'); }
     catch (e:any) { setError(e.response?.data?.message ?? 'Profile details could not be saved. No resume or application records were changed.'); }
     finally { setBusy(false); }
   };
@@ -319,7 +333,7 @@ export default function ChatWorkspace() {
       const versions=bundlePicker ? data.filter((v:any)=>v.fileAvailable!==false) : data;
       setResumeVersions(versions);
       if(versions.length)setSelectedVersion(Math.max(...versions.map((v:any)=>v.version)));
-      else if(bundlePicker)setError('Export a PDF in Resume studio before attaching a text draft.');
+      else if(bundlePicker)setError('Ask to open resume studio and export a PDF before attaching a text draft.');
     }
     catch { setError('Resume versions could not be retrieved.'); }
   };
@@ -399,6 +413,7 @@ export default function ChatWorkspace() {
   const loadConversations = async (selectLatest = false) => {
     try {
       const response = await api.get('/conversations');
+      if (!Array.isArray(response.data)) throw new Error('Invalid conversation list');
       const rows = response.data as Conversation[];
       setConversations(rows);
       if (selectLatest && rows.length) setConversationId(rows[0].id);
@@ -419,6 +434,12 @@ export default function ChatWorkspace() {
     return () => { active = false; };
   }, [conversationId]);
   useEffect(() => {
+    const area=scrollAreaRef.current;
+    const tool=area?.querySelector<HTMLElement>('[data-chat-tool-active]');
+    if (area&&tool) area.scrollTop += tool.getBoundingClientRect().top-area.getBoundingClientRect().top-12;
+  }, [uploadPrompt,searchOpen,certFormOpen,bundlePicker,trackPicker,tailorPicker,answerComposer,panel,helpOpen]);
+
+  useEffect(() => {
     if (!profileWizardOpen || !scrollAreaRef.current || !profileFormRef.current) return;
     const area=scrollAreaRef.current, form=profileFormRef.current;
     area.scrollTop += form.getBoundingClientRect().top-area.getBoundingClientRect().top-12;
@@ -428,16 +449,66 @@ export default function ChatWorkspace() {
   useEffect(() => { if (endRef.current && typeof endRef.current.scrollIntoView === 'function') endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages, busy]);
 
   const visibleConversations = useMemo(() => conversations.filter(c => c.title.toLowerCase().includes(filter.toLowerCase())), [conversations, filter]);
+  const resetChatTools = () => {
+    setProfileWizardOpen(false);setCertFormOpen(false);setUploadPrompt(false);setSearchOpen(false);
+    setBundlePicker(false);setTrackPicker(false);setTailorPicker(false);setAnswerComposer(false);
+    setPanel(null);setHelpOpen(false);setPendingAction(null);setActionResult('');setUploadMessage('');
+    setDiscoverySource(null);setDiscoveryResults([]);setActionJobs([]);setResumeReview(null);setTailoredResume(null);
+  };
   const newChat = async () => {
     try {
       const { data } = await api.post('/conversations', {});
-      setConversations(current => [data, ...current]); setConversationId(data.id); setMessages([]); setExecutions([]); setConfirmedActions([]); setError('');
+      resetChatTools(); setConversations(current => [data, ...current]); setConversationId(data.id); setMessages([]); setExecutions([]); setConfirmedActions([]); setError('');
     } catch { setError('Could not start a new conversation.'); }
+  };
+
+  const openAnswerComposer = async () => {
+    setError('');
+    try {
+      const [jobRows,resumeRows]=await Promise.all([api.get('/jobs'),api.get('/resumes')]);
+      setJobs(jobRows.data);setResumes(resumeRows.data);setSelectedJob('');setSelectedResume('');
+      setSelectedBundle('');setSelectedVersion(0);setCandidateBundles([]);setResumeVersions([]);
+      setSelectedEvidence([]);setAnswerEvidence([]);setAnswerDraft('');
+      setTailorPicker(false);setBundlePicker(false);setTrackPicker(false);setAnswerComposer(true);
+    } catch {setError('Jobs and resumes could not be loaded.');}
   };
 
   const send = async (text = draft) => {
     const content = text.trim();
     if (!content || busy) return;
+    const command=content.toLowerCase().replace(/^please\s+/,'').replace(/[.!?]+$/,'').trim();
+    const open = (action:()=>void) => {
+      setDraft('');setError('');setActionResult('');setUploadMessage('');setPanel(null);setHelpOpen(false);
+      setUploadPrompt(false);setSearchOpen(false);setCertFormOpen(false);
+      setProfileWizardOpen(false);setBundlePicker(false);setTrackPicker(false);
+      setTailorPicker(false);setAnswerComposer(false);action();
+    };
+    const profileDetail=content.match(/^(?:please\s+)?update my (phone|linkedin url|github url|portfolio url|preferred roles|preferred locations) to\s+(.+)$/i);
+    if(profileDetail) {
+      const fields:Record<string,keyof typeof profileWizardDraft>={'phone':'phone','linkedin url':'linkedinUrl',
+        'github url':'githubUrl','portfolio url':'portfolioUrl','preferred roles':'preferredRoles','preferred locations':'preferredLocations'};
+      open(()=>void openProfileWizard({[fields[profileDetail[1].toLowerCase()]]:profileDetail[2].trim()}));return;
+    }
+    if (/^(?:set up|edit|update|manage) (?:my )?profile$/.test(command)) {open(()=>void openProfileWizard());return;}
+    if (/^(?:upload|add) (?:my |a )?resume$/.test(command)) {open(()=>setUploadPrompt(true));return;}
+    if (/^(?:upload|add) (?:a |my )?certificate$/.test(command)) {open(()=>setCertFormOpen(true));return;}
+    if (/^prepare (?:an? |my )?application(?: draft)?$/.test(command)) {open(()=>void openBundlePicker());return;}
+    if (/^track (?:a |my )?(?:prepared )?application$/.test(command)) {open(()=>void openTrackPicker());return;}
+    if (/^(?:tailor|customize) (?:my |a )?resume(?: for (?:a |my )?job)?$/.test(command)) {open(()=>void openTailorPicker());return;}
+    if (/^(?:draft|write) (?:an? )?(?:application )?answer(?: with evidence)?$/.test(command)) {open(()=>void openAnswerComposer());return;}
+    if (/^(?:find|search|discover) (?:for )?jobs$/.test(command)) {open(()=>setSearchOpen(true));return;}
+    if (/^(?:open resume studio|manage (?:my )?resumes|edit (?:my |a )?resume|export (?:my |a )?resume)$/.test(command)) {
+      open(()=>{void api.get('/resumes').then(({data})=>{setResumes(data);setPanel('resumes');})
+        .catch(()=>setError('Your resumes could not be loaded.'));});return;
+    }
+    const panels:Record<string,ChatPanel>={
+      'manage profile records':'profile records','edit my skills':'profile records','manage my skills':'profile records','manage certifications':'certifications','manage my certifications':'certifications',
+      'open certifications':'certifications','open application dashboard':'applications',
+      'open application bundles':'bundles','open autopilot':'autopilot',
+      'manage answer library':'answers','show system health':'system health','system health':'system health','account settings':'account'
+    };
+    if (panels[command]) {open(()=>setPanel(panels[command]));return;}
+    if (/^(?:help|what can you do)$/.test(command)) {open(()=>setHelpOpen(true));return;}
     const search = curatedSearchIntent(content);
     if (search) {
       setDraft(''); setError(''); setDiscoveryBusy(true); setDiscoveryResults([]); setDiscoverySource(null);
@@ -454,6 +525,12 @@ export default function ChatWorkspace() {
       } catch (e: any) { setError(e.response?.data?.message ?? 'Public internship search is temporarily unavailable.'); }
       finally { setDiscoveryBusy(false); }
       return;
+    }
+    const jobSearch=content.match(/^(?:please\s+)?(?:find|search(?: for)?|discover)\s+(.+?)\s+(?:jobs|opportunities|vacancies)(?:\s+in\s+(.+?))?[.!]?$/i);
+    if(jobSearch && !/https?:\/\//i.test(content)) {
+      const query=[jobSearch[1],jobSearch[2]].filter(Boolean).join(' ').slice(0,100);
+      setDraft('');setError('');setActionResult('');setDiscoveryQuery(query);setDiscoveryBoardUrl('');
+      void runPublicSearch(query);return;
     }
     const profileMatch = content.match(/^update my (full name|name|location|graduation year|job type|salary preference) to\s+(.+)$/i);
     const importMatch = content.match(/https?:\/\/[^\s<>"']+/i);
@@ -632,26 +709,26 @@ export default function ChatWorkspace() {
     finally { setBusy(false); }
   };
 
-  return <div className="chat-workspace">
-    <aside className="chat-history" aria-label="Chat history">
+  return <div className="chat-workspace chat-focused">
+    <details className="chat-history" aria-label="Chat history"><summary>Chat history</summary>
       <button className="button dark full" onClick={() => void newChat()}><MessageSquarePlus size={16}/> New chat</button>
       <label className="chat-search"><Search size={15}/><span className="sr-only">Search conversations</span><input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Search chats" /></label>
       <div className="chat-history-list" role={visibleConversations.length ? 'list' : 'region'} aria-label="Conversations">
         {visibleConversations.length ? visibleConversations.map(c => <div className={`chat-history-row ${c.id === conversationId ? 'selected' : ''}`} key={c.id} role="listitem">
-          <button className="chat-history-select" onClick={() => setConversationId(c.id)} aria-current={c.id === conversationId ? 'page' : undefined}>{c.title}</button>
+          <button className="chat-history-select" onClick={() => {if(c.id!==conversationId){resetChatTools();setConversationId(c.id);}}} aria-current={c.id === conversationId ? 'page' : undefined}>{c.title}</button>
           <button className="chat-mini-action" aria-label={`Rename ${c.title}`} onClick={() => void rename(c)}><Pencil size={13}/></button>
           <button className="chat-mini-action" aria-label={`Delete ${c.title}`} onClick={() => void remove(c)}><Trash2 size={13}/></button>
         </div>) : <p className="chat-history-empty">{filter ? 'No matching chats.' : 'Your conversations will appear here.'}</p>}
       </div>
       <p className="chat-privacy-note">Private to your account. Deleting a chat does not delete applications or resumes.</p>
-    </aside>
+    </details>
     <section className="chat-main" aria-labelledby="chat-title">
-      <header className="chat-heading"><div><div className="eyebrow">YOUR JOB SEARCH ASSISTANT</div><h2 id="chat-title">ApplyPilot chat</h2></div><span className="chat-mode"><i/>{aiMode === 'gemini' ? 'Gemini · synthetic test account only' : aiMode === 'ollama' ? 'Private local AI · Ollama' : 'AI unavailable · account tools available'}</span></header>
+      <header className="chat-heading"><h2 id="chat-title">Chat</h2><button className="button outline" onClick={()=>void newChat()}>New chat</button></header>
       {error && <div role="alert" className="chat-error">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
       {extensionJobContext && <div className="chat-extension-context" role="status">A public job link from the extension is ready. Review the message and press Send to continue; it will ask before importing.</div>}
       <div className="chat-scroll-area" ref={scrollAreaRef} tabIndex={0} role="region" aria-label="Chat messages and tools">
       <div className="chat-transcript" aria-live="polite" aria-relevant="additions text">
-          {!messages.length && <div className="chat-welcome"><span className="chat-welcome-mark">✦</span><h3>What would you like to work on?</h3><p>{aiMode === 'gemini' ? 'Gemini is restricted to the synthetic test account. Candidate profile and resume data is kept out of those requests.' : aiMode === 'ollama' ? 'Private chat runs on your local Ollama model. Candidate information is not sent to a cloud AI provider.' : 'AI is unavailable for this account. You can still use saved profile, resumes, opportunities, and applications.'}</p><div className="chat-suggestions">{suggestions.map(item => <button key={item} className="chat-suggestion" onClick={() => void send(item)} disabled={busy}>{item}</button>)}</div></div>}
+          {!messages.length && <div className="chat-welcome"><h3>How can I help?</h3><p>Ask me about your profile, resumes, jobs or applications.</p><small>Type “help” for examples.</small></div>}
         {messages.map(message => <article className={`chat-message ${message.role.toLowerCase()}`} key={message.id}>
           <div className="chat-message-label">{message.role === 'USER' ? 'You' : 'ApplyPilot'}</div>
           <p>{message.content}</p>
@@ -670,7 +747,7 @@ export default function ChatWorkspace() {
             </div>;
             if (tool.toolName === 'list_resumes' && Array.isArray(tool.result)) return tool.result.length ? <div className="chat-card-list" key={tool.id} aria-label="Resume documents">{(tool.result as any[]).map(row => <div className="chat-document-card" key={row.id}><FileText size={18}/><div><b>{row.filename}</b><small>Private Resume Vault · {row.size ? `${Math.max(1, Math.round(row.size / 1024))} KB` : 'saved resume'}</small></div><button className="button outline" onClick={async () => { try { const response = await api.get(`/resumes/${row.id}/download`, { responseType: 'blob' }); const url = URL.createObjectURL(response.data); const link = document.createElement('a'); link.href = url; link.download = row.filename || 'resume'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000); } catch { setError('This resume could not be downloaded.'); } }}>Download</button></div>)}</div> : null;
             if (tool.toolName === 'list_saved_jobs' && Array.isArray(tool.result)) return <div className="chat-card-list" key={tool.id} aria-label="Saved job opportunities">{(tool.result as any[]).map(row => <article className="chat-document-card chat-job-card" key={row.id}><div><b>{row.title}</b><small>{row.company ?? 'Company unavailable'} · {row.location ?? 'Location unavailable'}</small>{jobMatchResults[row.id] && <div className="chat-match-result"><b>Eligibility: {jobMatchResults[row.id].eligibilityStatus ?? 'UNKNOWN'}</b><span>Matched: {(jobMatchResults[row.id].matchingRequirements ?? []).join(', ') || 'No verified matches listed'}</span><span>Missing: {(jobMatchResults[row.id].missingRequirements ?? []).join(', ') || 'None identified'}</span>{(jobMatchResults[row.id].eligibilityReasons ?? []).map((reason: string, i: number) => <small key={i}>{reason}</small>)}</div>}</div><div><button className="button outline" disabled={matchBusy === row.id} onClick={() => void analyzeJob(row.id)}>{matchBusy === row.id ? 'Checking…' : 'Match & eligibility'}</button><button className="button outline" onClick={() => void openBundlePicker(row.id)}>Prepare draft</button></div></article>)}</div>;
-            if (tool.toolName === 'get_resume_versions' && Array.isArray(tool.result)) return <div className="chat-card-list" key={tool.id} aria-label="Historical resume versions">{(tool.result as any[]).map(row => <div className="chat-document-card" key={`${row.resumeId}-${row.version}`}><FileText size={18}/><div><b>Resume version {row.version}</b><small>SHA-256 {String(row.sha256 ?? '').slice(0, 12)}… · saved {row.createdAt ? new Date(row.createdAt).toLocaleDateString() : 'date unavailable'}</small></div>{row.fileAvailable===false?<small>Text draft · export first in Resume studio</small>:<button className="button outline" onClick={() => void downloadVersion(row.resumeId, row.version)}>Download exact version</button>}</div>)}</div>;
+            if (tool.toolName === 'get_resume_versions' && Array.isArray(tool.result)) return <div className="chat-card-list" key={tool.id} aria-label="Historical resume versions">{(tool.result as any[]).map(row => <div className="chat-document-card" key={`${row.resumeId}-${row.version}`}><FileText size={18}/><div><b>Resume version {row.version}</b><small>SHA-256 {String(row.sha256 ?? '').slice(0, 12)}… · saved {row.createdAt ? new Date(row.createdAt).toLocaleDateString() : 'date unavailable'}</small></div>{row.fileAvailable===false?<small>Text draft · ask to open resume studio to export</small>:<button className="button outline" onClick={() => void downloadVersion(row.resumeId, row.version)}>Download exact version</button>}</div>)}</div>;
             if (tool.toolName === 'list_applications' && Array.isArray(tool.result)) {
               const query = applicationHistoryQuery.trim().toLocaleLowerCase();
               const rows = (tool.result as any[]).filter(row => (applicationHistoryStatus === 'ALL' || row.status === applicationHistoryStatus) && (!query || `${row.job_title ?? ''} ${row.company ?? ''}`.toLocaleLowerCase().includes(query)));
@@ -693,30 +770,37 @@ export default function ChatWorkspace() {
         return <article key={action.actionKey}><b>{label}</b><small>{action.status} · {action.completedAt ? new Date(action.completedAt).toLocaleString() : action.createdAt ? new Date(action.createdAt).toLocaleString() : 'Saved confirmation'}</small>{details && <p>{details}</p>}</article>;
       })}</section>}
       {pendingAction && <section className="chat-confirm-card" aria-label="Confirm requested action"><h3>Review before continuing</h3>{pendingAction.kind === 'agent' ? <p>{agentActionLabels[pendingAction.action]} Employer submission remains disabled.</p> : pendingAction.kind === 'import' && pendingAction.listing ? <p>Save the listed details of <b>{pendingAction.listing.title}</b> from {pendingAction.listing.source} with application link <b>{pendingAction.url}</b>? Check the original posting before using the saved details.</p> : pendingAction.kind === 'import' ? <p>ApplyPilot will retrieve this public {pendingAction.importer === 'URL' ? 'job page' : `${pendingAction.importer} source`} at <b>{pendingAction.url}</b> and save extracted job details to your account. The site will not be accessed until you confirm.</p> : pendingAction.kind === 'bundle' ? <p>Create a separate DRAFT application bundle for job <code>{pendingAction.jobId}</code> using resume <code>{pendingAction.resumeId}</code>, version {pendingAction.version}. Review it before any use. Nothing will be submitted to an employer.</p> : pendingAction.kind === 'tailor' ? <p>Create a new evidence-preserving tailored version of resume <code>{pendingAction.resumeId}</code>, version {pendingAction.version}, for saved job <code>{pendingAction.jobId}</code>. The original version remains unchanged; no employer submission occurs.</p> : pendingAction.kind === 'profile' ? <p>Update your profile field <b>{pendingAction.field}</b> to <b>{pendingAction.value}</b>. This value will be saved only after you confirm.</p> : pendingAction.kind === 'track' ? <p>Create an application history record for <b>{pendingAction.jobTitle}</b> from the selected preparation bundle, preserving its exact resume version and answer snapshots. This does not submit to an employer.</p> : pendingAction.status === 'APPLIED' ? <p>Only if you already submitted this application on the employer's site, confirm that fact to record its status as APPLIED. ApplyPilot will not submit the application.</p> : <p>After reviewing the application history, confirm changing the status to <b>{pendingAction.status.replaceAll('_',' ')}</b>. This records a tracking update only and does not contact the employer.</p>}<div><button className="button dark" disabled={busy} onClick={() => void confirmAction()}>{busy?'Working…':retryAction?'Retry action':'Confirm'}</button><button className="button outline" disabled={busy} onClick={() => {setPendingAction(null);setRetryAction(false);}}>Cancel</button></div></section>}
-      {bundlePicker && <section className="chat-confirm-card chat-bundle-picker" aria-label="Prepare application draft"><h3>Choose the exact materials</h3><label>Saved job<select value={selectedJob} onChange={e => setSelectedJob(e.target.value)}><option value="">Select a saved job</option>{jobs.map(j => <option key={j.id} value={j.id}>{j.title} · {j.company}</option>)}</select></label><label>Resume<select value={selectedResume} onChange={e => void selectResume(e.target.value)}><option value="">Select a resume</option>{resumes.map(r => <option key={r.id} value={r.id}>{r.filename}</option>)}</select></label><label>Exact version<select value={selectedVersion || ''} onChange={e => setSelectedVersion(Number(e.target.value))}><option value="">Select a resume version</option>{resumeVersions.map(v => <option key={v.version} value={v.version}>Version {v.version} · {new Date(v.createdAt).toLocaleDateString()}</option>)}</select></label><div><button className="button dark" disabled={!selectedJob || !selectedResume || !selectedVersion} onClick={reviewBundleAction}>Review draft details</button><button className="button outline" onClick={() => setBundlePicker(false)}>Cancel</button></div></section>}
-      {trackPicker && <section className="chat-confirm-card chat-bundle-picker" aria-label="Track prepared application"><h3>Choose a prepared application</h3>{candidateBundles.length ? <label>Prepared application<select value={selectedBundle} onChange={e => setSelectedBundle(e.target.value)}><option value="">Select a ready bundle</option>{candidateBundles.map(b => <option key={b.id} value={b.id}>{b.jobTitle ?? b.title} · {b.status} · resume version {b.resumeVersionNumber}</option>)}</select></label> : <p>No ready preparation bundles are available yet. Prepare and approve a bundle first.</p>}<div><button className="button dark" disabled={!selectedBundle} onClick={reviewTrackAction}>Review tracking record</button><button className="button outline" onClick={() => setTrackPicker(false)}>Cancel</button></div></section>}
-      {tailorPicker && <section className="chat-confirm-card chat-bundle-picker" aria-label="Tailor resume for saved job"><h3>Select source evidence and target job</h3><label>Saved job<select value={selectedJob} onChange={e => setSelectedJob(e.target.value)}><option value="">Select a saved job</option>{jobs.map(j => <option key={j.id} value={j.id}>{j.title} · {j.company}</option>)}</select></label><label>Resume<select value={selectedResume} onChange={e => void selectResume(e.target.value)}><option value="">Select a resume</option>{resumes.map(r => <option key={r.id} value={r.id}>{r.filename}</option>)}</select></label><label>Exact source version<select value={selectedVersion || ''} onChange={e => setSelectedVersion(Number(e.target.value))}><option value="">Select a resume version</option>{resumeVersions.map(v => <option key={v.version} value={v.version}>Version {v.version} · {new Date(v.createdAt).toLocaleDateString()}</option>)}</select></label><p>Tailoring uses only the saved job description and exact resume version. No unsupported qualifications are added.</p><div><button className="button dark" disabled={!selectedJob || !selectedResume || !selectedVersion} onClick={reviewTailorAction}>Review tailoring</button><button className="button outline" onClick={() => setTailorPicker(false)}>Cancel</button></div></section>}
-      {answerComposer && <section className="chat-confirm-card chat-bundle-picker" aria-label="Draft an evidence-based answer"><h3>Draft from verified resume evidence</h3><label>Saved job<select value={selectedJob} onChange={e => void selectAnswerJob(e.target.value)}><option value="">Select a saved job</option>{jobs.map(j => <option key={j.id} value={j.id}>{j.title} · {j.company}</option>)}</select></label>{candidateBundles.length > 0 && <label>Optional DRAFT bundle<select value={selectedBundle} onChange={e => void selectAnswerBundle(e.target.value)}><option value="">Save to Answer Library only</option>{candidateBundles.map(b => <option key={b.id} value={b.id}>{b.jobTitle} · exact resume version {b.resumeVersionNumber}</option>)}</select></label>}<label>Resume<select value={selectedResume} onChange={e => void selectAnswerResume(e.target.value)}><option value="">Select a resume</option>{resumes.map(r => <option key={r.id} value={r.id}>{r.filename}</option>)}</select></label>{selectedResume && <label>Exact resume version<select value={selectedVersion || ''} onChange={e => selectAnswerVersion(Number(e.target.value))}><option value="">Select an exact version</option>{resumeVersions.map(v => <option key={v.version} value={v.version}>Version {v.version} · {new Date(v.createdAt).toLocaleDateString()}</option>)}</select></label>}<label>Application question<input value={answerQuestion} onChange={e => setAnswerQuestion(e.target.value)} maxLength={800}/></label><div className="chat-evidence-picker" aria-label="Choose supporting resume excerpts">{evidenceSnippets.map((excerpt, index) => <label key={index}><input type="checkbox" checked={selectedEvidence.includes(excerpt)} onChange={e => setSelectedEvidence(current => e.target.checked ? [...current, excerpt] : current.filter(x => x !== excerpt))}/><span>{excerpt}</span></label>)}{selectedResume && selectedVersion && !evidenceSnippets.length && <p>This resume version has no extracted text. Review or correct it in Resume Studio first.</p>}</div><div><button className="button dark" disabled={busy || !selectedEvidence.length || !answerQuestion.trim() || import.meta.env.VITE_REALCLOUD === 'true'} title={aiMode === 'ollama' ? undefined : 'This workspace has no local Ollama. Choose Write answer yourself.'} onClick={() => void draftEvidenceAnswer()}>{busy?'Drafting with local AI…':'Draft with local Ollama'}</button><button className="button outline" disabled={!selectedEvidence.length} onClick={() => { setAnswerEvidence(selectedEvidence.map(excerpt => ({ sourceType: 'resume', sourceId: selectedResume, version: selectedVersion, excerpt }))); setAnswerDraft(''); }}>Write answer yourself</button><button className="button outline" onClick={() => setAnswerComposer(false)}>Cancel</button></div>{answerEvidence.length > 0 && <div className="chat-answer-editor"><label>Edit your answer before saving<textarea aria-label="Edit answer draft" value={answerDraft} onChange={e => setAnswerDraft(e.target.value)} maxLength={10000}/></label><small>Drafts are editable and remain unverified until you review every claim.</small><button className="button dark" disabled={!answerDraft.trim() || busy} onClick={() => void saveEvidenceAnswer()}>Save answer and evidence</button></div>}</section>}
+      {bundlePicker && <section data-chat-tool-active className="chat-confirm-card chat-bundle-picker" aria-label="Prepare application draft"><h3>Choose the exact materials</h3><label>Saved job<select value={selectedJob} onChange={e => setSelectedJob(e.target.value)}><option value="">Select a saved job</option>{jobs.map(j => <option key={j.id} value={j.id}>{j.title} · {j.company}</option>)}</select></label><label>Resume<select value={selectedResume} onChange={e => void selectResume(e.target.value)}><option value="">Select a resume</option>{resumes.map(r => <option key={r.id} value={r.id}>{r.filename}</option>)}</select></label><label>Exact version<select value={selectedVersion || ''} onChange={e => setSelectedVersion(Number(e.target.value))}><option value="">Select a resume version</option>{resumeVersions.map(v => <option key={v.version} value={v.version}>Version {v.version} · {new Date(v.createdAt).toLocaleDateString()}</option>)}</select></label><div><button className="button dark" disabled={!selectedJob || !selectedResume || !selectedVersion} onClick={reviewBundleAction}>Review draft details</button><button className="button outline" onClick={() => setBundlePicker(false)}>Cancel</button></div></section>}
+      {trackPicker && <section data-chat-tool-active className="chat-confirm-card chat-bundle-picker" aria-label="Track prepared application"><h3>Choose a prepared application</h3>{candidateBundles.length ? <label>Prepared application<select value={selectedBundle} onChange={e => setSelectedBundle(e.target.value)}><option value="">Select a ready bundle</option>{candidateBundles.map(b => <option key={b.id} value={b.id}>{b.jobTitle ?? b.title} · {b.status} · resume version {b.resumeVersionNumber}</option>)}</select></label> : <p>No ready preparation bundles are available yet. Prepare and approve a bundle first.</p>}<div><button className="button dark" disabled={!selectedBundle} onClick={reviewTrackAction}>Review tracking record</button><button className="button outline" onClick={() => setTrackPicker(false)}>Cancel</button></div></section>}
+      {tailorPicker && <section data-chat-tool-active className="chat-confirm-card chat-bundle-picker" aria-label="Tailor resume for saved job"><h3>Select source evidence and target job</h3><label>Saved job<select value={selectedJob} onChange={e => setSelectedJob(e.target.value)}><option value="">Select a saved job</option>{jobs.map(j => <option key={j.id} value={j.id}>{j.title} · {j.company}</option>)}</select></label><label>Resume<select value={selectedResume} onChange={e => void selectResume(e.target.value)}><option value="">Select a resume</option>{resumes.map(r => <option key={r.id} value={r.id}>{r.filename}</option>)}</select></label><label>Exact source version<select value={selectedVersion || ''} onChange={e => setSelectedVersion(Number(e.target.value))}><option value="">Select a resume version</option>{resumeVersions.map(v => <option key={v.version} value={v.version}>Version {v.version} · {new Date(v.createdAt).toLocaleDateString()}</option>)}</select></label><p>Tailoring uses only the saved job description and exact resume version. No unsupported qualifications are added.</p><div><button className="button dark" disabled={!selectedJob || !selectedResume || !selectedVersion} onClick={reviewTailorAction}>Review tailoring</button><button className="button outline" onClick={() => setTailorPicker(false)}>Cancel</button></div></section>}
+      {answerComposer && <section data-chat-tool-active className="chat-confirm-card chat-bundle-picker" aria-label="Draft an evidence-based answer"><h3>Draft from verified resume evidence</h3><label>Saved job<select value={selectedJob} onChange={e => void selectAnswerJob(e.target.value)}><option value="">Select a saved job</option>{jobs.map(j => <option key={j.id} value={j.id}>{j.title} · {j.company}</option>)}</select></label>{candidateBundles.length > 0 && <label>Optional DRAFT bundle<select value={selectedBundle} onChange={e => void selectAnswerBundle(e.target.value)}><option value="">Save to Answer Library only</option>{candidateBundles.map(b => <option key={b.id} value={b.id}>{b.jobTitle} · exact resume version {b.resumeVersionNumber}</option>)}</select></label>}<label>Resume<select value={selectedResume} onChange={e => void selectAnswerResume(e.target.value)}><option value="">Select a resume</option>{resumes.map(r => <option key={r.id} value={r.id}>{r.filename}</option>)}</select></label>{selectedResume && <label>Exact resume version<select value={selectedVersion || ''} onChange={e => selectAnswerVersion(Number(e.target.value))}><option value="">Select an exact version</option>{resumeVersions.map(v => <option key={v.version} value={v.version}>Version {v.version} · {new Date(v.createdAt).toLocaleDateString()}</option>)}</select></label>}<label>Application question<input value={answerQuestion} onChange={e => setAnswerQuestion(e.target.value)} maxLength={800}/></label><div className="chat-evidence-picker" aria-label="Choose supporting resume excerpts">{evidenceSnippets.map((excerpt, index) => <label key={index}><input type="checkbox" checked={selectedEvidence.includes(excerpt)} onChange={e => setSelectedEvidence(current => e.target.checked ? [...current, excerpt] : current.filter(x => x !== excerpt))}/><span>{excerpt}</span></label>)}{selectedResume && selectedVersion && !evidenceSnippets.length && <p>This resume version has no extracted text. Review or correct it in Resume Studio first.</p>}</div><div><button className="button dark" disabled={busy || !selectedEvidence.length || !answerQuestion.trim() || import.meta.env.VITE_REALCLOUD === 'true'} title={aiMode === 'ollama' ? undefined : 'This workspace has no local Ollama. Choose Write answer yourself.'} onClick={() => void draftEvidenceAnswer()}>{busy?'Drafting with local AI…':'Draft with local Ollama'}</button><button className="button outline" disabled={!selectedEvidence.length} onClick={() => { setAnswerEvidence(selectedEvidence.map(excerpt => ({ sourceType: 'resume', sourceId: selectedResume, version: selectedVersion, excerpt }))); setAnswerDraft(''); }}>Write answer yourself</button><button className="button outline" onClick={() => setAnswerComposer(false)}>Cancel</button></div>{answerEvidence.length > 0 && <div className="chat-answer-editor"><label>Edit your answer before saving<textarea aria-label="Edit answer draft" value={answerDraft} onChange={e => setAnswerDraft(e.target.value)} maxLength={10000}/></label><small>Drafts are editable and remain unverified until you review every claim.</small><button className="button dark" disabled={!answerDraft.trim() || busy} onClick={() => void saveEvidenceAnswer()}>Save answer and evidence</button></div>}</section>}
       {actionResult && <div className="chat-action-result" role="status">{actionResult}<button className="button outline" onClick={() => setActionResult('')}>Dismiss</button></div>}
       {tailoredResume && <section className="chat-confirm-card" aria-label="Tailored resume version"><h3>{tailoredResume.jobTitle} resume</h3><p>Tailored version {tailoredResume.version} is saved separately from its source.</p>{tailoredResume.exported ? <button className="button dark" onClick={() => void downloadVersion(tailoredResume.resumeId, tailoredResume.version)}>Download tailored PDF</button> : <button className="button dark" disabled={busy} onClick={() => void exportTailoredResume()}>{busy?'Exporting…':'Export reviewed version as PDF'}</button>}</section>}
       {actionJobs.length > 0 && <div className="chat-card-list chat-imported-jobs" aria-label="Imported job postings">{actionJobs.map(job => <article className="chat-document-card chat-job-card" key={job.id}><div><b>{job.title}</b><small>{job.company ?? 'Company unavailable'} · {job.location ?? 'Location unavailable'}</small>{jobMatchResults[job.id] && <div className="chat-match-result"><b>Eligibility: {jobMatchResults[job.id].eligibilityStatus ?? 'UNKNOWN'}</b>{(jobMatchResults[job.id].eligibilityReasons ?? []).map((reason:string,i:number)=><small key={i}>{reason}</small>)}</div>}</div><button className="button outline" onClick={() => void analyzeJob(job.id)}>Match & eligibility</button><button className="button outline" onClick={() => void openBundlePicker(job.id)}>Prepare draft</button></article>)}</div>}
-      <form className="chat-public-search" aria-label="Search public job listings" onSubmit={e => void searchPublicJobs(e)}><label>Find public job listings<input aria-label="Job search keywords" value={discoveryQuery} maxLength={100} onChange={e => setDiscoveryQuery(e.target.value)} placeholder="Role, company, location or skill"/></label><label>Company careers board (optional)<input aria-label="Company careers board URL" type="url" value={discoveryBoardUrl} maxLength={2000} onChange={e => setDiscoveryBoardUrl(e.target.value)} placeholder="Greenhouse, Lever or SmartRecruiters careers URL"/></label><button className="button outline" disabled={discoveryBusy || discoveryQuery.trim().length < 2}>{discoveryBusy?'Searching…':'Search jobs'}</button></form>
-      <div className="chat-search-presets" aria-label="Suggested engineering searches">{jobSearchPresets.map(query => <button type="button" className="button outline" key={query} disabled={discoveryBusy} onClick={() => setDiscoveryQuery(query)}>{query}</button>)}</div>
+      {searchOpen && <form data-chat-tool-active className="chat-public-search" aria-label="Search public job listings" onSubmit={e => void searchPublicJobs(e)}><label>Find public job listings<input aria-label="Job search keywords" value={discoveryQuery} maxLength={100} onChange={e => setDiscoveryQuery(e.target.value)} placeholder="Role, company, location or skill"/></label><label>Company careers board (optional)<input aria-label="Company careers board URL" type="url" value={discoveryBoardUrl} maxLength={2000} onChange={e => setDiscoveryBoardUrl(e.target.value)} placeholder="Greenhouse, Lever or SmartRecruiters careers URL"/></label><button className="button outline" disabled={discoveryBusy || discoveryQuery.trim().length < 2}>{discoveryBusy?'Searching…':'Search jobs'}</button></form>}
+
       {discoverySource && <section className="chat-card-list" aria-label="Public job search results"><small>{discoverySource.stale?'Showing cached results. ':'Retrieved '}{new Date(discoverySource.retrievedAt).toLocaleString()} from {discoverySource.url ? <a href={discoverySource.url} target="_blank" rel="noreferrer">{discoverySource.name}</a> : discoverySource.name}. Job search terms were matched locally.</small>{discoveryResults.length ? discoveryResults.map(job => <article className="chat-document-card chat-job-card" key={job.applicationUrl}><div><b>{job.title || 'Title unavailable'}</b><small>{job.company || 'Company unavailable'} · {job.location || 'Location unavailable'}</small>{job.postedAt && <small>Listed {job.postedAt}</small>}{job.deadlineAt && <small>Deadline {new Date(job.deadlineAt).toLocaleString()}</small>}{jobMatchResults[job.applicationUrl] && <div className="chat-match-result"><b>Eligibility: {jobMatchResults[job.applicationUrl].eligibilityStatus ?? 'UNKNOWN'}</b><span>Matched: {(jobMatchResults[job.applicationUrl].matchingRequirements ?? []).join(', ') || 'No verified matches listed'}</span><span>Missing: {(jobMatchResults[job.applicationUrl].missingRequirements ?? []).join(', ') || 'None identified'}</span>{(jobMatchResults[job.applicationUrl].eligibilityReasons ?? []).map((reason:string,i:number) => <small key={i}>{reason}</small>)}</div>}</div><div><a className="button outline" href={job.applicationUrl} target="_blank" rel="noreferrer">View source</a>{job.sourceUrl && <a className="button outline" href={job.sourceUrl} target="_blank" rel="noreferrer">Source board</a>}<button className="button outline" disabled={matchBusy === job.applicationUrl} onClick={() => void analyzePublicJob(job)}>{matchBusy === job.applicationUrl?'Checking…':'Match & eligibility'}</button><button className="button outline" onClick={() => confirmPublicJobImport(job)}>Review import</button></div></article>) : <p>No listings matched. Try a broader role or skill phrase.</p>}</section>}
-      {profileWizardOpen && <form ref={profileFormRef} className="chat-confirm-card chat-bundle-picker" aria-label="Guided profile setup" onSubmit={saveProfileWizard}><h3>Let’s set up your candidate profile</h3><p>Use only details you choose to share. This form saves directly to your account and does not send your profile to AI.</p><label>Name<input value={profileWizardDraft.fullName} maxLength={160} onChange={e => setProfileWizardDraft(v=>({...v,fullName:e.target.value}))}/></label><label>Location<input value={profileWizardDraft.location} maxLength={160} onChange={e => setProfileWizardDraft(v=>({...v,location:e.target.value}))}/></label><label>Graduation year (optional)<input inputMode="numeric" value={profileWizardDraft.graduationYear} onChange={e => setProfileWizardDraft(v=>({...v,graduationYear:e.target.value}))}/></label><label>Roles you prefer (comma separated)<input value={profileWizardDraft.preferredRoles} maxLength={1000} onChange={e => setProfileWizardDraft(v=>({...v,preferredRoles:e.target.value}))}/></label><label>Locations you prefer (comma separated)<input value={profileWizardDraft.preferredLocations} maxLength={1000} onChange={e => setProfileWizardDraft(v=>({...v,preferredLocations:e.target.value}))}/></label><label>Job type<input value={profileWizardDraft.jobType} maxLength={40} onChange={e => setProfileWizardDraft(v=>({...v,jobType:e.target.value}))}/></label><label>Salary preference (optional)<input value={profileWizardDraft.salaryPreference} maxLength={120} onChange={e => setProfileWizardDraft(v=>({...v,salaryPreference:e.target.value}))}/></label><div><button className="button dark" disabled={busy}>{busy?'Saving…':'Save profile details'}</button><button className="button outline" type="button" onClick={()=>setProfileWizardOpen(false)}>Cancel</button></div></form>}
-      <div className="chat-safety">Gemini is restricted to explicitly allow-listed synthetic accounts. Personal identifiers are blocked. Final applications are always submitted by you.</div>
+      {profileWizardOpen && <form ref={profileFormRef} className="chat-confirm-card chat-bundle-picker" aria-label="Guided profile setup" onSubmit={saveProfileWizard}><h3>Let’s set up your candidate profile</h3><p>Use only details you choose to share. This form saves directly to your account and does not send your profile to AI.</p><label>Name<input value={profileWizardDraft.fullName} maxLength={160} onChange={e => setProfileWizardDraft(v=>({...v,fullName:e.target.value}))}/></label>{([['phone','Phone'],['linkedinUrl','LinkedIn URL'],['githubUrl','GitHub URL'],['portfolioUrl','Portfolio URL']] as const).map(([key,label])=><label key={key}>{label}<input value={profileWizardDraft[key]} maxLength={500} onChange={e=>setProfileWizardDraft(v=>({...v,[key]:e.target.value}))}/></label>)}
+        <label>Location<input value={profileWizardDraft.location} maxLength={160} onChange={e => setProfileWizardDraft(v=>({...v,location:e.target.value}))}/></label><label>Graduation year (optional)<input inputMode="numeric" value={profileWizardDraft.graduationYear} onChange={e => setProfileWizardDraft(v=>({...v,graduationYear:e.target.value}))}/></label><label>Roles you prefer (comma separated)<input value={profileWizardDraft.preferredRoles} maxLength={1000} onChange={e => setProfileWizardDraft(v=>({...v,preferredRoles:e.target.value}))}/></label><label>Locations you prefer (comma separated)<input value={profileWizardDraft.preferredLocations} maxLength={1000} onChange={e => setProfileWizardDraft(v=>({...v,preferredLocations:e.target.value}))}/></label><label>Job type<input value={profileWizardDraft.jobType} maxLength={40} onChange={e => setProfileWizardDraft(v=>({...v,jobType:e.target.value}))}/></label><label>Salary preference (optional)<input value={profileWizardDraft.salaryPreference} maxLength={120} onChange={e => setProfileWizardDraft(v=>({...v,salaryPreference:e.target.value}))}/></label><div><button className="button dark" disabled={busy}>{busy?'Saving…':'Save profile details'}</button><button className="button outline" type="button" onClick={()=>setProfileWizardOpen(false)}>Cancel</button></div></form>}
+
       {uploadMessage && <div className="chat-upload-status" role="status">{uploadMessage}{uploadPercent > 0 && uploadPercent < 100 ? ` ${uploadPercent}%` : ''}</div>}
       {resumeReview && <section className="chat-confirm-card chat-resume-review" aria-label="Review parsed resume evidence"><h3>Review parsed resume</h3><p>Check the extracted text and correct it if needed. ApplyPilot will save a separate version only when you choose to save. Candidate profile facts are not automatically inferred or changed.</p><details><summary>Extracted structured fields</summary><pre>{JSON.stringify(resumeReview.structuredData, null, 2)}</pre></details>{Array.isArray(resumeReview.structuredData.skills) && resumeReview.structuredData.skills.length > 0 && <fieldset className="chat-confirm-skills"><legend>Skills found in this resume</legend><p>Confirm each skill before it is added to your verified profile.</p>{(resumeReview.structuredData.skills as string[]).map(skill => <button type="button" className="button outline" key={skill} disabled={confirmedResumeSkills.includes(skill)} onClick={() => void confirmParsedSkill(skill)}>{confirmedResumeSkills.includes(skill) ? `Confirmed: ${skill}` : `Confirm skill: ${skill}`}</button>)}</fieldset>}<label>Extracted resume text<textarea aria-label="Correct extracted resume text" maxLength={100000} value={resumeReview.extractedText} onChange={e => setResumeReview({ ...resumeReview, extractedText:e.target.value })}/></label><small>{resumeReview.evidence.length} source evidence item(s) · source version {resumeReview.sourceVersion}</small><div><button className="button outline" onClick={() => void refreshResumeReview()}>Refresh parsed evidence</button><button className="button dark" disabled={reviewSaving || !resumeReview.extractedText.trim()} onClick={() => void saveResumeReview()}>{reviewSaving?'Saving…':'Save reviewed version'}</button><button className="button outline" disabled={reviewSaving} onClick={() => setResumeReview(null)}>Close</button></div></section>}
-      <div className="chat-attachments" aria-label="Add documents">
-        <button className="button outline chat-attach" type="button" onClick={() => void openProfileWizard()}>Set up profile</button>
-        <label className="button outline chat-attach"><UploadCloud size={15}/> Add resume<input aria-label="Upload resume PDF or DOCX" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e => { void uploadResume(e.target.files?.[0]); e.currentTarget.value = ''; }}/></label>
-        <button className="button outline chat-attach" type="button" onClick={() => setCertFormOpen(v => !v)}><Paperclip size={15}/> Add certificate</button>
-        <button className="button outline chat-attach" type="button" onClick={() => void openBundlePicker()}>Prepare application draft</button>
-        <button className="button outline chat-attach" type="button" onClick={() => void openTrackPicker()}>Track prepared application</button>
-        <button className="button outline chat-attach" type="button" onClick={() => void openTailorPicker()}>Tailor resume for job</button>
-        <button className="button outline chat-attach" type="button" onClick={async () => { setError(''); try { const [jobRows,resumeRows] = await Promise.all([api.get('/jobs'),api.get('/resumes')]); setJobs(jobRows.data); setResumes(resumeRows.data); setSelectedJob(''); setSelectedResume(''); setSelectedBundle(''); setSelectedVersion(0); setCandidateBundles([]); setResumeVersions([]); setSelectedEvidence([]); setAnswerEvidence([]); setAnswerDraft(''); setTailorPicker(false); setBundlePicker(false); setTrackPicker(false); setAnswerComposer(true); } catch { setError('Jobs and resumes could not be loaded.'); } }}>Draft answer with evidence</button>
-      </div>
-      {certFormOpen && <div className="chat-certificate-form" aria-label="Certificate upload details"><label>Certification name<input value={certName} onChange={e => setCertName(e.target.value)} maxLength={200} disabled={certBusy || Boolean(pendingCertUploadId)}/></label><label>Issuing organization<input value={certIssuer} onChange={e => setCertIssuer(e.target.value)} maxLength={200} disabled={certBusy || Boolean(pendingCertUploadId)}/></label>{pendingCertUploadId && <small>Certification record is saved. Choose its PDF again to retry attachment.</small>}<label className="button outline chat-attach"><UploadCloud size={15}/>{certBusy?'Saving…':pendingCertUploadId?'Retry certificate PDF':'Choose certificate PDF'}<input aria-label="Upload certificate PDF" type="file" accept=".pdf,application/pdf" disabled={certBusy} onChange={e => { void uploadCertificate(e.target.files?.[0]); e.currentTarget.value = ''; }}/></label></div>}
+      {uploadPrompt && <div data-chat-tool-active className="chat-confirm-card"><h3>Upload a resume</h3><p>Choose a PDF or DOCX up to 8 MB.</p>
+        <label className="button outline chat-attach"><UploadCloud size={15}/> Choose file<input aria-label="Upload resume PDF or DOCX" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e=>{void uploadResume(e.target.files?.[0]);e.currentTarget.value='';setUploadPrompt(false);}}/></label>
+        <button className="button outline" onClick={()=>setUploadPrompt(false)}>Cancel</button></div>}
+      {helpOpen && <div data-chat-tool-active className="chat-confirm-card"><h3>Try asking</h3><p>Edit my profile · Upload resume · Add certificate · Find Java internships · Tailor my resume · Prepare an application · Show my applications · Start Autopilot</p>
+        <p>For more tools, ask to open resume studio, manage profile records, manage certifications, open application dashboard, open Autopilot or show system health.</p>
+        <button className="button outline" onClick={()=>setHelpOpen(false)}>Close</button></div>}
+      {panel && <section data-chat-tool-active className="chat-inline-panel" aria-label={panel}>
+        <div className="chat-panel-heading"><h3>{panel}</h3><button className="button outline" onClick={()=>setPanel(null)}>Close</button></div>
+        {panel==='resumes'&&<ResumeVersions resumes={resumes}/>}
+        {panel==='profile records'&&<ProfileRecords/>}{panel==='certifications'&&<CertificationVault/>}
+        {panel==='applications'&&<ApplicationsDashboard/>}{panel==='bundles'&&<ApplicationBundles/>}
+        {panel==='autopilot'&&<ApplicationAgentDashboard/>}{panel==='answers'&&<AnswerLibrary/>}
+        {panel==='system health'&&<MaintenanceDashboard/>}
+        {panel==='account'&&<DeleteAccount onDeleted={()=>onSignout?.()}/>}
+      </section>}
+      {certFormOpen && <div data-chat-tool-active className="chat-certificate-form" aria-label="Certificate upload details"><label>Certification name<input value={certName} onChange={e => setCertName(e.target.value)} maxLength={200} disabled={certBusy || Boolean(pendingCertUploadId)}/></label><label>Issuing organization<input value={certIssuer} onChange={e => setCertIssuer(e.target.value)} maxLength={200} disabled={certBusy || Boolean(pendingCertUploadId)}/></label>{pendingCertUploadId && <small>Certification record is saved. Choose its PDF again to retry attachment.</small>}<label className="button outline chat-attach"><UploadCloud size={15}/>{certBusy?'Saving…':pendingCertUploadId?'Retry certificate PDF':'Choose certificate PDF'}<input aria-label="Upload certificate PDF" type="file" accept=".pdf,application/pdf" disabled={certBusy} onChange={e => { void uploadCertificate(e.target.files?.[0]); e.currentTarget.value = ''; }}/></label></div>}
       </div>
       <form className="chat-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
         <label className="sr-only" htmlFor="chat-message">Message ApplyPilot</label>
