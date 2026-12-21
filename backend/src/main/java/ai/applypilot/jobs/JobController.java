@@ -132,13 +132,13 @@ public class JobController {
         return publicDiscovery.search(request.query(), request.boardUrl());
     }
 
-    public record CuratedDiscoverRequest(@NotBlank @Size(max=20) String role, @Size(max=80) String location) {}
+    public record CuratedDiscoverRequest(@NotBlank @Size(max=20) String role, @Size(max=80) String location, Boolean internshipsOnly) {}
     public record CuratedDiscoveryResult(PublicJobDiscoveryService.SearchResult search,
                                          java.util.Map<String,JobMatchService.MatchResult> matches) {}
 
     @PostMapping("/discover/curated")
     public CuratedDiscoveryResult discoverCurated(Authentication auth,@Valid @RequestBody CuratedDiscoverRequest request) {
-        var result=publicDiscovery.searchCurated(request.role(),request.location());
+        var result=publicDiscovery.searchCurated(request.role(),request.location(), !Boolean.FALSE.equals(request.internshipsOnly()));
         var matches=new LinkedHashMap<String,JobMatchService.MatchResult>();
         for (var job:result.jobs().stream().limit(20).toList()) {
             matches.put(job.applicationUrl(),matchService.calculateMatch(owner(auth),job.title(),job.location(),job.description()));

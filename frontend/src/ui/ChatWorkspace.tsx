@@ -513,7 +513,9 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     if (search) {
       setDraft(''); setError(''); setDiscoveryBusy(true); setDiscoveryResults([]); setDiscoverySource(null);
       try {
-        const { data } = await api.post('/jobs/discover/curated', search);
+        const { data } = await api.post('/jobs/discover/curated', {
+          ...search, ...(!/\bintern(?:ship)?s?\b/i.test(content) ? { internshipsOnly: false } : {})
+        });
         const result = data.search;
         const eligibleOnly = /\beligible\b/i.test(content);
         const listings = result.jobs ?? [];
@@ -521,7 +523,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         setDiscoveryResults(shown);
         setDiscoverySource({ name: result.source, url: result.sourceUrl, retrievedAt: result.retrievedAt, stale: Boolean(result.stale) });
         setJobMatchResults(current => ({ ...current, ...data.matches }));
-        setActionResult(eligibleOnly ? `Showing ${shown.length} confirmed eligible internships from ${listings.length} results. Remove “eligible” to review uncertain matches.` : 'Public internship search completed. Eligibility is based on your saved profile. Review unknown criteria before preparing a draft.');
+        setActionResult(eligibleOnly ? `Showing ${shown.length} confirmed eligible listings from ${listings.length} results. Remove “eligible” to review uncertain matches.` : 'Public job search completed. Eligibility is based on your saved profile. Review unknown criteria before preparing a draft.');
       } catch (e: any) { setError(e.response?.data?.message ?? 'Public internship search is temporarily unavailable.'); }
       finally { setDiscoveryBusy(false); }
       return;

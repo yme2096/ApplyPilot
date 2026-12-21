@@ -49,6 +49,10 @@ public class PublicJobDiscoveryService {
 
     /** Search the configured public boards using a bounded, locally filtered internship query. */
     public SearchResult searchCurated(String role, String location) {
+        return searchCurated(role, location, true);
+    }
+
+    public SearchResult searchCurated(String role, String location, boolean internshipsOnly) {
         String focus = Objects.toString(role,"").trim().toLowerCase(Locale.ROOT);
         String place = Objects.toString(location,"").trim().toLowerCase(Locale.ROOT);
         if (!Set.of("java","backend","full-stack","software","cloud","systems").contains(focus) ||
@@ -62,7 +66,7 @@ public class PublicJobDiscoveryService {
         for (String board : curatedBoards.split(",")) {
             if (successful >= 8) break;
             try {
-                var result = search("intern",board.trim(), job -> {
+                var result = search(internshipsOnly ? "intern" : "*",board.trim(), job -> {
                     String title=Objects.toString(job.title(),"").toLowerCase(Locale.ROOT);
                     String details=title + " " + String.join(" ",job.tags()).toLowerCase(Locale.ROOT) + " " +
                         Objects.toString(job.description(),"").toLowerCase(Locale.ROOT);
@@ -78,7 +82,7 @@ public class PublicJobDiscoveryService {
                     };
                     boolean cityMatch=place.isBlank() || Arrays.stream(place.split(",")).map(String::trim)
                         .filter(p -> !p.isBlank()).anyMatch(p -> locationMatches(job.location(),p));
-                    return internship(job) && matches && cityMatch;
+                    return (!internshipsOnly || internship(job)) && matches && cityMatch;
                 });
                 successful++; stale |= result.stale(); batches.add(result.jobs());
                 if (retrievedAt == null || result.retrievedAt().isBefore(retrievedAt)) retrievedAt=result.retrievedAt();
@@ -125,7 +129,7 @@ public class PublicJobDiscoveryService {
         if (scheduled != null && !realCloud && rawBoardUrl != null && !rawBoardUrl.isBlank())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Board imports are disabled in this pilot.");
         String query = rawQuery == null ? "" : rawQuery.trim();
-        if (query.length() < 2 || query.length() > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter 2 to 100 characters for a job search.");
+        if ((query.length() < 2 && !"*".equals(query)) || query.length() > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter 2 to 100 characters for a job search.");
         if (EMAIL.matcher(query).find() || PHONE.matcher(query).find()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search terms must not contain personal contact information.");
         FeedSource resolved = rawBoardUrl == null || rawBoardUrl.isBlank()
                 ? new FeedSource(source, "Arbeitnow", "https://www.arbeitnow.com/remote-jobs", FeedKind.ARBEITNOW)
@@ -137,7 +141,7 @@ public class PublicJobDiscoveryService {
                 ? new FeedSource(URI.create(resolved.apiUrl + "&q=intern"),
                     resolved.name, resolved.sourceUrl, resolved.kind) : resolved;
         Cache feed = loadFeed(feedSource);
-        Set<String> terms = new LinkedHashSet<>(Arrays.stream(query.toLowerCase(Locale.ROOT).split("\\s+")).filter(x -> !x.isBlank()).toList());
+        Set<String> terms = new LinkedHashSet<>(Arrays.stream(query.toLowerCase(Locale.ROOT).split("\\s+")).filter(x -> !x.isBlank() && !"*".equals(x)).toList());
         var matches = feed.jobs.stream().filter(job -> {
             String haystack = String.join(" ", job.title(), job.company(), job.location(), job.description(), String.join(" ", job.tags())).toLowerCase(Locale.ROOT);
             return !job.expired() && terms.stream().allMatch(term ->

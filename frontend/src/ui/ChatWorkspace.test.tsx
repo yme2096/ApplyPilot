@@ -114,10 +114,10 @@ describe('chat workspace', () => {
   });
 
   it('searches public jobs directly from a chat request',async()=>{
-    post.mockResolvedValue({data:{source:'Public feed',sourceUrl:'https://example.test',retrievedAt:'2026-12-03T00:00:00Z',jobs:[]}} as any);
+    post.mockResolvedValue({data:{search:{source:'Public feed',sourceUrl:'https://example.test',retrievedAt:'2026-12-03T00:00:00Z',jobs:[]},matches:{}}} as any);
     const user=userEvent.setup();render(<ChatWorkspace/>);
     await ask(user,'Find Java jobs in Bangalore');
-    expect(post).toHaveBeenCalledWith('/jobs/discover',{query:'Java Bangalore'});
+    expect(post).toHaveBeenCalledWith('/jobs/discover/curated',{role:'java',location:'bangalore',internshipsOnly:false});
     expect(await screen.findByText(/No listings matched/)).toBeTruthy();
     expect(stream).not.toHaveBeenCalled();
   });

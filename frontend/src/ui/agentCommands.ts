@@ -1,8 +1,10 @@
 export type AgentChatAction = 'AGENT_DISCOVER' | 'AGENT_PREPARE_ELIGIBLE' | 'AGENT_STOP' | 'AGENT_RESUME' | 'AGENT_START' | 'AGENT_PAUSE';
 
 export function curatedSearchIntent(content: string): { role: string; location: string } | null {
-  if (!/^(?:please )?(?:find|search(?: for)?|show|list)\b/i.test(content.trim()) || !/\bintern(?:ship)?s?\b/i.test(content) || /@|https?:\/\//i.test(content)) return null;
-  const text = content.toLowerCase();
+  const text = content.trim().toLowerCase();
+  if (!/^(?:please\s+)?(?:find|search(?: for)?|show|list|discover|look for|recommend)\b/.test(text) ||
+      !/\b(?:intern(?:ship)?s?|jobs?|opportunities|vacancies|roles?)\b/.test(text) ||
+      /@|https?:\/\//i.test(content)) return null;
   const role = /\bjava\b/.test(text) ? 'java' : /\bback[- ]?end\b/.test(text) ? 'backend'
     : /\bfull[- ]?stack\b/.test(text) ? 'full-stack' : /\bcloud\b/.test(text) ? 'cloud'
     : /\bsystems\b/.test(text) ? 'systems' : /\b(software|developer|engineering|eligible|cse|b\.?tech)\b/.test(text) ? 'software' : '';

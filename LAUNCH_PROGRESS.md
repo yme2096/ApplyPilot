@@ -521,3 +521,8 @@ unverified. See RELEASE_REPORT.md for deployment verification.
 The maintenance release `2138c2e` is live. Live synthetic dashboard and authorization
 checks passed, including cleanup. See [RELEASE_REPORT.md](RELEASE_REPORT.md) for
 actual HTTP results and remaining limits.
+### Real-user search follow-up
+
+Expanded chat discovery to recognize job and opportunity searches alongside internships. Curated search now supports both employment scopes. Existing clients retain internship-only behavior by default. Searches continue to use public source data and account-scoped eligibility checks.
+
+Targeted backend discovery tests passed. The frontend production build passed before the final test-fixture adjustment. The focused changed search test passed after correcting its mocked response. Live public feed probes returned HTTP 200 for the configured Greenhouse and Lever boards. Full authenticated cloud verification and private AI inference remain unverified in this change. Gemini free-tier privacy safeguards remain in place.
