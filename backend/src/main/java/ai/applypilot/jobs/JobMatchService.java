@@ -58,8 +58,6 @@ public class JobMatchService {
         List<String> reqSkills = extractedSkills.getOrDefault("required", List.of());
         List<String> prefSkills = extractedSkills.getOrDefault("preferred", List.of());
 
-        // Also extract generic keywords from description
-        var keywords = TailoringEngine.extractKeywords(desc);
 
         // Only explicitly verified skill records support a matched skill.
         Set<String> candidateTokens = new HashSet<>();
@@ -145,17 +143,6 @@ public class JobMatchService {
                     matchingReqs.add(req);
                 } else {
                     missingReqs.add(req);
-                }
-            }
-        } else {
-            // Fallback to top keywords if no structured skills found
-            int count = 0;
-            for (String kw : keywords) {
-                if (count++ > 15) break;
-                if (candidateTokens.contains(kw)) {
-                    matchingReqs.add(kw);
-                } else {
-                    missingReqs.add(kw);
                 }
             }
         }
