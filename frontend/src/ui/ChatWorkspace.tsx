@@ -104,6 +104,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const [certBusy, setCertBusy] = useState(false);
   const [pendingCertUploadId, setPendingCertUploadId] = useState('');
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [pendingMaster, setPendingMaster] = useState<{resumeId:string; version:number; filename:string} | null>(null);
   const [retryAction, setRetryAction] = useState(false);
   const [actionResult, setActionResult] = useState('');
   const [bundlePicker, setBundlePicker] = useState(false);
@@ -519,6 +520,20 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       open(()=>void openProfileWizard({[fields[profileDetail[1].toLowerCase()]]:profileDetail[2].trim()}));return;
     }
     if (/^(?:set up|edit|update|manage) (?:my )?profile$/.test(command)) {open(()=>void openProfileWizard());return;}
+    if (/^(?:use|select|set) (?:my |the )?(?:only |original )?resume (?:as|for) (?:the |my )?(?:automatic )?master$/.test(command)) {
+      setDraft(''); setError(''); setBusy(true);
+      try {
+        const {data: documents} = await api.get('/resumes');
+        if (documents.length !== 1) throw new Error('This shortcut requires exactly one saved resume.');
+        const {data: versions} = await api.get(`/resumes/${documents[0].id}/versions`);
+        const original = versions.filter((v:any) => v.extractedText?.trim() && !v.structuredData?.tailored)
+          .sort((a:any,b:any) => b.version-a.version)[0];
+        if (!original) throw new Error('No parsed original resume version is available. Review your resume first.');
+        setPendingMaster({resumeId:documents[0].id, version:original.version, filename:documents[0].filename});
+      } catch (e:any) { setError(e.message ?? 'Could not load your resume.'); }
+      finally { setBusy(false); }
+      return;
+    }
     if (/^(?:upload|add) (?:my |a )?resume$/.test(command)) {open(()=>setUploadPrompt(true));return;}
     if (/^(?:upload|add) (?:a |my )?certificate$/.test(command)) {open(()=>setCertFormOpen(true));return;}
     if (/^prepare (?:an? |my )?application(?: draft)?$/.test(command)) {open(()=>void openBundlePicker());return;}
@@ -548,11 +563,13 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         const result = data.search;
         const eligibleOnly = /\beligible\b/i.test(content);
         const listings = result.jobs ?? [];
-        const shown = eligibleOnly ? listings.filter((job:any) => data.matches?.[job.applicationUrl]?.eligibilityStatus === 'ELIGIBLE') : listings;
+        const confirmed = listings.filter((job:any) => data.matches?.[job.applicationUrl]?.eligibilityStatus === 'ELIGIBLE');
+        const uncertain = listings.filter((job:any) => !data.matches?.[job.applicationUrl]?.eligibilityStatus || data.matches[job.applicationUrl].eligibilityStatus === 'UNKNOWN');
+        const shown = eligibleOnly ? [...confirmed, ...uncertain] : listings;
         setDiscoveryResults(shown);
         setDiscoverySource({ name: result.source, url: result.sourceUrl, retrievedAt: result.retrievedAt, stale: Boolean(result.stale) });
         setJobMatchResults(current => ({ ...current, ...data.matches }));
-        setActionResult(eligibleOnly ? `Showing ${shown.length} confirmed eligible listings from ${listings.length} results. Remove “eligible” to review uncertain matches.` : 'Public job search completed. Eligibility is based on your saved profile. Review unknown criteria before preparing a draft.');
+        setActionResult(eligibleOnly ? `${confirmed.length} confirmed eligible, ${uncertain.length} require review. Unknown criteria are never treated as eligible.` : 'Public job search completed. Eligibility is based on your saved profile. Review unknown criteria before preparing a draft.');
       } catch (e: any) { setError(e.response?.data?.message ?? 'Public internship search is temporarily unavailable.'); }
       finally { setDiscoveryBusy(false); }
       return;
@@ -820,6 +837,17 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         {busy && !streamingText && <div className="chat-thinking" role="status"><span/> {aiAvailable?'Preparing a response…':'Checking your account data…'}</div>}
         <div ref={endRef}/>
       </div>
+      {pendingMaster && <section className="chat-confirm-card" aria-label="Confirm master resume">
+        <h3>Review master resume</h3><p>Use {pendingMaster.filename}, version {pendingMaster.version}, for future preparation? Existing versions stay unchanged.</p>
+        <button className="button dark" disabled={busy} onClick={async () => {
+          setBusy(true);
+          try { await api.put('/agent/master-resume', {resumeId:pendingMaster.resumeId,version:pendingMaster.version});
+            setPendingMaster(null); setActionResult('Master resume saved. No applications were submitted.');
+          } catch (e:any) { setError(e.response?.data?.message ?? 'Could not save the master resume.'); }
+          finally { setBusy(false); }
+        }}>Confirm master resume</button>
+        <button className="button outline" onClick={()=>setPendingMaster(null)}>Cancel</button>
+      </section>}
       {confirmedActions.length > 0 && <section className="chat-confirmed-actions" aria-label="Confirmed actions"><h3>Confirmed actions</h3>{confirmedActions.map(action => {
         const [label,details]=actionSummary(action);
         return <article key={action.actionKey}><b>{label}</b><small>{action.status} · {action.completedAt ? new Date(action.completedAt).toLocaleString() : action.createdAt ? new Date(action.createdAt).toLocaleString() : 'Saved confirmation'}</small>{details && <p>{details}</p>}</article>;

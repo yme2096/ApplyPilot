@@ -53,7 +53,7 @@ describe('chat workspace', () => {
     expect(stream).not.toHaveBeenCalled();
   });
 
-  it('filters unknown matches and saves a public listing only on confirmation',async ()=>{
+  it('shows unknown matches for review and saves a public listing only on confirmation',async ()=>{
     const job={title:'Software intern',company:'Example Labs',applicationUrl:'https://jobs.smartrecruiters.com/Example/123',location:'Remote',description:'Java internship',deadlineAt:'2028-01-01T00:00:00Z'};
     const excluded={...job,title:'Unclear role',applicationUrl:'https://jobs.smartrecruiters.com/Example/456'};
     post.mockImplementation(async (path:string)=>({data:path==='/jobs/discover/curated'?{
@@ -64,8 +64,8 @@ describe('chat workspace', () => {
     await user.click(screen.getByRole('button',{name:'Send message'}));
     expect(post).toHaveBeenCalledWith('/jobs/discover/curated',{role:'software',location:'chennai'});
     expect(await screen.findByText('Software intern')).toBeTruthy();
-    expect(screen.queryByText('Unclear role')).toBeNull();
-    await user.click(screen.getByRole('button',{name:'Review import'}));
+    expect(screen.getByText('Unclear role')).toBeTruthy();
+    await user.click(screen.getAllByRole('button',{name:'Review import'})[0]);
     expect(post).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button',{name:'Confirm'}));
     expect(post).toHaveBeenCalledWith('/jobs',expect.objectContaining({jobUrl:job.applicationUrl,source:'Curated boards',deadlineAt:job.deadlineAt}));
