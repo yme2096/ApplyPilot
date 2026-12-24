@@ -466,17 +466,22 @@ public class ApplicationAgentService {
     @Transactional
     public int prepareEligibleForReview(UUID user) {
         Settings settings=getSettings(user);
-        if (!autopilotGate || !"AUTOPILOT".equals(settings.mode()) || !settings.enabled() ||
-                settings.dailyApplicationLimit()<=0 || isStopped(user) || master(user).isEmpty())
+        if (isStopped(user) || master(user).isEmpty())
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Select a master resume and enable Autopilot with a daily preparation limit first.");
-        return enqueueEligibleInTransaction(user,null);
+                "Select a master resume and resume the queue if it is stopped first.");
+        return enqueueEligibleInTransaction(user,null,true);
     }
 
     private int enqueueEligibleInTransaction(UUID user, Set<String> activePostings) {
+        return enqueueEligibleInTransaction(user, activePostings, false);
+    }
+
+    private int enqueueEligibleInTransaction(UUID user, Set<String> activePostings, boolean candidateConfirmed) {
         Settings settings = getSettings(user);
-        if (!autopilotGate || !"AUTOPILOT".equals(settings.mode()) || !settings.enabled() ||
-                settings.dailyApplicationLimit() <= 0 || isStopped(user)) return 0;
+        if (isStopped(user) || (!candidateConfirmed && (!autopilotGate || !"AUTOPILOT".equals(settings.mode()) ||
+                !settings.enabled() || settings.dailyApplicationLimit() <= 0))) return 0;
+        int limit = candidateConfirmed ? Math.max(1, Math.min(20, settings.dailyApplicationLimit() > 0 ? settings.dailyApplicationLimit() : 5))
+                : settings.dailyApplicationLimit();
         var selected = master(user);
         if (selected.isEmpty()) return 0;
         var source = selected.get();
@@ -489,7 +494,7 @@ public class ApplicationAgentService {
                 """, Integer.class,user)).orElse(0);
             int queued=0;
             for (var job : jobs.findPreparationCandidates(user)) {
-                if (used >= settings.dailyApplicationLimit() || isStopped(user)) break;
+                if (used >= limit || isStopped(user)) break;
                 if (activePostings!=null && Objects.toString(job.getSource(),"").startsWith("Agent discovery: ") &&
                         !activePostings.contains(job.getJobUrl())) continue;
                 List<String> tags = job.getRawData().get("tags") instanceof List<?> values ?
