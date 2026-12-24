@@ -486,7 +486,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     } catch {setError('Jobs and resumes could not be loaded.');}
   };
 
-  const send = async (text = draft) => {
+  const send = async (text = draft, routed = false) => {
     const content = text.trim();
     if (!content || busy) return;
     if (content.startsWith('/local ')) {
@@ -590,6 +590,23 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       catch { setError('Enter a valid public HTTP or HTTPS job URL. Nothing was imported.'); return; }
     }
     if (bundleMatch) { setPendingAction({ actionKey: crypto.randomUUID(), kind: 'bundle', jobId: bundleMatch[1], resumeId: bundleMatch[2], version: Number(bundleMatch[3]) }); setRetryAction(false); setActionResult(''); setDraft(''); setError(''); return; }
+    if (!routed && /^(?:please\s+)?(?:find|search|discover|look for|show|list|view|download|retrieve|prepare|generate|create|tailor|customize|start|enable|pause|resume|continue)\b/i.test(content)) {
+      try {
+        const { data } = await api.post('/conversations/ai-intent', { content });
+        if (data.intent === 'PREPARE') { await send('Prepare resumes for all eligible jobs', true); return; }
+        if (data.intent === 'START') { await send('Start Autopilot', true); return; }
+        if (data.intent === 'PAUSE') { await send('Pause Autopilot', true); return; }
+        if (data.intent === 'RESUME') { await send('Resume Autopilot', true); return; }
+        if (data.intent === 'PENDING') { await send('Show my pending applications', true); return; }
+        if (data.intent === 'DOWNLOAD' && /\b(?:this|that) company\b/i.test(content)) {
+          const rows = executions.filter(e => e.toolName === 'review_application_materials' && Array.isArray(e.result))
+            .flatMap(e => e.result as any[]).filter(r => r.resume_id && r.resume_version_number);
+          const unique = Array.from(new Map(rows.map(r => [r.resume_id + ':' + r.resume_version_number, r])).values());
+          if (unique.length === 1) { setDraft(''); await downloadVersion(unique[0].resume_id, unique[0].resume_version_number); return; }
+          setError('Which company do you mean? Include its name or select a recorded resume from the application history.'); return;
+        }
+      } catch { /* Continue with deterministic command handling if intent service is unavailable. */ }
+    }
     setDraft(''); setError(''); setBusy(true);
     try {
       let id = conversationId;

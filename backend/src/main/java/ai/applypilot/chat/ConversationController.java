@@ -105,6 +105,24 @@ public class ConversationController {
 
     private UUID owner(Authentication authentication) { return (UUID) authentication.getPrincipal(); }
 
+    public record IntentRequest(@jakarta.validation.constraints.NotBlank @Size(max = 1000) String content) {}
+
+    @PostMapping("/ai-intent")
+    public Map<String, String> intent(Authentication auth, @Valid @RequestBody IntentRequest request) {
+        owner(auth); // Authentication is required even though no account data is sent to Gemini.
+        var candidates = ChatIntentRouter.candidates(request.content());
+        var fallback = candidates.stream().filter(i -> i != GeminiChatProvider.Intent.NONE).findFirst()
+                .orElse(GeminiChatProvider.Intent.NONE);
+        if (!gemini.publicAvailable() || fallback == GeminiChatProvider.Intent.NONE)
+            return Map.of("intent", fallback.name(), "source", "local");
+        try {
+            var selected = gemini.selectIntent(candidates);
+            return Map.of("intent", selected.name(), "source", "gemini");
+        } catch (RuntimeException unavailable) {
+            return Map.of("intent", fallback.name(), "source", "local");
+        }
+    }
+
     @GetMapping("/ai-status")
     public Map<String, Object> aiStatus(Authentication auth) {
         String email = users.findById(owner(auth)).map(u -> u.getEmail()).orElse("");

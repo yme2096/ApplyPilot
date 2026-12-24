@@ -133,6 +133,25 @@ public class GeminiChatProvider {
 
     public enum PublicTopic { RESUME, SEARCH, APPLICATION, GENERAL }
 
+    public enum Intent { SEARCH, PREPARE, PENDING, DOWNLOAD, START, PAUSE, RESUME, NONE }
+
+    /** Select from locally derived candidates. Raw messages and account context never leave Java. */
+    public Intent selectIntent(Set<Intent> candidates) {
+        if (!publicAvailable() || candidates.isEmpty()) return Intent.NONE;
+        var names = candidates.stream().map(Enum::name).sorted().toList();
+        String prompt = "Select the best action from these public action labels: " + String.join(", ", names)
+                + ". Return a JSON object with one field intent. Use NONE if uncertain.";
+        var schema = Map.of("type", "OBJECT", "properties", Map.of("intent",
+                Map.of("type", "STRING", "enum", names)), "required", List.of("intent"));
+        var output = sendRequest(Map.of("contents", List.of(Map.of("role", "user",
+                "parts", List.of(Map.of("text", prompt)))), "generationConfig",
+                Map.of("responseMimeType", "application/json", "responseSchema", schema)), ignored -> {});
+        try {
+            Intent intent = Intent.valueOf(mapper.readTree(output.text()).path("intent").asText(""));
+            return candidates.contains(intent) ? intent : Intent.NONE;
+        } catch (Exception invalid) { return Intent.NONE; }
+    }
+
     private ModelOutput sendRequest(Map<String, Object> request, Consumer<String> onText) {
         URI uri = apiBase.resolve("/v1beta/models/" + model + ":streamGenerateContent?alt=sse");
         try {
