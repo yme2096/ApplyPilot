@@ -108,7 +108,7 @@ public class ConversationController {
     @GetMapping("/ai-status")
     public Map<String, Object> aiStatus(Authentication auth) {
         String email = users.findById(owner(auth)).map(u -> u.getEmail()).orElse("");
-        boolean geminiAvailable = gemini.isEnabledFor(email);
+        boolean geminiAvailable = gemini.isEnabledFor(email) || gemini.publicAvailable();
         boolean ollamaAvailable = ollama.isAvailable();
         return Map.of("geminiAvailable", geminiAvailable, "ollamaAvailable", ollamaAvailable,
                 "available", geminiAvailable || ollamaAvailable, "provider", geminiAvailable ? "gemini" : ollamaAvailable ? "ollama" : "disabled");
@@ -371,9 +371,20 @@ public class ConversationController {
             }
         } else {
             ToolResult local = executeReadTool(user, content);
-            toolResults.add(local);
-            answer = local.text();
-            sendQuietly(output, "delta", Map.of("text", answer));
+            var topic = publicGuidanceTopic(content);
+            if (ChatSafetyGuard.responseFor(content) == null && gemini.publicAvailable() && topic != null) {
+                try {
+                    answer = gemini.publicGuidance(topic, token -> sendQuietly(output, "delta", Map.of("text", token))).text();
+                } catch (RuntimeException unavailable) {
+                    answer = local.text();
+                    sendQuietly(output, "notice", Map.of("message", "Gemini is unavailable or its quota is exhausted. Using local guidance."));
+                    sendQuietly(output, "delta", Map.of("text", answer));
+                }
+            } else {
+                toolResults.add(local);
+                answer = local.text();
+                sendQuietly(output, "delta", Map.of("text", answer));
+            }
         }
         if (answer == null || answer.isBlank()) answer = toolResults.isEmpty() ? "No result was produced." : toolResults.getLast().text();
         UUID assistantId = UUID.randomUUID();
@@ -387,6 +398,15 @@ public class ConversationController {
         }
         jdbc.update("UPDATE conversations SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?", conversationId, user);
         sendQuietly(output, "done", Map.of("assistantMessage", getMessage(assistantId), "toolExecutions", executions));
+    }
+
+    static GeminiChatProvider.PublicTopic publicGuidanceTopic(String content) {
+        String text = content.toLowerCase(Locale.ROOT).strip();
+        if (!text.matches("^(?:how (?:do|can|should|to)|explain|what (?:is|are)|help me understand)\\b.*")) return null;
+        if (text.contains("resume") || text.contains("cv ")) return GeminiChatProvider.PublicTopic.RESUME;
+        if (text.contains("internship") || text.contains("job search") || text.contains("eligibility")) return GeminiChatProvider.PublicTopic.SEARCH;
+        if (text.contains("application") || text.contains("screening")) return GeminiChatProvider.PublicTopic.APPLICATION;
+        return null;
     }
 
     private String answerWithLocalOllama(UUID user, UUID conversationId, String content, java.io.OutputStream output, List<ToolResult> toolResults) {

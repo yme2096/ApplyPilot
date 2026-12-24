@@ -28,6 +28,7 @@ public class GeminiChatProvider {
     private static final Pattern SENSITIVE_LABEL = Pattern.compile("(?i)\\b(?:date of birth|dob|passport number|national id|government id|driver'?s license|bank account)\\s*(?:is|:|#)?\\s*[\\p{Alnum}/-]{3,}");
 
     private final boolean enabled;
+    private boolean publicEnabled;
     private final String apiKey;
     private final String model;
     private final Set<String> allowlistedEmails;
@@ -43,13 +44,16 @@ public class GeminiChatProvider {
             @Value("${app.ai.gemini.model:gemini-3.5-flash-lite}") String model,
             @Value("${app.ai.gemini.synthetic-email-allowlist:}") String allowlist,
             @Value("${app.ai.gemini.timeout-ms:30000}") long timeoutMs,
+            @Value("${app.ai.gemini.public-enabled:false}") boolean publicEnabled,
             ObjectMapper mapper) {
         this(enabled, apiKey, model, allowlist, timeoutMs, mapper, API);
+        this.publicEnabled = publicEnabled;
     }
 
     GeminiChatProvider(boolean enabled, String apiKey, String model, String allowlist, long timeoutMs,
                        ObjectMapper mapper, URI apiBase) {
         this.enabled = enabled;
+        this.publicEnabled = false;
         this.apiKey = Objects.requireNonNullElse(apiKey, "").trim();
         this.model = Objects.requireNonNullElse(model, "").trim();
         this.allowlistedEmails = Arrays.stream(Objects.requireNonNullElse(allowlist, "").split(","))
@@ -106,6 +110,30 @@ public class GeminiChatProvider {
             } catch (AiProviderException ex) { throw ex; }
             catch (Exception ex) { throw new AiProviderException(AiProviderException.Kind.INVALID_RESPONSE, "Gemini request is invalid.", ex); }
         }
+        return sendRequest(request, onText);
+    }
+
+    public boolean publicAvailable() {
+        return publicEnabled && !apiKey.isBlank() && !model.isBlank();
+    }
+
+    /** Only closed, non-personal templates cross this boundary. No user text or account data is accepted. */
+    public ModelOutput publicGuidance(PublicTopic topic, Consumer<String> onText) {
+        if (!publicAvailable() || topic == null)
+            throw new AiProviderException(AiProviderException.Kind.DISABLED, "Public Gemini guidance is disabled.");
+        String prompt = switch (topic) {
+            case RESUME -> "Explain how to tailor an ATS-friendly software engineering resume without inventing qualifications.";
+            case SEARCH -> "Explain how to evaluate public software engineering internship listings and eligibility.";
+            case APPLICATION -> "Explain how to prepare an application and review screening answers before manual submission.";
+            case GENERAL -> "Explain the general workflow for using a job application assistant. Do not claim access to any account.";
+        };
+        return sendRequest(Map.of("contents", List.of(Map.of("role", "user",
+                "parts", List.of(Map.of("text", prompt))))), onText);
+    }
+
+    public enum PublicTopic { RESUME, SEARCH, APPLICATION, GENERAL }
+
+    private ModelOutput sendRequest(Map<String, Object> request, Consumer<String> onText) {
         URI uri = apiBase.resolve("/v1beta/models/" + model + ":streamGenerateContent?alt=sse");
         try {
             HttpRequest httpRequest = HttpRequest.newBuilder(uri).timeout(timeout)

@@ -49,6 +49,7 @@ app:
     provider: none
     gemini:
       enabled: false
-      api-key: ""
+      public-enabled: true
+      api-key: ${GEMINI_API_KEY:}
       synthetic-email-allowlist: ""
 
