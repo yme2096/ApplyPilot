@@ -360,11 +360,14 @@ public class PublicJobDiscoveryService {
         var parts=new ArrayList<String>();
         String intro=item.path("descriptionPlain").asText("");
         parts.add(intro.isBlank()?item.path("description").asText(""):intro);
+        parts.add(item.path("openingPlain").asText(item.path("opening").asText("")));
         if (item.path("lists").isArray()) for (var section:item.path("lists")) {
             parts.add(section.path("text").asText(""));
             parts.add(section.path("content").asText(""));
         }
         parts.add(item.path("additionalPlain").asText(item.path("additional").asText("")));
+        // Some Lever boards place the actual requirements in salaryDescription.
+        parts.add(item.path("salaryDescriptionPlain").asText(item.path("salaryDescription").asText("")));
         return JobIngestionService.stripHtml(String.join(" ",parts));
     }
     static Instant deadline(JsonNode item) {
