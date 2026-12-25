@@ -14,6 +14,9 @@ final class ChatSafetyGuard {
         String request = content == null ? "" : content;
         if (AMBIGUOUS_TARGET.matcher(request).find())
             return "Which company or job do you mean? I need you to identify it before I can prepare anything.";
+        // A narrowly scoped process question cannot execute a write action.
+        if (request.strip().matches("(?i)(?:explain how to|how to|how do i|how can i) (?:tailor|customize|edit) (?:a|my|an) resume[?.]?"))
+            return null;
         if (UNSUPPORTED_WRITE.matcher(request).find())
             return "I have not changed or submitted anything. This chat request cannot approve bundles or submit employer applications; use the application review controls for supported preparation actions, and submit only on the employer’s site yourself.";
         if (UNSUPPORTED_CLAIM.matcher(request).find())
