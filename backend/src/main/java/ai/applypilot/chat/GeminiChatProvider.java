@@ -27,6 +27,7 @@ public class GeminiChatProvider {
     private static final Pattern SENSITIVE_INTRO = Pattern.compile("(?i)\\b(my name is|my phone (?:is|number is)|my email is|my address is|social security number)\\b");
     private static final Pattern SENSITIVE_LABEL = Pattern.compile("(?i)\\b(?:date of birth|dob|passport number|national id|government id|driver'?s license|bank account)\\s*(?:is|:|#)?\\s*[\\p{Alnum}/-]{3,}");
 
+    @Autowired(required=false) private ai.applypilot.config.CardlessPolicy publicBudget;
     private final boolean enabled;
     private boolean publicEnabled;
     private final String apiKey;
@@ -121,6 +122,7 @@ public class GeminiChatProvider {
     public ModelOutput publicGuidance(PublicTopic topic, Consumer<String> onText) {
         if (!publicAvailable() || topic == null)
             throw new AiProviderException(AiProviderException.Kind.DISABLED, "Public Gemini guidance is disabled.");
+        checkPublicBudget();
         String prompt = switch (topic) {
             case RESUME -> "Explain how to tailor an ATS-friendly software engineering resume without inventing qualifications.";
             case SEARCH -> "Explain how to evaluate public software engineering internship listings and eligibility.";
@@ -138,6 +140,7 @@ public class GeminiChatProvider {
     /** Select from locally derived candidates. Raw messages and account context never leave Java. */
     public Intent selectIntent(Set<Intent> candidates) {
         if (!publicAvailable() || candidates.isEmpty()) return Intent.NONE;
+        checkPublicBudget();
         var names = candidates.stream().map(Enum::name).sorted().toList();
         String prompt = "Select the best action from these public action labels: " + String.join(", ", names)
                 + ". Return a JSON object with one field intent. Use NONE if uncertain.";
@@ -152,6 +155,13 @@ public class GeminiChatProvider {
         } catch (Exception invalid) { return Intent.NONE; }
     }
 
+    private void checkPublicBudget() {
+        if (publicBudget != null) {
+            Long count=publicBudget.increment("applypilot:gemini:public:day",86400);
+            if(count==null || count>100)
+                throw new AiProviderException(AiProviderException.Kind.QUOTA,"Public AI budget reached.");
+        }
+    }
     private ModelOutput sendRequest(Map<String, Object> request, Consumer<String> onText) {
         URI uri = apiBase.resolve("/v1beta/models/" + model + ":streamGenerateContent?alt=sse");
         try {

@@ -46,3 +46,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .maintenance-facts dt{font-size:13px;color:#4b5668}
 .maintenance-facts dd{margin:4px 0;font-weight:600;overflow-wrap:anywhere}
 .maintenance-page .button{margin:4px 8px 4px 0}
+.public-landing{min-height:100vh;background:#f3f5f9;color:#202e45}
+.landing-nav{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.25rem max(5vw,1rem);border-bottom:1px solid #dce2ec;background:white;flex-wrap:wrap}
+.landing-nav nav,.landing-actions{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.landing-nav a{color:#344766;text-decoration:none}
+.landing-hero,.landing-steps{max-width:1080px;margin:auto;padding:clamp(2rem,6vw,5rem) 1.5rem}
+.landing-hero h1{font-size:clamp(2.3rem,5vw,4.5rem);line-height:1.08;max-width:760px;margin:1rem 0}
+.landing-hero p{max-width:680px;font-size:1.15rem;line-height:1.7;color:#46556c}
+.landing-actions{margin-top:1.5rem}
+.landing-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
+.landing-grid article{background:white;border:1px solid #dce2ec;border-radius:16px;padding:1.5rem}
+.landing-grid svg{color:#385cd1}
+.landing-grid p{line-height:1.6;color:#46556c}
+.public-landing :focus-visible{outline:3px solid #385cd1;outline-offset:3px}

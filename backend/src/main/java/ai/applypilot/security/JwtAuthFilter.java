@@ -16,15 +16,31 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtService jwt;
     private final ai.applypilot.identity.UserRepository users;
     private final boolean realCloud;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private ai.applypilot.identity.RecruiterGuestService guests;
     public JwtAuthFilter(JwtService jwt, ai.applypilot.identity.UserRepository users,
                          @org.springframework.beans.factory.annotation.Value("${app.realcloud:false}") boolean realCloud) {
         this.jwt = jwt; this.users=users; this.realCloud=realCloud;
+    }
+    static boolean guestRouteAllowed(String method,String path) {
+        if ("GET".equals(method)) return path.matches("/api/(conversations(?:/.*)?|profile(?:/.*)?|resumes(?:/.*)?|jobs(?:/.*)?|bundles(?:/.*)?|applications(?:/.*)?|followups|notifications|agent/master-resume)");
+        if ("PATCH".equals(method)) return path.matches("/api/bundles/[0-9a-f-]+");
+        if (!"POST".equals(method)) return false;
+        return path.matches("/api/conversations(?:/ai-intent|/[0-9a-f-]+/(?:messages|stream|actions))?"
+            +"|/api/jobs/(?:discover|discover/curated|analyze)"
+            +"|/api/resumes/[0-9a-f-]+/versions/[0-9]+/(?:tailor|export)"
+            +"|/api/jobs|/api/bundles(?:/[0-9a-f-]+/answers)?");
     }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ")) try {
             var user = jwt.subject(header.substring(7));
-            if (realCloud && !users.existsById(user)) throw new IllegalArgumentException("Account no longer exists");
+            if (realCloud && (!users.existsById(user) || (guests != null && guests.expired(user)))) throw new IllegalArgumentException("Account no longer exists");
+            if (guests != null && guests.isGuest(user) && (!guests.allowRequest(user) || !guestRouteAllowed(request.getMethod(),request.getRequestURI()))) {
+                response.setStatus(403);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"message\":\"This action is unavailable in the public demo.\"}");
+                return;
+            }
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
         } catch (RuntimeException ignored) { SecurityContextHolder.clearContext(); }
         chain.doFilter(request, response);

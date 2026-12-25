@@ -70,3 +70,9 @@ Non-allowlisted accounts now use local Ollama when the configured model is insta
 ### Application-agent control plane
 
 The new **Application automation** page provides manual discovery and preparation, target preferences, a durable queue, task history and safe stop controls. The backend migration is V15; source adds authenticated `/api/agent/**` settings, task, control and activity routes. A prepared opportunity is saved as a candidate-review DRAFT bundle and never marked ready/applied by the agent. Employer submission is absent and denied. The global background gate defaults off; the primary database is still V14 and V15 has only been checked in disposable PostgreSQL. Do not use this as an unattended submitter. See `API_DOCUMENTATION.md`, `DATABASE.md`, and `QA_FINAL_REPORT.md` for limitations.
+
+### Public recruiter demo
+
+Open [ApplyPilot](https://applypilot-real-free.onrender.com/) and select **Try Live Demo**. No credentials are required. Each session uses a fictional candidate and expires after 60 minutes. Search public opportunities, inspect matches, tailor the sample resume and export a PDF. Demo actions never submit to employers or enable scheduled Autopilot.
+
+Guest capacity and public AI calls are bounded. Public AI receives only predefined, non-personal prompts, with local fallback when unavailable. New permanent accounts currently require an invitation. Public job availability depends on source availability.

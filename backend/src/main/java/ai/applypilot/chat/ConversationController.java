@@ -53,6 +53,7 @@ public class ConversationController {
     private static final Pattern DASHBOARD = Pattern.compile("\\b(dashboard|application (metrics|statistics|stats)|how many (tracked )?applications?)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern JOB_ID = Pattern.compile("(?i)\\b(?:job|opportunity)\\s+([0-9a-f]{8}-[0-9a-f-]{27})\\b");
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private ai.applypilot.identity.RecruiterGuestService guests;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final UserRepository users;
@@ -170,6 +171,7 @@ public class ConversationController {
         try { actionKey = UUID.fromString(request.actionKey()); }
         catch (IllegalArgumentException ex) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Action confirmation key is invalid."); }
         String type = request.type().trim().toUpperCase(Locale.ROOT);
+        if (guests != null && guests.isGuest(user) && !Set.of("CREATE_BUNDLE","TAILOR_RESUME","CREATE_APPLICATION").contains(type)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"This action is unavailable in the public demo.");
         if (!Set.of("IMPORT_JOB_URL", "IMPORT_GREENHOUSE", "IMPORT_LEVER", "IMPORT_RSS", "CREATE_BUNDLE", "UPDATE_PROFILE", "TAILOR_RESUME", "CREATE_APPLICATION", "UPDATE_APPLICATION_STATUS", "AGENT_DISCOVER", "AGENT_PREPARE_ELIGIBLE", "AGENT_STOP", "AGENT_RESUME").contains(type))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This chat action is not supported.");
         if (type.startsWith("IMPORT_") && (request.url() == null || request.url().isBlank()))
