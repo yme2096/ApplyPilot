@@ -365,9 +365,14 @@ public class ConversationController {
         boolean privateContent = recentContext.stream().anyMatch(item -> {
             Object parts = item.get("parts");
             return parts instanceof List<?> list && list.stream().anyMatch(part -> part instanceof Map<?, ?> map
-                    && GeminiChatProvider.containsPersonalIdentifiers(Objects.toString(map.get("text"), "")));
+                    && (GeminiChatProvider.containsPersonalIdentifiers(Objects.toString(map.get("text"), ""))
+                        || ProfileStatement.response(Objects.toString(map.get("text"), "")) != null));
         });
-        if (gemini.isEnabledFor(email) && !privateContent) {
+        String profileResponse=ProfileStatement.response(content);
+        if (profileResponse != null) {
+            answer=profileResponse;
+            sendQuietly(output, "delta", Map.of("text", answer));
+        } else if (gemini.isEnabledFor(email) && !privateContent) {
             try {
                 var contents = new ArrayList<>(recentContext);
                 var generated = new StringBuilder();
@@ -620,6 +625,8 @@ public class ConversationController {
 
     private ToolResult executeReadTool(UUID user, String content) {
         try {
+            String profileResponse=ProfileStatement.response(content);
+            if(profileResponse != null) return new ToolResult(null,List.of(),profileResponse);
             if(content.strip().matches("(?i)(hi|hello|hey|hiya|good (morning|afternoon|evening))[!. ]*"))
                 return new ToolResult(null,List.of(),"Hello! I can search internships, check your profile against a role, tailor a resume, and show your applications. Where would you like to start?");
             String guard = ChatSafetyGuard.responseFor(content);

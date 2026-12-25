@@ -1,5 +1,6 @@
 import { agentChatAction, type AgentChatAction } from './agentCommands';
 import { interpretSearch, type SearchContext } from './conversationSearch';
+import { profileStatement } from './profileStatements';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, streamChat } from '../api';
 import { Copy, FileText, MessageSquarePlus, Pencil, Paperclip, Search, Send, Trash2, UploadCloud } from 'lucide-react';
@@ -585,6 +586,23 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       finally {setBusy(false);}
       return;
     }
+    const statement=profileStatement(content);
+    if(statement) {
+      if(sessionStorage.getItem('recruiterGuest')==='true') {
+        reply('This public demo uses a fictional profile. Sign in to your own account to save personal details.');return;
+      }
+      setDraft('');setError('');setBusy(true);
+      try {
+        let id=conversationId;
+        if(!id) {const created=await api.post('/conversations',{});id=created.data.id;initializedThread.current=id;}
+        const {data}=await api.post(`/conversations/${id}/messages`,{content});
+        setConversationId(id);setMessages(current=>[...current,data.userMessage,data.assistantMessage]);
+        setPendingAction({actionKey:crypto.randomUUID(),kind:'profile',field:statement.field,value:statement.value});
+        setRetryAction(false);await loadConversations();
+      } catch {setError('Your profile was not changed. The chat could not be saved; please try again.');}
+      finally {setBusy(false);}
+      return;
+    }
     const profileDetail=content.match(/^(?:please\s+)?update my (phone|linkedin url|github url|portfolio url|preferred roles|preferred locations) to\s+(.+)$/i);
     if(profileDetail) {
       const fields:Record<string,keyof typeof profileWizardDraft>={'phone':'phone','linkedin url':'linkedinUrl',
@@ -822,7 +840,8 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         setActionResult(pendingAction.status === 'APPLIED' ? 'Your candidate-confirmed submission is recorded as APPLIED. ApplyPilot did not submit anything to the employer.' : `Application status updated to ${pendingAction.status}.`);
         setPendingAction(null); setRetryAction(false);
       } else {
-        setActionResult(`Your ${pendingAction.field} profile field was updated after confirmation.`); setPendingAction(null); setRetryAction(false);
+        setActionResult(pendingAction.field==='fullName' ? 'Your profile name was saved.'
+          : `Your ${pendingAction.field} profile field was updated after confirmation.`); setPendingAction(null); setRetryAction(false);
       }
     } catch (e: any) { setRetryAction(true); setError(e.response?.data?.message ?? 'The confirmed action could not be completed. No application was submitted.'); }
     finally { setBusy(false); }

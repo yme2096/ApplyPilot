@@ -18,6 +18,21 @@ async function ask(user:ReturnType<typeof userEvent.setup>, text:string) {
 
 
 describe('chat workspace', () => {
+  it('offers to save a volunteered name and writes only after confirmation', async () => {
+    post.mockImplementation(async (path:string)=>({data:path==='/conversations'
+      ? {id:'name-thread'} : path.endsWith('/messages') ? {
+        userMessage:{id:'u',role:'USER',content:'my name is subbu'},
+        assistantMessage:{id:'a',role:'ASSISTANT',content:'Nice to meet you, subbu! You can confirm saving this as your profile name in chat.'}
+      } : {result:{updated:true,field:'fullName'}}}) as any);
+    const user=userEvent.setup(); render(<ChatWorkspace/>);
+    await ask(user,'my name is subbu');
+    expect(await screen.findByText(/Nice to meet you, subbu/)).toBeTruthy();
+    expect(post).not.toHaveBeenCalledWith(expect.stringContaining('/actions'),expect.anything());
+    await user.click(await screen.findByRole('button',{name:'Confirm'}));
+    expect(post).toHaveBeenCalledWith('/conversations/name-thread/actions',
+      expect.objectContaining({type:'UPDATE_PROFILE',profileField:'fullName',profileValue:'subbu'}));
+    expect(stream).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     get.mockResolvedValue({ data: [] } as any);
