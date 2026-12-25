@@ -218,7 +218,7 @@ public class ConversationController {
             result = Map.of("state", "STOPPED");
         } else if ("AGENT_RESUME".equals(type)) {
             agent.resume(user);
-            result = Map.of("state", "RUNNING");
+            result = Map.of("state", "AUTOPILOT".equals(agent.getSettings(user).mode()) ? "RUNNING" : "MANUAL_QUEUE_RESUMED");
         } else if ("CREATE_BUNDLE".equals(type)) {
             result = bundles.createBundle(user, new BundleService.CreateBundleRequest(request.jobId(), request.resumeId(), request.resumeVersionNumber(), null, null,
                     "Created from chat after candidate confirmation.", List.of()));

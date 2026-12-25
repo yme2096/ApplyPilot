@@ -689,6 +689,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         const result = data.result;
         setActionResult(result.taskId ? `Discovery queued as task ${result.taskId}.`
           : typeof result.queued === 'number' ? `${result.queued} preparation tasks queued for review.`
+          : result.state === 'MANUAL_QUEUE_RESUMED' ? 'Manual queue resumed. Scheduled Autopilot remains disabled.'
           : `Autopilot state: ${result.state}.`);
         if (typeof result.queued === 'number' && result.queued > 0) {
           // The durable queue remains available to the scheduled worker if this tab closes.
