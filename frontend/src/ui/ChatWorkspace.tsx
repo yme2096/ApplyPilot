@@ -68,6 +68,7 @@ type ChatPanel = 'resumes'|'profile records'|'certifications'|'applications'|'bu
 export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationId, setConversationId] = useState('');
+  const initializedThread = useRef('');
   const [searchContext, setSearchContext] = useState<SearchContext|null>(null);
   const [selectedPublicJob, setSelectedPublicJob] = useState<any>(null);
   const [selectedMatchKey, setSelectedMatchKey] = useState('');
@@ -452,6 +453,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   useEffect(() => { void loadConversations(true); void api.get('/conversations/ai-status').then(({data})=>setAiMode(data.provider === 'gemini' || data.provider === 'ollama' ? data.provider : 'disabled')).catch(()=>setAiMode('disabled')); }, []);
   useEffect(() => {
     if (!conversationId) { setMessages([]); setExecutions([]); setConfirmedActions([]); return; }
+    if(initializedThread.current===conversationId) {initializedThread.current='';return;}
     let active = true;
     setBusy(true); setError('');
     api.get(`/conversations/${conversationId}`).then(({ data }) => {
@@ -481,6 +483,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     setBundlePicker(false);setTrackPicker(false);setTailorPicker(false);setAnswerComposer(false);
     setPanel(null);setHelpOpen(false);setPendingAction(null);setActionResult('');setUploadMessage('');
     setDiscoverySource(null);setDiscoveryResults([]);setActionJobs([]);setResumeReview(null);setTailoredResume(null);
+    setSelectedPublicJob(null);setSelectedMatchKey('');
   };
   const newChat = async () => {
     try {
@@ -503,6 +506,13 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const send = async (text = draft, routed = false) => {
     const content = text.trim();
     if (!content || busy) return;
+    setActionResult('');
+    const reply = (answer:string) => {
+      setDraft(''); setError('');
+      const createdAt=new Date().toISOString();
+      setMessages(current=>[...current,{id:crypto.randomUUID(),role:'USER',content,createdAt},
+        {id:crypto.randomUUID(),role:'ASSISTANT',content:answer,createdAt}]);
+    };
     if (content.startsWith('/local ')) {
       if (!browserModel) { setError('Connect local Ollama in Chat settings first.'); return; }
       const prompt = content.slice(7).trim();
@@ -527,23 +537,54 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       setTailorPicker(false);setAnswerComposer(false);action();
     };
     if (/^(?:hi|hello|hey|hiya)[!. ]*$/i.test(content)) {
-      setDraft('');setError('');
-      const stamp=new Date().toISOString();
-      setMessages(current=>[...current,{id:crypto.randomUUID(),role:'USER',content,createdAt:stamp},
-        {id:crypto.randomUUID(),role:'ASSISTANT',content:'Hello! I can find internships, filter by location, check eligibility, tailor resumes and review applications. What would you like to do?',createdAt:stamp}]);
+      setDraft('');setError('');setBusy(true);
+      try {
+        let id=conversationId;
+        if(!id) {const created=await api.post('/conversations',{});id=created.data.id;initializedThread.current=id;}
+        const {data}=await api.post(`/conversations/${id}/messages`,{content});
+        setConversationId(id);setMessages(current=>[...current,data.userMessage,data.assistantMessage]);
+        await loadConversations();
+      } catch {reply('Hello! I can find internships, check eligibility, tailor resumes and review applications. What would you like to do?');}
+      finally {setBusy(false);}
       return;
     }
     if (/\bwhy\b.*\b(?:eligible|eligibility|qualified)\b/i.test(content)) {
       const last=jobMatchResults[selectedMatchKey];
-      if(last){setDraft('');setActionResult(`Eligibility: ${last.eligibilityStatus??'UNKNOWN'}. ${(last.eligibilityReasons??[]).join(' ')} Matched skills: ${(last.matchingRequirements??[]).join(', ')||'none verified'}. Review the relevant job card for details.`);return;}
-      setError('Select Match & eligibility on the job card first so I can explain its exact requirements.');return;
+      if(last){reply(`Eligibility: ${last.eligibilityStatus??'UNKNOWN'}. ${(last.eligibilityReasons??[]).join(' ')} Matched skills: ${(last.matchingRequirements??[]).join(', ')||'none verified'}. Review the selected job card for details.`);return;}
+      reply('No job is selected for an eligibility explanation. Search for a role or choose Match & eligibility on a job card first.');return;
     }
     if (/^(?:please )?(?:prepare|tailor|customize|create) (?:a |my )?resume for (?:this|that) company[.!]?$/i.test(content)) {
       if(selectedPublicJob) {setDraft(''); setActionResult('Confirm saving the selected listing before choosing a resume.'); confirmPublicJobImport(selectedPublicJob,true);return;}
       if(selectedMatchKey && actionJobs.some(j=>j.id===selectedMatchKey)) {open(()=>void openTailorPicker(selectedMatchKey));return;}
-      setDraft('');setError('Select Match & eligibility on the company’s job card first.');return;
+      reply('No company is selected. Choose Match & eligibility on a job card first, then ask me to prepare its resume.');return;
     }
-    if (/^(?:please )?download (?:that|the|this) resume[.!]?$/i.test(content) && tailoredResume?.exported) {setDraft('');await downloadVersion(tailoredResume.resumeId,tailoredResume.version);return;}
+    if (/^(?:please )?download (?:that|the|this) resume[.!]?$/i.test(content)) {
+      if(tailoredResume?.exported) {setDraft('');await downloadVersion(tailoredResume.resumeId,tailoredResume.version);return;}
+      if(tailoredResume) {reply('The tailored version is saved. Review it and choose Export reviewed version as PDF before downloading.');return;}
+      const versions=executions.filter(e=>e.toolName==='review_application_materials' && Array.isArray(e.result))
+        .flatMap(e=>e.result as any[]).filter(r=>r.resume_id && r.resume_version_number);
+      const unique=Array.from(new Map(versions.map(r=>[r.resume_id+':'+r.resume_version_number,r])).values());
+      if(unique.length===1) {setDraft('');await downloadVersion(unique[0].resume_id,unique[0].resume_version_number);return;}
+      reply('There is no single generated resume selected to download. Prepare and export a resume first, or select a recorded version from your application history.');return;
+    }
+    if (/^(?:please )?(?:start|pause|resume|stop) autopilot[.!]?$/i.test(content) &&
+        sessionStorage.getItem('recruiterGuest')==='true') {
+      reply('Autopilot is disabled in the public demo. No background tasks were started or changed.');return;
+    }
+    if (/^(?:please )?(?:show|list|view) (?:me )?(?:my )?(?:pending|unsubmitted|outstanding) applications[.!]?$/i.test(content)) {
+      setDraft('');setError('');setBusy(true);
+      try {
+        let id=conversationId;
+        if(!id) {const created=await api.post('/conversations',{});id=created.data.id;initializedThread.current=id;}
+        const {data}=await api.post(`/conversations/${id}/messages`,{content});
+        setConversationId(id);
+        setMessages(current=>[...current,data.userMessage,data.assistantMessage]);
+        setExecutions(current=>[...current,...(data.toolExecutions??[])]);
+        await loadConversations();
+      } catch {setError('Pending applications could not be retrieved. No application was changed.');}
+      finally {setBusy(false);}
+      return;
+    }
     const profileDetail=content.match(/^(?:please\s+)?update my (phone|linkedin url|github url|portfolio url|preferred roles|preferred locations) to\s+(.+)$/i);
     if(profileDetail) {
       const fields:Record<string,keyof typeof profileWizardDraft>={'phone':'phone','linkedin url':'linkedinUrl',
@@ -601,7 +642,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         let threadId=conversationId;
         if(!threadId) {
           const created=await api.post('/conversations',{});
-          threadId=created.data.id as string; setConversationId(threadId);
+          threadId=created.data.id as string; initializedThread.current=threadId; setConversationId(threadId);
         }
         await api.put(`/conversations/${threadId}/search-context`,search);
         setSearchContext(search);
@@ -612,7 +653,12 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         const listings = result.jobs ?? [];
         const confirmed = listings.filter((job:any) => data.matches?.[job.applicationUrl]?.eligibilityStatus === 'ELIGIBLE');
         const uncertain = listings.filter((job:any) => !data.matches?.[job.applicationUrl]?.eligibilityStatus || data.matches[job.applicationUrl].eligibilityStatus === 'UNKNOWN');
-        const shown = search.suitable ? [...confirmed, ...uncertain] : listings;
+        const shown = search.suitable ? [...confirmed, ...uncertain].sort((a:any,b:any) => {
+          const ma=data.matches?.[a.applicationUrl], mb=data.matches?.[b.applicationUrl];
+          if(ma?.eligibilityStatus==='ELIGIBLE' && mb?.eligibilityStatus!=='ELIGIBLE') return -1;
+          if(mb?.eligibilityStatus==='ELIGIBLE' && ma?.eligibilityStatus!=='ELIGIBLE') return 1;
+          return Number(mb?.score??0)-Number(ma?.score??0);
+        }) : listings;
         setSelectedPublicJob(shown.length===1 ? shown[0] : null);
         setSelectedMatchKey(shown.length===1 ? shown[0].applicationUrl : '');
         setDiscoveryResults(shown);

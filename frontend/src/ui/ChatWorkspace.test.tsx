@@ -25,6 +25,31 @@ describe('chat workspace', () => {
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+  it('explains unavailable guest controls and missing contextual downloads', async () => {
+    sessionStorage.setItem('recruiterGuest','true');
+    try {
+      const user=userEvent.setup();render(<ChatWorkspace/>);
+      await ask(user,'Stop Autopilot.');
+      expect(await screen.findByText(/Autopilot is disabled in the public demo/)).toBeTruthy();
+      await ask(user,'Download that resume.');
+      expect(await screen.findByText(/no single generated resume selected/)).toBeTruthy();
+      expect(post).not.toHaveBeenCalled();
+    } finally {sessionStorage.removeItem('recruiterGuest');}
+  });
+
+  it('retrieves pending applications through the deterministic conversation tool', async () => {
+    post.mockImplementation(async (path:string)=>({data:path==='/conversations'?{id:'thread'}:{
+      userMessage:{id:'u',role:'USER',content:'Show my pending applications.'},
+      assistantMessage:{id:'a',role:'ASSISTANT',content:'No matching pending applications were found.'},
+      toolExecutions:[]
+    }}) as any);
+    const user=userEvent.setup();render(<ChatWorkspace/>);
+    await ask(user,'Show my pending applications.');
+    expect(await screen.findByText(/No matching pending applications/)).toBeTruthy();
+    expect(post).toHaveBeenCalledWith('/conversations/thread/messages',{content:'Show my pending applications.'});
+    expect(stream).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['Start Autopilot','/agent/start','RUNNING'],
     ['Pause Autopilot','/agent/pause','PAUSED'],

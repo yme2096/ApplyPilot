@@ -22,4 +22,8 @@ describe('conversational search constraints', () => {
   it('recognizes a common typo', () => {
     expect(interpretSearch('find internshps in India',null)).toMatchObject({location:'india',internshipsOnly:true});
   });
+  it('keeps remote work restricted to the requested country or city', () => {
+    expect(interpretSearch('Find remote internships in India',null)?.location).toBe('india-remote');
+    expect(interpretSearch('Find remote internships in Bengaluru',null)?.location).toBe('bangalore-remote');
+  });
 });

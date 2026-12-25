@@ -18,5 +18,8 @@ class SkillRequirementReaderTest {
         assertThat(PublicJobDiscoveryService.locationMatches("Bengaluru, India","bangalore")).isTrue();
         assertThat(PublicJobDiscoveryService.locationMatches("Hyderabad, India","india")).isTrue();
         assertThat(PublicJobDiscoveryService.locationMatches("Remote - United States","india")).isFalse();
+        assertThat(PublicJobDiscoveryService.locationMatches("Remote - United States","india-remote")).isFalse();
+        assertThat(PublicJobDiscoveryService.locationMatches("Remote, India","india-remote")).isTrue();
+        assertThat(PublicJobDiscoveryService.locationMatches("Bengaluru, India","bangalore-remote")).isFalse();
     }
 }

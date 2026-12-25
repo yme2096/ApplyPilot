@@ -126,6 +126,8 @@ public class PublicJobDiscoveryService {
         String city=Objects.toString(location,"").toLowerCase(Locale.ROOT);
         String target=Objects.toString(requested,"").strip().toLowerCase(Locale.ROOT);
         if(target.isBlank()) return false;
+        if(target.endsWith("-remote"))
+            return word(city,"remote") && locationMatches(city,target.substring(0,target.length()-7));
         if(target.equals("india") || target.equals("indian"))
             return INDIA_PLACES.values().stream().flatMap(List::stream).anyMatch(t -> word(city,t));
         for(var aliases:INDIA_PLACES.values()) if(aliases.contains(target))

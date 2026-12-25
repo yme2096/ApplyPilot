@@ -33,7 +33,12 @@ export function interpretSearch(content:string, previous:SearchContext|null):Sea
   if (/\b(?:why|explain|how)\b/.test(text)) return null;
   const base:SearchContext=previous ? {...previous} : {role:'software',location:'',internshipsOnly:true};
   if(role) base.role=role;
-  if(found.length) base.location=found.includes('india') && found.length>1 ? found.filter(p=>p!=='india').join(',') : found.join(',');
+  if(found.length) {
+    const cities=found.filter(p=>p!=='india' && p!=='remote');
+    if(found.includes('remote') && (found.includes('india') || cities.length))
+      base.location=(cities.length ? cities : ['india']).map(p=>p+'-remote').join(',');
+    else base.location=cities.length ? cities.join(',') : found.join(',');
+  }
   if(year && year>=1950 && year<=2100) base.graduationYear=year;
   if(internship) base.internshipsOnly=true; else if(jobWords && !follow) base.internshipsOnly=false;
   if(/\b(?:suitable|match|eligible|resume)\b/.test(text)) base.suitable=true;

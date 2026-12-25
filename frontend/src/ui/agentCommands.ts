@@ -21,7 +21,7 @@ export function agentChatAction(content: string): AgentChatAction | null {
   if (/^pause autopilot[.!]?$/i.test(command)) return 'AGENT_PAUSE';
   if (/^stop autopilot[.!]?$/i.test(command)) return 'AGENT_STOP';
   if (/^resume (?:autopilot|pending applications)[.!]?$/i.test(command)) return 'AGENT_RESUME';
-  if (/^(?:prepare|generate) (?:my )?(?:tailored |customized )?(?:resumes|applications|drafts|pdfs) for (?:all )?(?:my )?eligible (?:saved )?(?:jobs|companies|opportunities|internships)[.!]?$/i.test(command)) return 'AGENT_PREPARE_ELIGIBLE';
+  if (/^(?:prepare|generate) (?:my )?(?:tailored |customized )?(?:resumes|applications|drafts|pdfs) for (?:all )?(?:my )?(?:eligible|suitable) (?:saved )?(?:jobs|companies|opportunities|internships)[.!]?$/i.test(command)) return 'AGENT_PREPARE_ELIGIBLE';
   if (/^run (?:job )?discovery[.!]?$/i.test(command)) return 'AGENT_DISCOVER';
   return null;
 }
