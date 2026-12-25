@@ -120,6 +120,26 @@ public class GeminiChatProvider {
 
     /** Only closed, non-personal templates cross this boundary. No user text or account data is accepted. */
     public ModelOutput publicGuidance(PublicTopic topic, Consumer<String> onText) {
+        return publicGuidance(topic, Set.of(), onText);
+    }
+
+    /** Facets are selected locally from a fixed public vocabulary, never copied from a message. */
+    static Set<String> publicFacets(String content) {
+        String text=Objects.requireNonNullElse(content,"").toLowerCase(Locale.ROOT);
+        Map<String,String> vocabulary=Map.ofEntries(
+            Map.entry("java","Java"), Map.entry("spring boot","Spring Boot"),
+            Map.entry("python","Python"), Map.entry("react","React"),
+            Map.entry("backend","backend engineering"), Map.entry("full stack","full-stack engineering"),
+            Map.entry("ats","ATS formatting"), Map.entry("internship","internships"),
+            Map.entry("screening","screening questions"), Map.entry("project","project descriptions"));
+        Set<String> result=new TreeSet<>();
+        vocabulary.forEach((key,value)->{
+            if(Pattern.compile("\\b"+Pattern.quote(key)+"\\b").matcher(text).find()) result.add(value);
+        });
+        return result;
+    }
+
+    ModelOutput publicGuidance(PublicTopic topic, Set<String> facets, Consumer<String> onText) {
         if (!publicAvailable() || topic == null)
             throw new AiProviderException(AiProviderException.Kind.DISABLED, "Public Gemini guidance is disabled.");
         checkPublicBudget();
@@ -129,6 +149,11 @@ public class GeminiChatProvider {
             case APPLICATION -> "Explain how to prepare an application and review screening answers before manual submission.";
             case GENERAL -> "Explain the general workflow for using a job application assistant. Do not claim access to any account.";
         };
+        // Revalidate even internal callers so this method cannot carry arbitrary text.
+        Set<String> allowed=Set.of("Java","Spring Boot","Python","React","backend engineering",
+            "full-stack engineering","ATS formatting","internships","screening questions","project descriptions");
+        String context=facets.stream().filter(allowed::contains).sorted().collect(java.util.stream.Collectors.joining(", "));
+        if(!context.isEmpty()) prompt += " Relevant public topics: " + context + ".";
         return sendRequest(Map.of("contents", List.of(Map.of("role", "user",
                 "parts", List.of(Map.of("text", prompt))))), onText);
     }

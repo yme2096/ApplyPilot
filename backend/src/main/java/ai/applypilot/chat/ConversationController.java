@@ -133,6 +133,26 @@ public class ConversationController {
                 "available", geminiAvailable || ollamaAvailable, "provider", geminiAvailable ? "gemini" : ollamaAvailable ? "ollama" : "disabled");
     }
 
+    @PostMapping("/ai-diagnostics")
+    public Map<String,Object> diagnostics(Authentication auth) {
+        owner(auth);
+        if(!gemini.publicAvailable()) return Map.of("configured",false,"inference","NOT_CONFIGURED",
+            "message","Gemini public inference is not configured. Local tools remain available.");
+        long start=System.nanoTime();
+        try {
+            var response=gemini.publicGuidance(GeminiChatProvider.PublicTopic.GENERAL, ignored -> {});
+            boolean ok=response.text()!=null && !response.text().isBlank();
+            return Map.of("configured",true,"inference",ok?"PASS":"FAIL",
+                "latencyMs",(System.nanoTime()-start)/1_000_000,
+                "message",ok?"Live Gemini inference succeeded. Only a fixed public prompt was sent.":"Gemini returned an empty response.");
+        } catch (RuntimeException failure) {
+            boolean quota=failure instanceof ai.applypilot.ai.AiProviderException e &&
+                e.kind()==ai.applypilot.ai.AiProviderException.Kind.QUOTA;
+            return Map.of("configured",true,"inference",quota?"QUOTA":"UNAVAILABLE",
+                "message",quota?"Gemini's free quota is exhausted. Local tools remain available.":"Gemini inference is unavailable. Local tools remain available.");
+        }
+    }
+
     @GetMapping
     public List<Conversation> list(Authentication auth) {
         return jdbc.query("SELECT id,title,created_at,updated_at FROM conversations WHERE user_id=? ORDER BY updated_at DESC LIMIT 100",
@@ -360,6 +380,7 @@ public class ConversationController {
         }
         sendQuietly(output, "start", Map.of("userMessage", getMessage(userMessageId)));
         String answer;
+        String responseMode="local";
         List<ToolResult> toolResults = new ArrayList<>();
         List<Map<String, Object>> recentContext = gemini.isEnabledFor(email) ? recentGeminiContext(conversationId) : List.of();
         boolean privateContent = recentContext.stream().anyMatch(item -> {
@@ -379,6 +400,7 @@ public class ConversationController {
                 for (int round = 0; round < 4; round++) {
                     boolean allowTools = round < 3;
                     var response = gemini.stream(email, geminiRequest(contents, allowTools), token -> sendQuietly(output, "delta", Map.of("text", token)));
+                    responseMode="gemini";
                     generated.append(response.text());
                     if (response.functionCalls().isEmpty()) break;
                     var call = response.functionCalls().getFirst(); // One validated tool call per model turn.
@@ -426,15 +448,17 @@ public class ConversationController {
             var topic = publicGuidanceTopic(content);
             if (ChatSafetyGuard.responseFor(content) == null && gemini.publicAvailable() && topic != null) {
                 try {
-                    answer = gemini.publicGuidance(topic, token -> sendQuietly(output, "delta", Map.of("text", token))).text();
+                    answer = gemini.publicGuidance(topic, GeminiChatProvider.publicFacets(content),
+                            token -> sendQuietly(output, "delta", Map.of("text", token))).text();
+                    responseMode="gemini-public";
                 } catch (RuntimeException unavailable) {
-                    answer = local.text();
+                    answer = publicFallback(topic);
                     sendQuietly(output, "notice", Map.of("message", "Gemini is unavailable or its quota is exhausted. Using local guidance."));
                     sendQuietly(output, "delta", Map.of("text", answer));
                 }
             } else {
-                toolResults.add(local);
-                answer = local.text();
+                if(topic!=null && ChatSafetyGuard.responseFor(content)==null) answer=publicFallback(topic);
+                else {toolResults.add(local);answer = local.text();}
                 sendQuietly(output, "delta", Map.of("text", answer));
             }
         }
@@ -449,16 +473,25 @@ public class ConversationController {
             executions.add(new ToolExecution(executionId, assistantId, tool.toolName(), "SUCCEEDED", tool.data(), OffsetDateTime.now()));
         }
         jdbc.update("UPDATE conversations SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?", conversationId, user);
-        sendQuietly(output, "done", Map.of("assistantMessage", getMessage(assistantId), "toolExecutions", executions));
+        sendQuietly(output, "done", Map.of("assistantMessage", getMessage(assistantId), "toolExecutions", executions,"responseMode",responseMode));
     }
 
     static GeminiChatProvider.PublicTopic publicGuidanceTopic(String content) {
         String text = content.toLowerCase(Locale.ROOT).strip();
-        if (!text.matches("^(?:how (?:do|can|should|to)|explain|what (?:is|are)|help me understand)\\b.*")) return null;
+        if (!text.matches("^(?:how (?:do|can|should|to)|explain|what (?:is|are|should|can)|help me understand)\\b.*")) return null;
         if (text.contains("resume") || text.contains("cv ")) return GeminiChatProvider.PublicTopic.RESUME;
         if (text.contains("internship") || text.contains("job search") || text.contains("eligibility")) return GeminiChatProvider.PublicTopic.SEARCH;
         if (text.contains("application") || text.contains("screening")) return GeminiChatProvider.PublicTopic.APPLICATION;
         return null;
+    }
+
+    static String publicFallback(GeminiChatProvider.PublicTopic topic) {
+        return switch(topic) {
+            case RESUME -> "For an ATS-friendly resume, use clear section headings and describe relevant projects with the tools and results you can verify. Keep the original facts and review the tailored PDF before downloading it.";
+            case SEARCH -> "Compare the posting's required skills, graduation window and location with your verified profile. Preferred skills are useful signals, and missing eligibility information needs your review.";
+            case APPLICATION -> "Prepare a draft with the exact resume version and evidence-backed answers. Review every screening response and submit the application yourself on the employer's site.";
+            case GENERAL -> "Search public opportunities, review eligibility against your profile, tailor a resume and prepare a draft for your own review.";
+        };
     }
 
     private String answerWithLocalOllama(UUID user, UUID conversationId, String content, java.io.OutputStream output, List<ToolResult> toolResults) {
@@ -629,6 +662,8 @@ public class ConversationController {
             if(profileResponse != null) return new ToolResult(null,List.of(),profileResponse);
             if(content.strip().matches("(?i)(hi|hello|hey|hiya|good (morning|afternoon|evening))[!. ]*"))
                 return new ToolResult(null,List.of(),"Hello! I can search internships, check your profile against a role, tailor a resume, and show your applications. Where would you like to start?");
+            if(content.strip().matches("(?i)(?:who (?:are|r) you|what are you|what do you do|what can you do|tell me about yourself|what is applypilot)[?! .]*"))
+                return new ToolResult(null,List.of(),"I'm ApplyPilot, your job application assistant. I can search public opportunities, compare them with your verified profile, tailor a resume and help you review applications. You control every submission.");
             String guard = ChatSafetyGuard.responseFor(content);
             if (guard != null) return new ToolResult(null, List.of(), guard);
             if (ChatReviewQueries.daily(content)) {
