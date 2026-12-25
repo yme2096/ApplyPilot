@@ -1,10 +1,15 @@
 import { agentChatAction, type AgentChatAction } from './agentCommands';
 import { interpretSearch, type SearchContext } from './conversationSearch';
 import { profileStatement } from './profileStatements';
+import { conversationIntent } from './conversationIntent';
+import JobResults from './JobResults';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, streamChat } from '../api';
-import { Copy, FileText, MessageSquarePlus, Pencil, Paperclip, Search, Send, Trash2, UploadCloud } from 'lucide-react';
+import { Copy, FileText, MessageSquarePlus, Pencil, Paperclip, Search, Send, Trash2, UploadCloud, PanelLeft, Moon, Sun, Square, RotateCcw, Settings2, LogOut } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import './chat.css';
+import './workspace.css';
 import { consumeExtensionJobContext } from './extension-context';
 import ProfileRecords from './ProfileRecords';
 import CertificationVault from './CertificationVault';
@@ -21,7 +26,7 @@ type Conversation = { id: string; title: string; createdAt: string; updatedAt: s
 type Message = { id: string; role: 'USER' | 'ASSISTANT'; content: string; createdAt: string };
 type ToolExecution = { id: string; messageId: string; toolName: string; status: string; result: unknown; createdAt: string };
 type ConfirmedActionView = { actionKey: string; type: string; status: string; result: any; createdAt: string; completedAt?: string };
-type PendingAction = { actionKey: string; kind: 'import'; tailorAfter?:boolean; listing?: { title:string; company?:string; location?:string; description?:string; jobUrl:string; source:string; deadlineAt?:string }; importer: 'URL' | 'GREENHOUSE' | 'LEVER' | 'RSS'; url: string } | { actionKey: string; kind: 'bundle'; jobId: string; resumeId: string; version: number } | { actionKey: string; kind: 'tailor'; jobId: string; resumeId: string; version: number } | { actionKey: string; kind: 'profile'; field: string; value: string } | { actionKey: string; kind: 'track'; jobId: string; bundleId: string; jobTitle: string } | { actionKey: string; kind: 'status'; applicationId: string; status: string } | { actionKey: string; kind: 'agent'; action: AgentChatAction };
+type PendingAction = { actionKey: string; kind: 'import'; tailorAfter?:boolean; bundleAfter?:boolean; listing?: { title:string; company?:string; location?:string; description?:string; jobUrl:string; source:string; deadlineAt?:string }; importer: 'URL' | 'GREENHOUSE' | 'LEVER' | 'RSS'; url: string } | { actionKey: string; kind: 'bundle'; jobId: string; resumeId: string; version: number } | { actionKey: string; kind: 'tailor'; jobId: string; resumeId: string; version: number } | { actionKey: string; kind: 'profile'; field: string; value: string } | { actionKey: string; kind: 'track'; jobId: string; bundleId: string; jobTitle: string } | { actionKey: string; kind: 'status'; applicationId: string; status: string } | { actionKey: string; kind: 'agent'; action: AgentChatAction };
 
 const agentActionLabels = {
   AGENT_DISCOVER: 'Queue discovery using your saved search preferences.',
@@ -77,6 +82,24 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const [executions, setExecutions] = useState<ToolExecution[]>([]);
   const [confirmedActions, setConfirmedActions] = useState<ConfirmedActionView[]>([]);
   const [draft, setDraft] = useState('');
+  const [sidebarOpen,setSidebarOpen]=useState(()=>window.innerWidth>=800);
+  const [theme,setTheme]=useState<'light'|'dark'>(()=>localStorage.getItem('applypilot-theme')==='dark'?'dark':'light');
+  const [diagnostic,setDiagnostic]=useState('');
+  const [diagnosticBusy,setDiagnosticBusy]=useState(false);
+  const streamAbort=useRef<AbortController|null>(null);
+  const composerRef=useRef<HTMLTextAreaElement>(null);
+  const resizeComposer=()=>{
+    const el=composerRef.current;if(!el)return;
+    el.style.height='auto';el.style.height=Math.min(el.scrollHeight,180)+'px';
+  };
+  useEffect(resizeComposer,[draft]);
+  useEffect(()=>{localStorage.setItem('applypilot-theme',theme);document.documentElement.dataset.applypilotTheme=theme;},[theme]);
+  const checkProvider=async()=>{
+    setDiagnosticBusy(true);
+    try {const {data}=await api.post('/conversations/ai-diagnostics',{});setDiagnostic(data.message);}
+    catch {setDiagnostic('Live Gemini check unavailable. Local tools remain available.');}
+    finally {setDiagnosticBusy(false);}
+  };
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const [aiMode, setAiMode] = useState<'gemini' | 'ollama' | 'disabled'>('disabled');
@@ -137,12 +160,18 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const [discoveryBoardUrl, setDiscoveryBoardUrl] = useState('');
   const [discoveryResults, setDiscoveryResults] = useState<any[]>([]);
   const [discoverySource, setDiscoverySource] = useState<{name:string;url:string;retrievedAt:string;stale:boolean}|null>(null);
+  const [searchMessageId,setSearchMessageId]=useState('');
+  const [regeneratable,setRegeneratable]=useState<{id:string;prompt:string}|null>(null);
+  const [responseMode,setResponseMode]=useState('local');
+  const [providerNotice,setProviderNotice]=useState('');
   const [discoveryBusy, setDiscoveryBusy] = useState(false);
   const [profileWizardOpen, setProfileWizardOpen] = useState(false);
   const [profileWizardDraft, setProfileWizardDraft] = useState({ fullName:'', phone:'', linkedinUrl:'', githubUrl:'', portfolioUrl:'', location:'', graduationYear:'', preferredRoles:'', preferredLocations:'', jobType:'', salaryPreference:'' });
   const [jobMatchResults, setJobMatchResults] = useState<Record<string, any>>({});
   const [matchBusy, setMatchBusy] = useState('');
   const [tailoredResume, setTailoredResume] = useState<{resumeId:string;version:number;jobTitle:string;exported:boolean}|null>(null);
+  const [batchPicker,setBatchPicker]=useState<any[]|null>(null);
+  const [batchResults,setBatchResults]=useState<{title:string;resumeId?:string;version?:number;error?:string}[]>([]);
   const [followupFor, setFollowupFor] = useState('');
   const [followupDueAt, setFollowupDueAt] = useState('');
   const [followupNote, setFollowupNote] = useState('');
@@ -290,7 +319,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
 
   const runPublicSearch = async (query:string, boardUrl='') => {
     if (discoveryBusy || query.trim().length < 2) return;
-    setDiscoveryBusy(true); setError(''); setDiscoveryResults([]); setDiscoverySource(null);
+    setDiscoveryBusy(true); setError(''); setDiscoveryResults([]); setDiscoverySource(null);setSearchMessageId('');
     try {
       const request = { query: query.trim(), ...(boardUrl.trim() ? { boardUrl: boardUrl.trim() } : {}) };
       const { data } = await api.post('/jobs/discover', request);
@@ -335,12 +364,12 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     finally { setMatchBusy(''); }
   };
 
-  const confirmPublicJobImport = (job: any, tailorAfter = false) => {
+  const confirmPublicJobImport = (job: any, tailorAfter = false, bundleAfter = false) => {
     const direct = /^https:\/\/(?:job-boards|boards)\.greenhouse\.io\/[\w-]+\/jobs\/\d+(?:[/?#]|$)|^https:\/\/jobs\.lever\.co\/[\w-]+\/[\da-f-]{36}(?:[/?#]|$)/i.test(job.applicationUrl);
     if (!/^https:\/\//i.test(job.applicationUrl) || !job.title) { setError('Open the source and verify the title and secure application URL before saving.'); return; }
     const listing = direct ? undefined : { title:job.title, company:job.company, location:job.location, description:job.description,
       jobUrl:job.applicationUrl, source:(discoverySource?.name || 'Public board').slice(0,80), deadlineAt:job.deadlineAt };
-    setPendingAction({ actionKey: crypto.randomUUID(), kind: 'import', importer: 'URL', url: job.applicationUrl, listing, tailorAfter });
+    setPendingAction({ actionKey: crypto.randomUUID(), kind: 'import', importer: 'URL', url: job.applicationUrl, listing, tailorAfter, bundleAfter });
     setRetryAction(false); setActionResult('');
   };
 
@@ -485,6 +514,42 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     setPanel(null);setHelpOpen(false);setPendingAction(null);setActionResult('');setUploadMessage('');
     setDiscoverySource(null);setDiscoveryResults([]);setActionJobs([]);setResumeReview(null);setTailoredResume(null);
     setSelectedPublicJob(null);setSelectedMatchKey('');
+    setBatchPicker(null);setBatchResults([]);
+  };
+
+  // Save only explicitly approved listings and re-check eligibility against the current profile.
+  const prepareSearchResumes=async()=>{
+    if(!batchPicker || !selectedResume || !selectedVersion || busy) return;
+    const selected=batchPicker, sourceId=selectedResume, sourceVersion=selectedVersion;
+    setBusy(true);setError('');setBatchPicker(null);setBatchResults([]);
+    try {
+      let thread=conversationId;
+      if(!thread) {
+        const created=await api.post('/conversations',{});
+        thread=created.data.id;initializedThread.current=thread;setConversationId(thread);
+      }
+      const {data:saved}=await api.get('/jobs');
+      for(const job of selected) {
+        try {
+          const {data:match}=await api.post('/jobs/analyze',{title:job.title,location:job.location,description:job.description});
+          if(match.eligibilityStatus!=='ELIGIBLE') throw new Error('Eligibility is no longer confirmed.');
+          let owned=(saved as any[]).find(row=>row.jobUrl===job.applicationUrl);
+          if(!owned) {
+            const {data}=await api.post('/jobs',{title:job.title,company:job.company,location:job.location,
+              description:job.description,jobUrl:job.applicationUrl,source:'Public search'});
+            owned=data;saved.push(data);
+          }
+          const {data:action}=await api.post(`/conversations/${thread}/actions`,{
+            type:'TAILOR_RESUME',actionKey:crypto.randomUUID(),jobId:owned.id,resumeId:sourceId,resumeVersionNumber:sourceVersion});
+          const result=action.result;
+          const {data:pdf}=await api.post(`/resumes/${result.resumeId}/versions/${result.resumeVersionNumber}/export?format=pdf`);
+          setBatchResults(rows=>[...rows,{title:job.title,resumeId:result.resumeId,version:pdf.version}]);
+        } catch(e:any) {
+          setBatchResults(rows=>[...rows,{title:job.title,error:e.message||'Preparation failed. Check saved versions before retrying.'}]);
+        }
+      }
+    } catch {setError('Resume preparation could not start. Check saved versions before retrying.');}
+    finally {setBusy(false);}
   };
   const newChat = async () => {
     try {
@@ -507,13 +572,40 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const send = async (text = draft, routed = false) => {
     const content = text.trim();
     if (!content || busy) return;
-    setActionResult('');
+    setActionResult('');setResponseMode('local');setProviderNotice('');
     const reply = (answer:string) => {
       setDraft(''); setError('');
       const createdAt=new Date().toISOString();
       setMessages(current=>[...current,{id:crypto.randomUUID(),role:'USER',content,createdAt},
         {id:crypto.randomUUID(),role:'ASSISTANT',content:answer,createdAt}]);
     };
+    const intent=conversationIntent(content);
+    if(intent==='identity') {
+      setDraft('');setBusy(true);
+      try {
+        let id=conversationId;
+        if(!id) {const created=await api.post('/conversations',{});id=created.data.id;initializedThread.current=id;}
+        const {data}=await api.post(`/conversations/${id}/messages`,{content});
+        setConversationId(id);setMessages(current=>[...current,data.userMessage,data.assistantMessage]);await loadConversations();
+      } catch {reply("I'm ApplyPilot, your job application assistant. I can search public opportunities, compare verified qualifications and help prepare applications. You control every submission.");}
+      finally {setBusy(false);}
+      return;
+    }
+    if(intent==='compare') {
+      const ranked=discoveryResults.map(job=>({job,match:jobMatchResults[job.applicationUrl]}))
+        .filter(row=>row.match && row.match.eligibilityStatus!=='NOT_ELIGIBLE')
+        .sort((a,b)=>Number(b.match.eligibilityStatus==='ELIGIBLE')-Number(a.match.eligibilityStatus==='ELIGIBLE') ||
+          Number(b.match.score??0)-Number(a.match.score??0));
+      if(!ranked.length) {reply('There are no current search results to compare. Find internships first, then I can compare their verified requirements.');return;}
+      const top=ranked.slice(0,3);
+      reply('Closest matches from this search, using recorded skills and the available requirements:\n\n'+
+        top.map(({job,match},i)=>`${i+1}. **${job.company||'Company unavailable'} · ${job.title}** — ${match.eligibilityStatus??'UNKNOWN'}. `+
+          `Verified matches: ${(match.matchingRequirements??[]).join(', ')||'none listed'}. `+
+          `Missing: ${(match.missingRequirements??[]).join(', ')||'none identified'}.`).join('\n')+
+        '\n\nA higher match score does not confirm eligibility. Review each card for unresolved conditions.');
+      if(top.length===1) {setSelectedPublicJob(top[0].job);setSelectedMatchKey(top[0].job.applicationUrl);}
+      return;
+    }
     if (content.startsWith('/local ')) {
       if (!browserModel) { setError('Connect local Ollama in Chat settings first.'); return; }
       const prompt = content.slice(7).trim();
@@ -549,10 +641,23 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       finally {setBusy(false);}
       return;
     }
-    if (/\bwhy\b.*\b(?:eligible|eligibility|qualified)\b/i.test(content)) {
+    if (intent==='eligibility') {
       const last=jobMatchResults[selectedMatchKey];
       if(last){reply(`Eligibility: ${last.eligibilityStatus??'UNKNOWN'}. ${(last.eligibilityReasons??[]).join(' ')} Matched skills: ${(last.matchingRequirements??[]).join(', ')||'none verified'}. Review the selected job card for details.`);return;}
       reply('No job is selected for an eligibility explanation. Search for a role or choose Match & eligibility on a job card first.');return;
+    }
+    if(discoverySource && /\b(?:prepare|generate|tailor|customize|create)\b.*\bresumes?\b.*\b(?:suitable|eligible|matching|matches)\b/i.test(content)) {
+      const eligible=discoveryResults.filter(job=>jobMatchResults[job.applicationUrl]?.eligibilityStatus==='ELIGIBLE').slice(0,5);
+      if(!eligible.length) {reply('No listings in this search have confirmed eligibility. Review the unresolved requirements on each card before preparing resumes.');return;}
+      setDraft('');setBusy(true);setError('');setBatchResults([]);
+      try {
+        const {data}=await api.get('/resumes');
+        setResumes(data);setSelectedResume('');setSelectedVersion(0);setResumeVersions([]);
+        if(!data.length) {setError('Upload and review a source resume before preparing these jobs.');return;}
+        setBatchPicker(eligible);
+      } catch {setError('Your source resumes could not be loaded.');}
+      finally {setBusy(false);}
+      return;
     }
     if (/^(?:please )?(?:prepare|tailor|customize|create) (?:a |my )?resume for (?:this|that) company[.!]?$/i.test(content)) {
       if(selectedPublicJob) {setDraft(''); setActionResult('Confirm saving the selected listing before choosing a resume.'); confirmPublicJobImport(selectedPublicJob,true);return;}
@@ -686,8 +791,8 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         setJobMatchResults(current => ({ ...current, ...data.matches }));
         const scope=[search.role,search.internshipsOnly?'internships':'jobs',search.location,search.graduationYear?(`class of ${search.graduationYear}`):''].filter(Boolean).join(' · ');
         const stamp=new Date().toISOString();
-        setMessages(current=>[...current,{id:crypto.randomUUID(),role:"USER",content,createdAt:stamp},{id:crypto.randomUUID(),role:"ASSISTANT",content:`Search: ${scope}. ${shown.length} listings returned. Review eligibility before preparing a draft.`,createdAt:stamp}]);
-        setActionResult(`Search: ${scope}. ${confirmed.length} confirmed eligible, ${uncertain.length} need review. ${shown.length?'Open a listing to review its requirements.':'No matching public listings were found.'}`);
+        const assistantId=crypto.randomUUID();setSearchMessageId(assistantId);
+        setMessages(current=>[...current,{id:crypto.randomUUID(),role:"USER",content,createdAt:stamp},{id:assistantId,role:"ASSISTANT",content:`Search: ${scope}. ${shown.length} listings returned; ${confirmed.length} confirmed eligible, ${uncertain.length} need review.`,createdAt:stamp}]);
       } catch (e: any) { setError(e.response?.data?.message ?? 'Public internship search is temporarily unavailable.'); }
       finally { setDiscoveryBusy(false); }
       return;
@@ -749,18 +854,25 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         id = created.data.id;
       }
       setStreamingText('');
+      const controller=new AbortController();streamAbort.current=controller;
       const data = await streamChat(`/conversations/${id}/stream`, { content }, event => {
         if (event.userMessage) setMessages(current => [...current, event.userMessage]);
-      }, text => setStreamingText(current => current + text));
+      }, text => setStreamingText(current => current + text),controller.signal);
       setConversationId(id);
       setMessages(current => [...current, data.assistantMessage]);
       setExecutions(current => [...current, ...(data.toolExecutions ?? [])]);
+      setResponseMode(data.responseMode??'local');
+      setProviderNotice((data.notices??[]).join(' '));
+      setRegeneratable((data.toolExecutions??[]).length===0 ? {id:data.assistantMessage.id,prompt:content} : null);
       setStreamingText('');
       await loadConversations();
     } catch (e: any) {
+      if(e.name==='AbortError') {
+        setStreamingText('');setError('Response display stopped. The server may finish saving the message; refresh the chat to check.');return;
+      }
       setDraft(content);
       setError(e.message ?? e.response?.data?.message ?? 'The response stopped. If the message was sent, it may already be saved.');
-    } finally { setBusy(false); }
+    } finally { streamAbort.current=null;setBusy(false); }
   };
 
   const confirmAction = async () => {
@@ -772,6 +884,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         setActionJobs([data]); setActionResult('Public listing saved to your account. Review the original link before applying.');
         setPendingAction(null); setRetryAction(false);
         if(pendingAction.tailorAfter) {setSelectedPublicJob(null);setSelectedMatchKey(data.id);void openTailorPicker(data.id);}
+        if(pendingAction.bundleAfter) void openBundlePicker(data.id);
         return;
       }
       if (pendingAction.kind === 'agent' && (pendingAction.action === 'AGENT_START' || pendingAction.action === 'AGENT_PAUSE')) {
@@ -822,6 +935,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
           setSelectedPublicJob(null);setSelectedMatchKey(result.importedJobs[0].id);
           void openTailorPicker(result.importedJobs[0].id);
         }
+        if(pendingAction.bundleAfter && result.importedJobs?.length===1) void openBundlePicker(result.importedJobs[0].id);
         setActionResult(result.status === 'SUCCESS' ? `Imported ${result.importedCount} job${result.importedCount === 1 ? '' : 's'}; ${result.skippedCount} duplicate or unsupported entries were skipped.` : `Import ${result.status?.toLowerCase() ?? 'finished'}: ${result.message ?? 'No jobs were added.'}`);
         if (result.status === 'FAILED') { setPendingAction({ ...pendingAction, actionKey: crypto.randomUUID() }); setRetryAction(true); }
         else { setPendingAction(null); setRetryAction(false); }
@@ -863,6 +977,9 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   };
 
   const executionFor = (message: Message) => executions.filter(x => x.messageId === message.id && x.status === 'SUCCEEDED');
+  const renderJobs=()=>discoverySource && <JobResults jobs={discoveryResults} matches={jobMatchResults} source={discoverySource}
+    onAnalyze={job=>void analyzePublicJob(job)} onTailor={job=>confirmPublicJobImport(job,true)}
+    onBundle={job=>confirmPublicJobImport(job,false,true)} onImport={job=>confirmPublicJobImport(job)}/>;
   const copy = async (text: string) => { try { await navigator.clipboard.writeText(text); } catch { setError('Clipboard access is unavailable in this browser.'); } };
   const [previewUrl, setPreviewUrl] = useState('');
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
@@ -908,8 +1025,11 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     finally { setBusy(false); }
   };
 
-  return <div className="chat-workspace chat-focused">
-    <details className="chat-history" aria-label="Chat history"><summary>Chat history</summary>
+  return <div className={`chat-workspace chat-focused ${sidebarOpen?'sidebar-open':'sidebar-closed'}`}>
+    {sidebarOpen && <button className="sidebar-backdrop" aria-label="Close sidebar" onClick={()=>setSidebarOpen(false)}/>}
+    <aside className="chat-history" aria-label="Chat history" hidden={!sidebarOpen}>
+      <div className="chat-sidebar-brand"><span className="brandmark">✦</span><b>ApplyPilot</b>
+        <button className="chat-icon-button" aria-label="Collapse sidebar" onClick={()=>setSidebarOpen(false)}><PanelLeft size={18}/></button></div>
       <button className="button dark full" onClick={() => void newChat()}><MessageSquarePlus size={16}/> New chat</button>
       <label className="chat-search"><Search size={15}/><span className="sr-only">Search conversations</span><input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Search chats" /></label>
       <div className="chat-history-list" role={visibleConversations.length ? 'list' : 'region'} aria-label="Conversations">
@@ -920,24 +1040,31 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         </div>) : <p className="chat-history-empty">{filter ? 'No matching chats.' : 'Your conversations will appear here.'}</p>}
       </div>
       <p className="chat-privacy-note">Private to your account. Deleting a chat does not delete applications or resumes.</p>
-    </details>
+    </aside>
     <section className="chat-main" aria-labelledby="chat-title">
-      <header className="chat-heading"><h2 id="chat-title">Chat</h2><button className="button outline" onClick={()=>void newChat()}>New chat</button></header>
-      <details className="chat-privacy-note"><summary>AI connection settings</summary>
-        <p>{browserModel ? 'Local Ollama connected: ' + browserModel : 'Cloud AI is unavailable for private accounts. You can connect Ollama on this computer.'}</p>
+      <header className="chat-heading"><div><button className="chat-icon-button" aria-label={sidebarOpen?'Hide sidebar':'Open sidebar'} onClick={()=>setSidebarOpen(!sidebarOpen)}><PanelLeft size={19}/></button><h2 id="chat-title">ApplyPilot chat</h2>{sessionStorage.getItem('recruiterGuest')==='true'&&<span className="guest-badge">Fictional demo</span>}</div>
+        <div><button className="chat-icon-button" aria-label={theme==='light'?'Use dark theme':'Use light theme'} onClick={()=>setTheme(theme==='light'?'dark':'light')}>{theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button>
+      <details className="chat-settings"><summary aria-label="AI settings"><Settings2 size={18}/></summary><div>
+        <b>AI connection</b><p>{aiMode==='gemini'?'Gemini is configured for public guidance. Private account data stays in ApplyPilot.':aiMode==='ollama'?'Local Ollama configured.':'Local tools are available. Cloud inference is not configured.'}</p>
+        <button className="button outline" disabled={diagnosticBusy} onClick={()=>void checkProvider()}>{diagnosticBusy?'Checking…':'Test Gemini connection'}</button>
+        {diagnostic && <p role="status">{diagnostic}</p>}
+        {browserModel && <p>Local Ollama connected: {browserModel}</p>}
         <button className="button outline" onClick={()=>void connectLocal()}>Connect local Ollama</button>
         {browserModel && <button className="button outline" onClick={()=>{setBrowserModel('');setLocalMessages([]);}}>Disconnect</button>}
         <p>Use /local followed by your message. Local replies stay in this tab and cannot change your account.</p>
-      </details>
+      </div></details>{onSignout&&<button className="chat-icon-button" aria-label="Sign out" title="Sign out" onClick={onSignout}><LogOut size={18}/></button>}</div></header>
       {error && <div role="alert" className="chat-error">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
+      {providerNotice && <div role="status" className="chat-provider-notice">{providerNotice}<button onClick={()=>setProviderNotice('')} aria-label="Dismiss provider notice">×</button></div>}
       {extensionJobContext && <div className="chat-extension-context" role="status">A public job link from the extension is ready. Review the message and press Send to continue; it will ask before importing.</div>}
       <div className="chat-scroll-area" ref={scrollAreaRef} tabIndex={0} role="region" aria-label="Chat messages and tools">
       <div className="chat-transcript" aria-live="polite" aria-relevant="additions text">
           {!messages.length && <div className="chat-welcome"><h3>How can I help?</h3><p>Ask me about your profile, resumes, jobs or applications.</p><small>Type “help” for examples.</small></div>}
         {messages.map(message => <article className={`chat-message ${message.role.toLowerCase()}`} key={message.id}>
           <div className="chat-message-label">{message.role === 'USER' ? 'You' : 'ApplyPilot'}</div>
-          <p>{message.content}</p>
-          {message.role === 'ASSISTANT' && <div className="chat-message-actions"><button onClick={() => void copy(message.content)} aria-label="Copy response"><Copy size={13}/> Copy</button></div>}
+          {message.role==='ASSISTANT' ? <div className="message-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown></div> : <p>{message.content}</p>}
+          {message.id===searchMessageId && renderJobs()}
+          {message.role === 'ASSISTANT' && <div className="chat-message-actions"><button onClick={() => void copy(message.content)} aria-label="Copy response"><Copy size={14}/> Copy</button>
+            {regeneratable?.id===message.id && <button disabled={busy} onClick={()=>void send(regeneratable.prompt,true)}><RotateCcw size={14}/> Regenerate</button>}</div>}
           {message.role === 'ASSISTANT' && executionFor(message).map(tool => {
             if (tool.toolName === 'daily_activity') return null;
             if (tool.toolName === 'review_application_materials' && Array.isArray(tool.result)) return <div className="chat-card-list" key={tool.id} aria-label="Application documents">
@@ -966,11 +1093,28 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
             return <details className="chat-tool-result" key={tool.id}><summary>Used {tool.toolName.replaceAll('_', ' ')}</summary><pre>{JSON.stringify(tool.result, null, 2)}</pre></details>;
           })}
         </article>)}
-        {streamingText && <article className="chat-message assistant streaming"><div className="chat-message-label">ApplyPilot</div><p>{streamingText}</p></article>}
+        {streamingText && <article className="chat-message assistant streaming"><div className="chat-message-label">ApplyPilot</div><div className="message-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{streamingText}</ReactMarkdown></div></article>}
         {localMessages.map(message => <article className="chat-message" key={message.id}><div className="chat-message-label">{message.role === 'USER' ? 'You · local' : 'Ollama · local'}</div><p>{message.content}</p></article>)}
         {busy && !streamingText && <div className="chat-thinking" role="status"><span/> {aiAvailable?'Preparing a response…':'Checking your account data…'}</div>}
         <div ref={endRef}/>
       </div>
+      {discoverySource && !searchMessageId && renderJobs()}
+      {batchPicker && <section className="chat-confirm-card" aria-label="Review resume preparation">
+        <h3>Prepare tailored PDFs</h3><p>Review these confirmed matches. Each job gets a separate PDF; your source remains unchanged.</p>
+        <ul>{batchPicker.map(job=><li key={job.applicationUrl}>{job.company} · {job.title}</li>)}</ul>
+        <label>Source resume<select value={selectedResume} onChange={e=>void selectResume(e.target.value)}>
+          <option value="">Choose a resume</option>{resumes.map(r=><option key={r.id} value={r.id}>{r.filename}</option>)}
+        </select></label>
+        {selectedResume && <label>Source version<select value={selectedVersion||''} onChange={e=>setSelectedVersion(Number(e.target.value))}>
+          <option value="">Choose a version</option>{resumeVersions.map(v=><option key={v.version} value={v.version}>Version {v.version}</option>)}
+        </select></label>}
+        <button className="button dark" disabled={!selectedVersion||busy} onClick={()=>void prepareSearchResumes()}>Confirm and generate PDFs</button>
+        <button className="button outline" onClick={()=>setBatchPicker(null)}>Cancel</button>
+      </section>}
+      {!!batchResults.length && <section className="chat-confirm-card" aria-label="Prepared resumes">
+        <h3>Resume preparation results</h3>{batchResults.map((r,i)=><p key={i}>{r.title} · {r.error
+          ? `Not completed: ${r.error}` : <button className="button outline" onClick={()=>void downloadVersion(r.resumeId!,r.version!)}>Download PDF · v{r.version}</button>}</p>)}
+      </section>}
       {pendingMaster && <section className="chat-confirm-card" aria-label="Confirm master resume">
         <h3>Review master resume</h3><p>Use {pendingMaster.filename}, version {pendingMaster.version}, for future preparation? Existing versions stay unchanged.</p>
         <button className="button dark" disabled={busy} onClick={async () => {
@@ -997,7 +1141,6 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       {actionJobs.length > 0 && <div className="chat-card-list chat-imported-jobs" aria-label="Imported job postings">{actionJobs.map(job => <article className="chat-document-card chat-job-card" key={job.id}><div><b>{job.title}</b><small>{job.company ?? 'Company unavailable'} · {job.location ?? 'Location unavailable'}</small>{jobMatchResults[job.id] && <div className="chat-match-result"><b>Eligibility: {jobMatchResults[job.id].eligibilityStatus ?? 'UNKNOWN'}</b>{(jobMatchResults[job.id].eligibilityReasons ?? []).map((reason:string,i:number)=><small key={i}>{reason}</small>)}</div>}</div><button className="button outline" onClick={() => void analyzeJob(job.id)}>Match & eligibility</button><button className="button outline" onClick={() => void openBundlePicker(job.id)}>Prepare draft</button></article>)}</div>}
       {searchOpen && <form data-chat-tool-active className="chat-public-search" aria-label="Search public job listings" onSubmit={e => void searchPublicJobs(e)}><label>Find public job listings<input aria-label="Job search keywords" value={discoveryQuery} maxLength={100} onChange={e => setDiscoveryQuery(e.target.value)} placeholder="Role, company, location or skill"/></label><label>Company careers board (optional)<input aria-label="Company careers board URL" type="url" value={discoveryBoardUrl} maxLength={2000} onChange={e => setDiscoveryBoardUrl(e.target.value)} placeholder="Greenhouse, Lever or SmartRecruiters careers URL"/></label><button className="button outline" disabled={discoveryBusy || discoveryQuery.trim().length < 2}>{discoveryBusy?'Searching…':'Search jobs'}</button></form>}
 
-      {discoverySource && <section className="chat-card-list" aria-label="Public job search results"><small>{discoverySource.stale?'Showing cached results. ':'Retrieved '}{new Date(discoverySource.retrievedAt).toLocaleString()} from {discoverySource.url ? <a href={discoverySource.url} target="_blank" rel="noreferrer">{discoverySource.name}</a> : discoverySource.name}. Job search terms were matched locally.</small>{discoveryResults.length ? discoveryResults.map(job => <article className="chat-document-card chat-job-card" key={job.applicationUrl}><div><b>{job.title || 'Title unavailable'}</b><small>{job.company || 'Company unavailable'} · {job.location || 'Location unavailable'}</small>{job.postedAt && <small>Listed {job.postedAt}</small>}{job.deadlineAt && <small>Deadline {new Date(job.deadlineAt).toLocaleString()}</small>}{jobMatchResults[job.applicationUrl] && <div className="chat-match-result"><b>Eligibility: {jobMatchResults[job.applicationUrl].eligibilityStatus ?? 'UNKNOWN'}</b><span>Matched: {(jobMatchResults[job.applicationUrl].matchingRequirements ?? []).join(', ') || 'No verified matches listed'}</span><span>Missing: {(jobMatchResults[job.applicationUrl].missingRequirements ?? []).join(', ') || 'None identified'}</span>{(jobMatchResults[job.applicationUrl].eligibilityReasons ?? []).map((reason:string,i:number) => <small key={i}>{reason}</small>)}</div>}</div><div><a className="button outline" href={job.applicationUrl} target="_blank" rel="noreferrer">View source</a>{job.sourceUrl && <a className="button outline" href={job.sourceUrl} target="_blank" rel="noreferrer">Source board</a>}<button className="button outline" disabled={matchBusy === job.applicationUrl} onClick={() => void analyzePublicJob(job)}>{matchBusy === job.applicationUrl?'Checking…':'Match & eligibility'}</button><button className="button outline" onClick={() => confirmPublicJobImport(job)}>Review import</button></div></article>) : <p>No listings matched. Try a broader role or skill phrase.</p>}</section>}
       {profileWizardOpen && <form ref={profileFormRef} className="chat-confirm-card chat-bundle-picker" aria-label="Guided profile setup" onSubmit={saveProfileWizard}><h3>Let’s set up your candidate profile</h3><p>Use only details you choose to share. This form saves directly to your account and does not send your profile to AI.</p><label>Name<input value={profileWizardDraft.fullName} maxLength={160} onChange={e => setProfileWizardDraft(v=>({...v,fullName:e.target.value}))}/></label>{([['phone','Phone'],['linkedinUrl','LinkedIn URL'],['githubUrl','GitHub URL'],['portfolioUrl','Portfolio URL']] as const).map(([key,label])=><label key={key}>{label}<input value={profileWizardDraft[key]} maxLength={500} onChange={e=>setProfileWizardDraft(v=>({...v,[key]:e.target.value}))}/></label>)}
         <label>Location<input value={profileWizardDraft.location} maxLength={160} onChange={e => setProfileWizardDraft(v=>({...v,location:e.target.value}))}/></label><label>Graduation year (optional)<input inputMode="numeric" value={profileWizardDraft.graduationYear} onChange={e => setProfileWizardDraft(v=>({...v,graduationYear:e.target.value}))}/></label><label>Roles you prefer (comma separated)<input value={profileWizardDraft.preferredRoles} maxLength={1000} onChange={e => setProfileWizardDraft(v=>({...v,preferredRoles:e.target.value}))}/></label><label>Locations you prefer (comma separated)<input value={profileWizardDraft.preferredLocations} maxLength={1000} onChange={e => setProfileWizardDraft(v=>({...v,preferredLocations:e.target.value}))}/></label><label>Job type<input value={profileWizardDraft.jobType} maxLength={40} onChange={e => setProfileWizardDraft(v=>({...v,jobType:e.target.value}))}/></label><label>Salary preference (optional)<input value={profileWizardDraft.salaryPreference} maxLength={120} onChange={e => setProfileWizardDraft(v=>({...v,salaryPreference:e.target.value}))}/></label><div><button className="button dark" disabled={busy}>{busy?'Saving…':'Save profile details'}</button><button className="button outline" type="button" onClick={()=>setProfileWizardOpen(false)}>Cancel</button></div></form>}
 
@@ -1022,9 +1165,11 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       </div>
       <form className="chat-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
         <label className="sr-only" htmlFor="chat-message">Message ApplyPilot</label>
-        <textarea id="chat-message" value={draft} maxLength={4000} rows={2} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} placeholder="Ask about your saved profile, resumes, jobs, or applications…" />
-        <button className="button dark chat-send" type="submit" disabled={!draft.trim() || busy} aria-label="Send message"><Send size={16}/></button>
-        <small>Enter to send · Shift+Enter for a new line</small>
+        <textarea ref={composerRef} id="chat-message" value={draft} maxLength={4000} rows={1} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} placeholder="Ask ApplyPilot anything about your job search…" />
+        <div className="composer-toolbar"><label className="chat-icon-button composer-attach" title="Attach resume"><Paperclip size={18}/><span className="sr-only">Attach resume</span><input aria-label="Attach resume" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" disabled={busy} onChange={e=>{void uploadResume(e.target.files?.[0]);e.currentTarget.value='';}}/></label>
+          <small>{responseMode==='gemini'||responseMode==='gemini-public'?'Gemini response':'Local tools available'} · Review before submitting</small>
+          {busy&&streamAbort.current ? <button className="chat-icon-button stop-stream" type="button" aria-label="Stop generating" onClick={()=>streamAbort.current?.abort()}><Square size={16}/></button>
+            : <button className="button dark chat-send" type="submit" disabled={!draft.trim() || busy} aria-label="Send message"><Send size={16}/></button>}</div>
       </form>
     </section>
   </div>;

@@ -106,6 +106,7 @@ describe('chat workspace', () => {
     expect(post).toHaveBeenCalledWith('/jobs/discover/curated',expect.objectContaining({role:'software',location:'chennai',internshipsOnly:true}));
     expect(await screen.findByText('Software intern')).toBeTruthy();
     expect(screen.getByText('Unclear role')).toBeTruthy();
+    await user.click(screen.getAllByText('Eligibility details')[0]);
     await user.click(screen.getAllByRole('button',{name:'Review import'})[0]);
     expect(post).not.toHaveBeenCalledWith('/jobs',expect.anything());
     await user.click(screen.getByRole('button',{name:'Confirm'}));
@@ -148,10 +149,10 @@ describe('chat workspace', () => {
     render(<ChatWorkspace/>);
     await ask(user,'List my resumes');
     expect(post).toHaveBeenCalledWith('/conversations', {});
-    expect(stream).toHaveBeenCalledWith('/conversations/conv-1/stream', { content: 'List my resumes' }, expect.any(Function), expect.any(Function));
+    expect(stream).toHaveBeenCalledWith('/conversations/conv-1/stream', { content: 'List my resumes' }, expect.any(Function), expect.any(Function), expect.any(AbortSignal));
     expect(await screen.findByText('There are no resumes in your Resume Vault yet.')).toBeTruthy();
     expect(screen.getByText('You')).toBeTruthy();
-    expect(screen.getByText('ApplyPilot')).toBeTruthy();
+    expect(screen.getAllByText('ApplyPilot').length).toBeGreaterThan(0);
   });
 
   it('searches public jobs directly from a chat request',async()=>{
@@ -180,6 +181,7 @@ describe('chat workspace', () => {
     await user.click(screen.getByRole('button', { name: 'Match & eligibility' }));
     expect(await screen.findByText('Eligibility: UNKNOWN')).toBeTruthy();
     expect(post).toHaveBeenCalledWith('/jobs/analyze', { title: 'Synthetic Java Engineer', location: 'Remote', description: 'Build Java services' });
+    await user.click(screen.getByText('Eligibility details'));
     await user.click(screen.getByRole('button', { name: 'Review import' }));
     expect(await screen.findByRole('region', { name: 'Confirm requested action' })).toBeTruthy();
     expect(post.mock.calls.some(([path]) => String(path).endsWith('/actions'))).toBe(false);
@@ -194,11 +196,43 @@ describe('chat workspace', () => {
       matches: { [url]: { eligibilityStatus: 'UNKNOWN', matchingRequirements: ['Java'], missingRequirements: [] } }
     } } as any);
     const user=userEvent.setup(); render(<ChatWorkspace/>);
-    await user.type(await screen.findByPlaceholderText(/Ask about your saved profile/), 'Find Java internships in Bangalore');
+    await user.type(await screen.findByPlaceholderText(/Ask ApplyPilot anything/), 'Find Java internships in Bangalore');
     await user.click(screen.getByRole('button',{name:'Send message'}));
     expect(post).toHaveBeenCalledWith('/jobs/discover/curated',expect.objectContaining({role:'java',location:'bangalore',internshipsOnly:true}));
     expect(await screen.findByText('Eligibility: UNKNOWN')).toBeTruthy();
     expect(screen.getByText('Java Intern')).toBeTruthy();
+    expect(stream).not.toHaveBeenCalled();
+  });
+
+  it('prepares separate PDFs only after reviewing confirmed matches and an exact source version', async () => {
+    const url='https://boards.greenhouse.io/example/jobs/123';
+    const job={title:'Java Intern',company:'Example',location:'India',description:'Java services',applicationUrl:url};
+    get.mockImplementation(async path=>({data:path==='/resumes'?[{id:'resume-1',filename:'source.pdf'}]:
+      path==='/resumes/resume-1/versions'?[{version:2}]:[]}) as any);
+    post.mockImplementation(async path=>({data:path==='/conversations'?{id:'thread'}:
+      path==='/jobs/discover/curated'?{search:{source:'Public',jobs:[job]},matches:{[url]:{eligibilityStatus:'ELIGIBLE'}}}:
+      path==='/jobs/analyze'?{eligibilityStatus:'ELIGIBLE'}:path==='/jobs'?{id:'job-1'}:
+      path.endsWith('/actions')?{result:{resumeId:'resume-1',resumeVersionNumber:3}}:{version:4}}) as any);
+    const user=userEvent.setup();render(<ChatWorkspace/>);
+    await ask(user,'Find Java internships in India');
+    await screen.findByText('Java Intern');
+    await ask(user,'Prepare resumes for suitable companies');
+    await user.selectOptions(await screen.findByLabelText('Source resume'),'resume-1');
+    await screen.findByRole('option',{name:'Version 2'});
+    expect(post.mock.calls.some(([path])=>String(path).endsWith('/actions'))).toBe(false);
+    await user.click(screen.getByRole('button',{name:'Confirm and generate PDFs'}));
+    expect(await screen.findByRole('button',{name:/Download PDF · v4/})).toBeTruthy();
+    expect(post).toHaveBeenCalledWith('/conversations/thread/actions',expect.objectContaining({
+      type:'TAILOR_RESUME',jobId:'job-1',resumeId:'resume-1',resumeVersionNumber:2}));
+    expect(post).toHaveBeenCalledWith('/resumes/resume-1/versions/3/export?format=pdf');
+  });
+
+  it('answers identity and explains when comparison has no search context', async () => {
+    const user=userEvent.setup();render(<ChatWorkspace/>);
+    await ask(user,'Who are you?');
+    expect(await screen.findByText(/I.m ApplyPilot, your job application assistant/)).toBeTruthy();
+    await ask(user,'Which company is best for me?');
+    expect(await screen.findByText(/no current search results to compare/)).toBeTruthy();
     expect(stream).not.toHaveBeenCalled();
   });
 
