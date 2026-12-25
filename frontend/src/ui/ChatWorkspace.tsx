@@ -589,7 +589,9 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     const statement=profileStatement(content);
     if(statement) {
       if(sessionStorage.getItem('recruiterGuest')==='true') {
-        reply('This public demo uses a fictional profile. Sign in to your own account to save personal details.');return;
+        reply(statement.field==='fullName'
+          ? `Nice to meet you, ${statement.value}! This demo uses a fictional profile. Sign in to save your name to your own account.`
+          : 'This public demo uses a fictional profile. Sign in to your own account to save personal details.');return;
       }
       setDraft('');setError('');setBusy(true);
       try {
