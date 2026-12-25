@@ -171,7 +171,7 @@ public class ConversationController {
         try { actionKey = UUID.fromString(request.actionKey()); }
         catch (IllegalArgumentException ex) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Action confirmation key is invalid."); }
         String type = request.type().trim().toUpperCase(Locale.ROOT);
-        if (guests != null && guests.isGuest(user) && !Set.of("CREATE_BUNDLE","TAILOR_RESUME","CREATE_APPLICATION").contains(type)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"This action is unavailable in the public demo.");
+        if (guests != null && guests.isGuest(user) && !Set.of("CREATE_BUNDLE","TAILOR_RESUME","CREATE_APPLICATION","IMPORT_JOB_URL","IMPORT_GREENHOUSE","IMPORT_LEVER").contains(type)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"This action is unavailable in the public demo.");
         if (!Set.of("IMPORT_JOB_URL", "IMPORT_GREENHOUSE", "IMPORT_LEVER", "IMPORT_RSS", "CREATE_BUNDLE", "UPDATE_PROFILE", "TAILOR_RESUME", "CREATE_APPLICATION", "UPDATE_APPLICATION_STATUS", "AGENT_DISCOVER", "AGENT_PREPARE_ELIGIBLE", "AGENT_STOP", "AGENT_RESUME").contains(type))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This chat action is not supported.");
         if (type.startsWith("IMPORT_") && (request.url() == null || request.url().isBlank()))
