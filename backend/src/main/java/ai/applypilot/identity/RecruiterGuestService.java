@@ -3,7 +3,7 @@ package ai.applypilot.identity;
 import ai.applypilot.config.CardlessPolicy;
 import ai.applypilot.storage.PrivateDocumentStore;
 import org.springframework.context.annotation.Profile;
-import org.springframework.core.io.ClassPathResource;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -60,7 +60,7 @@ public class RecruiterGuestService {
         for(String skill:new String[]{"Java","Spring Boot","SQL","Git","React"})
             jdbc.update("INSERT INTO skill_records(user_id,name,verified,evidence) VALUES (?,?,true,'Fictional demo resume')",user,skill);
         try {
-            byte[] bytes=new ClassPathResource("demo/fictional-resume.pdf").getInputStream().readAllBytes();
+            byte[] bytes=Base64.getDecoder().decode("JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgODQyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiA+PiA+PiAvQ29udGVudHMgNSAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggNDIxID4+CnN0cmVhbQpCVCAvRjEgMTIgVGYgNTAgNzgwIFRkIDE4IFRMCihBdmVyeSBFeGFtcGxlKSBUagpUKiAoU29mdHdhcmUgRW5naW5lZXJpbmcgU3R1ZGVudCB8IENsYXNzIG9mIDIwMjgpIFRqClQqIChTa2lsbHM6IEphdmEsIFNwcmluZyBCb290LCBTUUwsIEdpdCwgUmVhY3QpIFRqClQqIChFZHVjYXRpb246IEJTYyBDb21wdXRlciBTY2llbmNlLCBFeGFtcGxlIFVuaXZlcnNpdHksIDIwMjgpIFRqClQqIChQcm9qZWN0OiBMaWJyYXJ5IEFQSSkgVGoKVCogKEJ1aWx0IGEgU3ByaW5nIEJvb3QgUkVTVCBBUEkgd2l0aCBQb3N0Z3JlU1FMIGZvciBhIGZpY3Rpb25hbCBsaWJyYXJ5LikgVGoKVCogKFByb2plY3Q6IFN0dWR5IFBsYW5uZXIpIFRqClQqIChDcmVhdGVkIGEgUmVhY3QgaW50ZXJmYWNlIGZvciBwbGFubmluZyBzdHVkeSBzZXNzaW9ucy4pIFRqCkVUCmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzMTEgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo3ODMKJSVFT0YK");
             UUID resume=UUID.randomUUID();
             String key=user+"/"+resume+"/original.pdf";
             String hash=documents.create(user,key,bytes);
