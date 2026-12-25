@@ -586,6 +586,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         let id=conversationId;
         if(!id) {const created=await api.post('/conversations',{});id=created.data.id;initializedThread.current=id;}
         const {data}=await api.post(`/conversations/${id}/messages`,{content});
+        if(!data?.userMessage?.id || !data?.assistantMessage?.id) throw new Error('Invalid conversation response');
         setConversationId(id);setMessages(current=>[...current,data.userMessage,data.assistantMessage]);await loadConversations();
       } catch {reply("I'm ApplyPilot, your job application assistant. I can search public opportunities, compare verified qualifications and help prepare applications. You control every submission.");}
       finally {setBusy(false);}

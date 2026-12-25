@@ -228,6 +228,10 @@ describe('chat workspace', () => {
   });
 
   it('answers identity and explains when comparison has no search context', async () => {
+    post.mockImplementation(async path=>({data:path==='/conversations'?{id:'identity-thread'}:{
+      userMessage:{id:'u',role:'USER',content:'Who are you?'},
+      assistantMessage:{id:'a',role:'ASSISTANT',content:"I'm ApplyPilot, your job application assistant."}
+    }}) as any);
     const user=userEvent.setup();render(<ChatWorkspace/>);
     await ask(user,'Who are you?');
     expect(await screen.findByText(/I.m ApplyPilot, your job application assistant/)).toBeTruthy();
