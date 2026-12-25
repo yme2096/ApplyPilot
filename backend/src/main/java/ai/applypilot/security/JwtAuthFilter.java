@@ -23,6 +23,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
     static boolean guestRouteAllowed(String method,String path) {
         if ("GET".equals(method)) return path.matches("/api/(conversations(?:/.*)?|profile(?:/.*)?|resumes(?:/.*)?|jobs(?:/.*)?|bundles(?:/.*)?|applications(?:/.*)?|followups|notifications|agent/master-resume)");
+        if ("PUT".equals(method)) return path.matches("/api/conversations/[0-9a-f-]+/search-context");
         if ("PATCH".equals(method)) return path.matches("/api/bundles/[0-9a-f-]+");
         if (!"POST".equals(method)) return false;
         return path.matches("/api/conversations(?:/ai-intent|/[0-9a-f-]+/(?:messages|stream|actions))?"

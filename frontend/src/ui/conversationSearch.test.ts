@@ -1,0 +1,25 @@
+import { describe, it, expect } from 'vitest';
+import { interpretSearch } from './conversationSearch';
+
+describe('conversational search constraints', () => {
+  it('retains India, cities, role and graduation across follow-ups', () => {
+    let s=interpretSearch('Find internships.',null)!;
+    expect(s.role).toBe('software');
+    s=interpretSearch('I need only in India.',s)!;
+    expect(s.location).toBe('india');
+    s=interpretSearch('Only in Hyderabad and Bengaluru.',s)!;
+    expect(s.location).toBe('bangalore,hyderabad');
+    s=interpretSearch('Find Java backend internships.',s)!;
+    expect(s.role).toBe('java-backend');
+    s=interpretSearch('Show internships suitable for my resume.',s)!;
+    s=interpretSearch('Only for 2028 graduates.',s)!;
+    expect(s).toMatchObject({role:'java-backend',location:'bangalore,hyderabad',graduationYear:2028,suitable:true,internshipsOnly:true});
+  });
+  it('does not mistake explanations or write requests for searches', () => {
+    expect(interpretSearch('Why am I not eligible for this job?',null)).toBeNull();
+    expect(interpretSearch('Prepare a resume for this company',null)).toBeNull();
+  });
+  it('recognizes a common typo', () => {
+    expect(interpretSearch('find internshps in India',null)).toMatchObject({location:'india',internshipsOnly:true});
+  });
+});

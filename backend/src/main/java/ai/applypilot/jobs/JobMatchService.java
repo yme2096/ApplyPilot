@@ -54,9 +54,9 @@ public class JobMatchService {
         String loc = jobLocation != null ? jobLocation : "";
 
         // Separate required vs preferred skills from description
-        var extractedSkills = JobIngestionService.extractSkills(desc);
-        List<String> reqSkills = extractedSkills.getOrDefault("required", List.of());
-        List<String> prefSkills = extractedSkills.getOrDefault("preferred", List.of());
+        var extractedSkills = SkillRequirementReader.read(desc);
+        List<String> reqSkills = extractedSkills.required();
+        List<String> prefSkills = extractedSkills.preferred();
 
 
         // Only explicitly verified skill records support a matched skill.
@@ -166,6 +166,12 @@ public class JobMatchService {
         double eduScore = 5.0; // Neutral contribution: missing education data must not imply eligibility.
         Integer gradYear = profile != null ? profile.dto().graduationYear() : null;
         EligibilityAnalyzer.Result eligibility = new EligibilityAnalyzer().analyze(title, desc, gradYear);
+        if ("ELIGIBLE".equals(eligibility.status()) && (!missingReqs.isEmpty() || extractedSkills.alternatives())) {
+            var reasons = new ArrayList<>(eligibility.reasons());
+            if (!missingReqs.isEmpty()) reasons.add("Explicit skill requirements need confirmation: " + String.join(", ",missingReqs) + ".");
+            if (extractedSkills.alternatives()) reasons.add("Alternative skill requirements need review; the posting does not require every language listed.");
+            eligibility = new EligibilityAnalyzer.Result("UNKNOWN",List.copyOf(reasons));
+        }
 
         // F. Relevant Experience & Projects (max 10 pts)
         double projectScore = !matchedProjects.isEmpty() ? Math.min(10.0, matchedProjects.size() * 5.0) : 4.0;

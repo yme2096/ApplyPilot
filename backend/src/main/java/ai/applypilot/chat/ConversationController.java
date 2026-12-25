@@ -148,6 +148,33 @@ public class ConversationController {
         return getConversation(id, user);
     }
 
+    public record SearchContext(String role,String location,boolean internshipsOnly,Integer graduationYear,boolean suitable,String message,Integer resultCount) {}
+    @GetMapping("/{id}/search-context")
+    public Map<String,Object> searchContext(Authentication auth,@PathVariable UUID id) {
+        UUID user=owner(auth); getConversation(id,user);
+        String json=jdbc.queryForObject("SELECT search_context::text FROM conversations WHERE id=? AND user_id=?",String.class,id,user);
+        return json==null ? Map.of() : readJson(json) instanceof Map<?,?> m ? mapper.convertValue(m,new com.fasterxml.jackson.core.type.TypeReference<Map<String,Object>>() {}) : Map.of();
+    }
+    @PutMapping("/{id}/search-context")
+    @Transactional
+    public Map<String,Object> saveSearchContext(Authentication auth,@PathVariable UUID id,@RequestBody SearchContext context) {
+        UUID user=owner(auth); getConversation(id,user);
+        if(context==null || context.role()==null || !Set.of("software","java","java-backend","backend","full-stack","cloud","systems").contains(context.role())
+            || context.location()==null || !context.location().matches("[a-zA-Z ,.-]{0,80}")
+            || (context.graduationYear()!=null && (context.graduationYear()<1950 || context.graduationYear()>2100)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid search filters.");
+        var stored=new SearchContext(context.role(),context.location(),context.internshipsOnly(),context.graduationYear(),context.suitable(),null,null);
+        jdbc.update("UPDATE conversations SET search_context=?::jsonb,updated_at=now() WHERE id=? AND user_id=?",writeJson(stored),id,user);
+        if(context.message()!=null && context.message().length()<=4000 && context.resultCount()!=null) {
+            jdbc.update("INSERT INTO conversation_messages(id,conversation_id,role,content) VALUES(?,?,'USER',?)",UUID.randomUUID(),id,context.message());
+            String summary="Search updated: "+context.role()+" · "+(context.location().isBlank()?"all locations":context.location())
+                +(context.graduationYear()==null?"":" · class of "+context.graduationYear())
+                +". "+Math.max(0,Math.min(20,context.resultCount()))+" public listings returned. Review eligibility before preparing a draft.";
+            jdbc.update("INSERT INTO conversation_messages(id,conversation_id,role,content) VALUES(?,?,'ASSISTANT',?)",UUID.randomUUID(),id,summary);
+        }
+        return mapper.convertValue(context,new com.fasterxml.jackson.core.type.TypeReference<Map<String,Object>>() {});
+    }
+
     @GetMapping("/{id}")
     public ThreadView get(Authentication auth, @PathVariable UUID id) {
         UUID user = owner(auth);
@@ -593,6 +620,8 @@ public class ConversationController {
 
     private ToolResult executeReadTool(UUID user, String content) {
         try {
+            if(content.strip().matches("(?i)(hi|hello|hey|hiya|good (morning|afternoon|evening))[!. ]*"))
+                return new ToolResult(null,List.of(),"Hello! I can search internships, check your profile against a role, tailor a resume, and show your applications. Where would you like to start?");
             String guard = ChatSafetyGuard.responseFor(content);
             if (guard != null) return new ToolResult(null, List.of(), guard);
             if (ChatReviewQueries.daily(content)) {

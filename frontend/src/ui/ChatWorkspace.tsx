@@ -1,4 +1,5 @@
-import { agentChatAction, curatedSearchIntent, type AgentChatAction } from './agentCommands';
+import { agentChatAction, type AgentChatAction } from './agentCommands';
+import { interpretSearch, type SearchContext } from './conversationSearch';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, streamChat } from '../api';
 import { Copy, FileText, MessageSquarePlus, Pencil, Paperclip, Search, Send, Trash2, UploadCloud } from 'lucide-react';
@@ -19,7 +20,7 @@ type Conversation = { id: string; title: string; createdAt: string; updatedAt: s
 type Message = { id: string; role: 'USER' | 'ASSISTANT'; content: string; createdAt: string };
 type ToolExecution = { id: string; messageId: string; toolName: string; status: string; result: unknown; createdAt: string };
 type ConfirmedActionView = { actionKey: string; type: string; status: string; result: any; createdAt: string; completedAt?: string };
-type PendingAction = { actionKey: string; kind: 'import'; listing?: { title:string; company?:string; location?:string; description?:string; jobUrl:string; source:string; deadlineAt?:string }; importer: 'URL' | 'GREENHOUSE' | 'LEVER' | 'RSS'; url: string } | { actionKey: string; kind: 'bundle'; jobId: string; resumeId: string; version: number } | { actionKey: string; kind: 'tailor'; jobId: string; resumeId: string; version: number } | { actionKey: string; kind: 'profile'; field: string; value: string } | { actionKey: string; kind: 'track'; jobId: string; bundleId: string; jobTitle: string } | { actionKey: string; kind: 'status'; applicationId: string; status: string } | { actionKey: string; kind: 'agent'; action: AgentChatAction };
+type PendingAction = { actionKey: string; kind: 'import'; tailorAfter?:boolean; listing?: { title:string; company?:string; location?:string; description?:string; jobUrl:string; source:string; deadlineAt?:string }; importer: 'URL' | 'GREENHOUSE' | 'LEVER' | 'RSS'; url: string } | { actionKey: string; kind: 'bundle'; jobId: string; resumeId: string; version: number } | { actionKey: string; kind: 'tailor'; jobId: string; resumeId: string; version: number } | { actionKey: string; kind: 'profile'; field: string; value: string } | { actionKey: string; kind: 'track'; jobId: string; bundleId: string; jobTitle: string } | { actionKey: string; kind: 'status'; applicationId: string; status: string } | { actionKey: string; kind: 'agent'; action: AgentChatAction };
 
 const agentActionLabels = {
   AGENT_DISCOVER: 'Queue discovery using your saved search preferences.',
@@ -67,6 +68,9 @@ type ChatPanel = 'resumes'|'profile records'|'certifications'|'applications'|'bu
 export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationId, setConversationId] = useState('');
+  const [searchContext, setSearchContext] = useState<SearchContext|null>(null);
+  const [selectedPublicJob, setSelectedPublicJob] = useState<any>(null);
+  const [selectedMatchKey, setSelectedMatchKey] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [executions, setExecutions] = useState<ToolExecution[]>([]);
   const [confirmedActions, setConfirmedActions] = useState<ConfirmedActionView[]>([]);
@@ -242,9 +246,9 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     } catch { setError('These resume versions could not be compared. No resume content was sent to AI.'); }
   };
 
-  const openTailorPicker = async () => {
+  const openTailorPicker = async (jobId = '') => {
     setError(''); setAnswerComposer(false); setBundlePicker(false); setTrackPicker(false); setTailorPicker(true);
-    try { const [jobRows, resumeRows] = await Promise.all([api.get('/jobs'), api.get('/resumes')]); setJobs(jobRows.data); setResumes(resumeRows.data); setSelectedJob(''); setSelectedResume(''); setResumeVersions([]); setSelectedVersion(0); }
+    try { const [jobRows, resumeRows] = await Promise.all([api.get('/jobs'), api.get('/resumes')]); setJobs(jobRows.data); setResumes(resumeRows.data); setSelectedJob(jobId); setSelectedResume(''); setResumeVersions([]); setSelectedVersion(0); }
     catch { setError('Jobs and resumes could not be loaded. No resume version was created.'); setTailorPicker(false); }
   };
 
@@ -275,6 +279,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   };
 
   const analyzeJob = async (jobId: string) => {
+    setSelectedMatchKey(jobId);
     setMatchBusy(jobId); setError('');
     try { const { data } = await api.get(`/jobs/${jobId}/match`); setJobMatchResults(current => ({ ...current, [jobId]: data })); }
     catch { setError('This job could not be matched. Only jobs saved to your account can be analyzed.'); }
@@ -319,6 +324,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   };
 
   const analyzePublicJob = async (job: any) => {
+    setSelectedPublicJob(job); setSelectedMatchKey(job.applicationUrl);
     setMatchBusy(job.applicationUrl); setError('');
     try {
       const { data } = await api.post('/jobs/analyze', { title: job.title, location: job.location, description: job.description });
@@ -327,12 +333,12 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     finally { setMatchBusy(''); }
   };
 
-  const confirmPublicJobImport = (job: any) => {
+  const confirmPublicJobImport = (job: any, tailorAfter = false) => {
     const direct = /^https:\/\/(?:job-boards|boards)\.greenhouse\.io\/[\w-]+\/jobs\/\d+(?:[/?#]|$)|^https:\/\/jobs\.lever\.co\/[\w-]+\/[\da-f-]{36}(?:[/?#]|$)/i.test(job.applicationUrl);
     if (!/^https:\/\//i.test(job.applicationUrl) || !job.title) { setError('Open the source and verify the title and secure application URL before saving.'); return; }
     const listing = direct ? undefined : { title:job.title, company:job.company, location:job.location, description:job.description,
       jobUrl:job.applicationUrl, source:(discoverySource?.name || 'Public board').slice(0,80), deadlineAt:job.deadlineAt };
-    setPendingAction({ actionKey: crypto.randomUUID(), kind: 'import', importer: 'URL', url: job.applicationUrl, listing });
+    setPendingAction({ actionKey: crypto.randomUUID(), kind: 'import', importer: 'URL', url: job.applicationUrl, listing, tailorAfter });
     setRetryAction(false); setActionResult('');
   };
 
@@ -436,6 +442,13 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     }
   };
 
+  useEffect(() => {
+    let active=true;
+    setSearchContext(null);
+    if(conversationId) void api.get(`/conversations/${conversationId}/search-context`)
+      .then(({data})=>{if(active && data?.role) setSearchContext(data as SearchContext);}).catch(()=>{});
+    return ()=>{active=false;};
+  }, [conversationId]);
   useEffect(() => { void loadConversations(true); void api.get('/conversations/ai-status').then(({data})=>setAiMode(data.provider === 'gemini' || data.provider === 'ollama' ? data.provider : 'disabled')).catch(()=>setAiMode('disabled')); }, []);
   useEffect(() => {
     if (!conversationId) { setMessages([]); setExecutions([]); setConfirmedActions([]); return; }
@@ -513,6 +526,24 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       setProfileWizardOpen(false);setBundlePicker(false);setTrackPicker(false);
       setTailorPicker(false);setAnswerComposer(false);action();
     };
+    if (/^(?:hi|hello|hey|hiya)[!. ]*$/i.test(content)) {
+      setDraft('');setError('');
+      const stamp=new Date().toISOString();
+      setMessages(current=>[...current,{id:crypto.randomUUID(),role:'USER',content,createdAt:stamp},
+        {id:crypto.randomUUID(),role:'ASSISTANT',content:'Hello! I can find internships, filter by location, check eligibility, tailor resumes and review applications. What would you like to do?',createdAt:stamp}]);
+      return;
+    }
+    if (/\bwhy\b.*\b(?:eligible|eligibility|qualified)\b/i.test(content)) {
+      const last=jobMatchResults[selectedMatchKey];
+      if(last){setDraft('');setActionResult(`Eligibility: ${last.eligibilityStatus??'UNKNOWN'}. ${(last.eligibilityReasons??[]).join(' ')} Matched skills: ${(last.matchingRequirements??[]).join(', ')||'none verified'}. Review the relevant job card for details.`);return;}
+      setError('Select Match & eligibility on the job card first so I can explain its exact requirements.');return;
+    }
+    if (/^(?:please )?(?:prepare|tailor|customize|create) (?:a |my )?resume for (?:this|that) company[.!]?$/i.test(content)) {
+      if(selectedPublicJob) {setDraft(''); setActionResult('Confirm saving the selected listing before choosing a resume.'); confirmPublicJobImport(selectedPublicJob,true);return;}
+      if(selectedMatchKey && actionJobs.some(j=>j.id===selectedMatchKey)) {open(()=>void openTailorPicker(selectedMatchKey));return;}
+      setDraft('');setError('Select Match & eligibility on the company’s job card first.');return;
+    }
+    if (/^(?:please )?download (?:that|the|this) resume[.!]?$/i.test(content) && tailoredResume?.exported) {setDraft('');await downloadVersion(tailoredResume.resumeId,tailoredResume.version);return;}
     const profileDetail=content.match(/^(?:please\s+)?update my (phone|linkedin url|github url|portfolio url|preferred roles|preferred locations) to\s+(.+)$/i);
     if(profileDetail) {
       const fields:Record<string,keyof typeof profileWizardDraft>={'phone':'phone','linkedin url':'linkedinUrl',
@@ -553,28 +584,48 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     };
     if (panels[command]) {open(()=>setPanel(panels[command]));return;}
     if (/^(?:help|what can you do)$/.test(command)) {open(()=>setHelpOpen(true));return;}
-    const search = curatedSearchIntent(content);
+    const search = interpretSearch(content,searchContext);
     if (search) {
       setDraft(''); setError(''); setDiscoveryBusy(true); setDiscoveryResults([]); setDiscoverySource(null);
       try {
-        const { data } = await api.post('/jobs/discover/curated', {
-          ...search, ...(!/\bintern(?:ship)?s?\b/i.test(content) ? { internshipsOnly: false } : {})
-        });
+        // Gemini sees only server-selected action labels. Filters stay in the Java tool request.
+        // A provider failure or uncertain selection leaves the validated local search intact.
+        let tool: 'SEARCH' = 'SEARCH';
+        if (aiMode === 'gemini' && !searchContext) {
+          try {
+            const intent=await api.post('/conversations/ai-intent',
+              {content:search.internshipsOnly ? 'Find internships' : 'Find jobs'},{timeout:4500});
+            if(intent.data.intent === 'SEARCH') tool=intent.data.intent;
+          } catch { /* Continue with deterministic intent recognition. */ }
+        }
+        let threadId=conversationId;
+        if(!threadId) {
+          const created=await api.post('/conversations',{});
+          threadId=created.data.id as string; setConversationId(threadId);
+        }
+        await api.put(`/conversations/${threadId}/search-context`,search);
+        setSearchContext(search);
+        const tools = { SEARCH:'/jobs/discover/curated' };
+        const { data } = await api.post(tools[tool], search);
         const result = data.search;
-        const eligibleOnly = /\beligible\b/i.test(content);
+        await api.put(`/conversations/${threadId}/search-context`,{...search,message:content,resultCount:(result.jobs??[]).length});
         const listings = result.jobs ?? [];
         const confirmed = listings.filter((job:any) => data.matches?.[job.applicationUrl]?.eligibilityStatus === 'ELIGIBLE');
         const uncertain = listings.filter((job:any) => !data.matches?.[job.applicationUrl]?.eligibilityStatus || data.matches[job.applicationUrl].eligibilityStatus === 'UNKNOWN');
-        const shown = eligibleOnly ? [...confirmed, ...uncertain] : listings;
+        const shown = search.suitable ? [...confirmed, ...uncertain] : listings;
+        setSelectedPublicJob(shown.length===1 ? shown[0] : null);
+        setSelectedMatchKey(shown.length===1 ? shown[0].applicationUrl : '');
         setDiscoveryResults(shown);
         setDiscoverySource({ name: result.source, url: result.sourceUrl, retrievedAt: result.retrievedAt, stale: Boolean(result.stale) });
         setJobMatchResults(current => ({ ...current, ...data.matches }));
-        setActionResult(eligibleOnly ? `${confirmed.length} confirmed eligible, ${uncertain.length} require review. Unknown criteria are never treated as eligible.` : 'Public job search completed. Eligibility is based on your saved profile. Review unknown criteria before preparing a draft.');
+        const scope=[search.role,search.internshipsOnly?'internships':'jobs',search.location,search.graduationYear?(`class of ${search.graduationYear}`):''].filter(Boolean).join(' · ');
+        const stamp=new Date().toISOString();
+        setMessages(current=>[...current,{id:crypto.randomUUID(),role:"USER",content,createdAt:stamp},{id:crypto.randomUUID(),role:"ASSISTANT",content:`Search: ${scope}. ${shown.length} listings returned. Review eligibility before preparing a draft.`,createdAt:stamp}]);
+        setActionResult(`Search: ${scope}. ${confirmed.length} confirmed eligible, ${uncertain.length} need review. ${shown.length?'Open a listing to review its requirements.':'No matching public listings were found.'}`);
       } catch (e: any) { setError(e.response?.data?.message ?? 'Public internship search is temporarily unavailable.'); }
       finally { setDiscoveryBusy(false); }
       return;
-    }
-    const jobSearch=content.match(/^(?:please\s+)?(?:find|search(?: for)?|discover)\s+(.+?)\s+(?:jobs|opportunities|vacancies)(?:\s+in\s+(.+?))?[.!]?$/i);
+    }    const jobSearch=content.match(/^(?:please\s+)?(?:find|search(?: for)?|discover)\s+(.+?)\s+(?:jobs|opportunities|vacancies)(?:\s+in\s+(.+?))?[.!]?$/i);
     if(jobSearch && !/https?:\/\//i.test(content)) {
       const query=[jobSearch[1],jobSearch[2]].filter(Boolean).join(' ').slice(0,100);
       setDraft('');setError('');setActionResult('');setDiscoveryQuery(query);setDiscoveryBoardUrl('');
@@ -653,7 +704,9 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       if (pendingAction.kind === 'import' && pendingAction.listing) {
         const {data} = await api.post('/jobs', pendingAction.listing);
         setActionJobs([data]); setActionResult('Public listing saved to your account. Review the original link before applying.');
-        setPendingAction(null); setRetryAction(false); return;
+        setPendingAction(null); setRetryAction(false);
+        if(pendingAction.tailorAfter) {setSelectedPublicJob(null);setSelectedMatchKey(data.id);void openTailorPicker(data.id);}
+        return;
       }
       if (pendingAction.kind === 'agent' && (pendingAction.action === 'AGENT_START' || pendingAction.action === 'AGENT_PAUSE')) {
         const start = pendingAction.action === 'AGENT_START';
@@ -699,6 +752,10 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       } else if (pendingAction.kind === 'import') {
         const result = data.result;
         setActionJobs(result.importedJobs ?? []);
+        if(pendingAction.tailorAfter && result.importedJobs?.length===1) {
+          setSelectedPublicJob(null);setSelectedMatchKey(result.importedJobs[0].id);
+          void openTailorPicker(result.importedJobs[0].id);
+        }
         setActionResult(result.status === 'SUCCESS' ? `Imported ${result.importedCount} job${result.importedCount === 1 ? '' : 's'}; ${result.skippedCount} duplicate or unsupported entries were skipped.` : `Import ${result.status?.toLowerCase() ?? 'finished'}: ${result.message ?? 'No jobs were added.'}`);
         if (result.status === 'FAILED') { setPendingAction({ ...pendingAction, actionKey: crypto.randomUUID() }); setRetryAction(true); }
         else { setPendingAction(null); setRetryAction(false); }

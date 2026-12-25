@@ -16,6 +16,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 /** Searches attributed public job feeds. Search phrases are filtered locally and never sent to sources. */
@@ -35,6 +37,11 @@ public class PublicJobDiscoveryService {
     private final HttpClient http;
     private final URI source;
     private final Map<String, Cache> cache = new ConcurrentHashMap<>();
+    private static final Object[] FEED_LOCKS = java.util.stream.IntStream.range(0,32)
+        .mapToObj(i -> new Object()).toArray();
+    private static final java.util.concurrent.ExecutorService BOARD_READS = Executors.newFixedThreadPool(3, task -> {
+        Thread thread=new Thread(task,"public-board-reader"); thread.setDaemon(true); return thread;
+    });
     @Autowired(required=false) private ScheduledPublicFeed scheduled;
     @org.springframework.beans.factory.annotation.Value("${app.realcloud:false}") private boolean realCloud;
     @org.springframework.beans.factory.annotation.Value("${app.discovery.boards:}") private String curatedBoards = "";
@@ -55,24 +62,24 @@ public class PublicJobDiscoveryService {
     public SearchResult searchCurated(String role, String location, boolean internshipsOnly) {
         String focus = Objects.toString(role,"").trim().toLowerCase(Locale.ROOT);
         String place = Objects.toString(location,"").trim().toLowerCase(Locale.ROOT);
-        if (!Set.of("java","backend","full-stack","software","cloud","systems").contains(focus) ||
+        if (!Set.of("java","java-backend","backend","full-stack","software","cloud","systems").contains(focus) ||
                 !place.matches("[a-z ,.-]{0,80}"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose a supported role and optional city.");
         if (curatedBoards.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Curated boards are not configured.");
         List<List<PublicJob>> batches = new ArrayList<>();
         boolean stale = false;
-        int successful = 0;
         Instant retrievedAt = null;
-        for (String board : curatedBoards.split(",")) {
-            if (successful >= 8) break;
-            try {
-                var result = search(internshipsOnly ? "intern" : "*",board.trim(), job -> {
+        var reads=Arrays.stream(curatedBoards.split(",")).limit(12).map(board ->
+            CompletableFuture.supplyAsync(() -> {
+                try {
+                    return search(internshipsOnly ? "intern" : "*",board.trim(), job -> {
                     String title=Objects.toString(job.title(),"").toLowerCase(Locale.ROOT);
                     String details=title + " " + String.join(" ",job.tags()).toLowerCase(Locale.ROOT) + " " +
                         Objects.toString(job.description(),"").toLowerCase(Locale.ROOT);
                     boolean software=title.contains("software") || title.contains("developer") ||
                         title.matches(".*\\b(?:sde|swe|backend|frontend|full[- ]?stack)\\b.*");
                     boolean matches=switch(focus) {
+                        case "java-backend" -> software && JAVA.matcher(details).find() && (details.contains("backend") || details.contains("back-end") || details.contains("back end"));
                         case "java" -> (software || title.contains("engineer") || title.contains("java")) && JAVA.matcher(details).find();
                         case "backend" -> software && (details.contains("backend") || details.contains("back-end") || details.contains("back end"));
                         case "full-stack" -> software && (details.contains("full stack") || details.contains("full-stack") || details.contains("fullstack"));
@@ -83,10 +90,16 @@ public class PublicJobDiscoveryService {
                     boolean cityMatch=place.isBlank() || Arrays.stream(place.split(",")).map(String::trim)
                         .filter(p -> !p.isBlank()).anyMatch(p -> locationMatches(job.location(),p));
                     return (!internshipsOnly || internship(job)) && matches && cityMatch;
-                });
+                    });
+                } catch (ResponseStatusException unavailable) { return null; }
+            }, BOARD_READS)).toList();
+        int successful=0;
+        for (var read:reads) {
+            var result=read.join();
+            if(result != null) {
                 successful++; stale |= result.stale(); batches.add(result.jobs());
                 if (retrievedAt == null || result.retrievedAt().isBefore(retrievedAt)) retrievedAt=result.retrievedAt();
-            } catch (ResponseStatusException unavailable) { /* Other public boards can still respond. */ }
+            }
         }
         if (successful == 0) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Public boards are temporarily unavailable.");
         var unique=new LinkedHashMap<String,PublicJob>();
@@ -97,12 +110,28 @@ public class PublicJobDiscoveryService {
         return new SearchResult(focus,"Curated public boards","",retrievedAt,stale,List.copyOf(unique.values()));
     }
 
-    public static boolean locationMatches(String location, String requested) {
-        String city = Objects.toString(location,"").toLowerCase(Locale.ROOT).replace("bengaluru","bangalore");
-        String target = Objects.toString(requested,"").strip().toLowerCase(Locale.ROOT).replace("bengaluru","bangalore");
-        return !target.isBlank() && Pattern.compile("(?<![a-z0-9])" + Pattern.quote(target) + "(?![a-z0-9])").matcher(city).find();
+    private static final Map<String,List<String>> INDIA_PLACES = Map.ofEntries(
+        Map.entry("bangalore",List.of("bangalore","bengaluru")), Map.entry("hyderabad",List.of("hyderabad")),
+        Map.entry("chennai",List.of("chennai","madras")), Map.entry("pune",List.of("pune")),
+        Map.entry("mumbai",List.of("mumbai","bombay")), Map.entry("delhi",List.of("delhi")),
+        Map.entry("noida",List.of("noida")), Map.entry("gurugram",List.of("gurugram","gurgaon")),
+        Map.entry("kolkata",List.of("kolkata","calcutta")), Map.entry("ahmedabad",List.of("ahmedabad")),
+        Map.entry("kochi",List.of("kochi","cochin")), Map.entry("chandigarh",List.of("chandigarh")),
+        Map.entry("other",List.of("india","jaipur","indore","bhubaneswar","coimbatore","thiruvananthapuram","trivandrum","vizag","visakhapatnam","nagpur","surat","lucknow","mysuru","mysore","vadodara"))
+    );
+    private static boolean word(String text,String term) {
+        return Pattern.compile("(?<![a-z0-9])"+Pattern.quote(term)+"(?![a-z0-9])").matcher(text).find();
     }
-
+    public static boolean locationMatches(String location, String requested) {
+        String city=Objects.toString(location,"").toLowerCase(Locale.ROOT);
+        String target=Objects.toString(requested,"").strip().toLowerCase(Locale.ROOT);
+        if(target.isBlank()) return false;
+        if(target.equals("india") || target.equals("indian"))
+            return INDIA_PLACES.values().stream().flatMap(List::stream).anyMatch(t -> word(city,t));
+        for(var aliases:INDIA_PLACES.values()) if(aliases.contains(target))
+            return aliases.stream().anyMatch(t -> word(city,t));
+        return word(city,target);
+    }
     public static boolean internship(PublicJob job) {
         return INTERN_TITLE.matcher(Objects.toString(job.title(),"")).find()
             || job.tags().stream().anyMatch(tag -> INTERN_TITLE.matcher(tag).matches());
@@ -191,7 +220,7 @@ public class PublicJobDiscoveryService {
         String cacheKey = source.apiUrl.toString();
         Cache current = cache.get(cacheKey);
         if (current != null && current.retrievedAt.plus(Duration.ofMinutes(15)).isAfter(Instant.now())) return current;
-        synchronized (this) {
+        synchronized (FEED_LOCKS[Math.floorMod(cacheKey.hashCode(),FEED_LOCKS.length)]) {
             current = cache.get(cacheKey);
             if (current != null && current.retrievedAt.plus(Duration.ofMinutes(15)).isAfter(Instant.now())) return current;
             if (scheduled != null && source.kind == FeedKind.ARBEITNOW) {

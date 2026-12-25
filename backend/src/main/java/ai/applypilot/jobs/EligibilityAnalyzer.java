@@ -28,7 +28,10 @@ final class EligibilityAnalyzer {
         String text = ((title == null ? "" : title) + " " + (description == null ? "" : description)).toLowerCase(Locale.ROOT);
         List<String> reasons = new ArrayList<>();
         var clause = GRADUATION.matcher(text);
-        boolean experience = EXPERIENCE.matcher(text).find();
+        // A preferred experience statement is not a mandatory eligibility condition.
+        boolean experience = java.util.Arrays.stream(text.split("[\\n;]|(?<=[.!?])\\s+"))
+            .filter(part -> !part.matches("(?s).*\\b(?:preferred|optional|nice.to.have|bonus|a plus)\\b.*"))
+            .anyMatch(part -> EXPERIENCE.matcher(part).find());
         if (clause.find()) {
             int low = Integer.parseInt(clause.group(2));
             int high = clause.group(5) == null ? low : Integer.parseInt(clause.group(5));

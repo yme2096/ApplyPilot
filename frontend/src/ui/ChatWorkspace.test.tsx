@@ -21,6 +21,7 @@ describe('chat workspace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     get.mockResolvedValue({ data: [] } as any);
+    put.mockResolvedValue({ data: {} } as any);
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -62,11 +63,11 @@ describe('chat workspace', () => {
     const user=userEvent.setup(); render(<ChatWorkspace/>);
     await user.type(screen.getByLabelText('Message ApplyPilot'),'Find eligible internships in Chennai');
     await user.click(screen.getByRole('button',{name:'Send message'}));
-    expect(post).toHaveBeenCalledWith('/jobs/discover/curated',{role:'software',location:'chennai'});
+    expect(post).toHaveBeenCalledWith('/jobs/discover/curated',expect.objectContaining({role:'software',location:'chennai',internshipsOnly:true}));
     expect(await screen.findByText('Software intern')).toBeTruthy();
     expect(screen.getByText('Unclear role')).toBeTruthy();
     await user.click(screen.getAllByRole('button',{name:'Review import'})[0]);
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).not.toHaveBeenCalledWith('/jobs',expect.anything());
     await user.click(screen.getByRole('button',{name:'Confirm'}));
     expect(post).toHaveBeenCalledWith('/jobs',expect.objectContaining({jobUrl:job.applicationUrl,source:'Curated boards',deadlineAt:job.deadlineAt}));
     expect(stream).not.toHaveBeenCalled();
@@ -155,7 +156,7 @@ describe('chat workspace', () => {
     const user=userEvent.setup(); render(<ChatWorkspace/>);
     await user.type(await screen.findByPlaceholderText(/Ask about your saved profile/), 'Find Java internships in Bangalore');
     await user.click(screen.getByRole('button',{name:'Send message'}));
-    expect(post).toHaveBeenCalledWith('/jobs/discover/curated',{role:'java',location:'bangalore'});
+    expect(post).toHaveBeenCalledWith('/jobs/discover/curated',expect.objectContaining({role:'java',location:'bangalore',internshipsOnly:true}));
     expect(await screen.findByText('Eligibility: UNKNOWN')).toBeTruthy();
     expect(screen.getByText('Java Intern')).toBeTruthy();
     expect(stream).not.toHaveBeenCalled();

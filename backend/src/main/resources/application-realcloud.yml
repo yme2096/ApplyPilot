@@ -26,7 +26,7 @@ app:
   cardless: true
   realcloud: true
   discovery:
-    boards: https://jobs.lever.co/Wayground,https://boards.greenhouse.io/enterpret,https://jobs.lever.co/weekdayworks,https://boards.greenhouse.io/singlestore,https://jobs.lever.co/merklescience,https://boards.greenhouse.io/stripe,https://boards.greenhouse.io/figma,https://jobs.lever.co/hevodata
+    boards: https://boards.greenhouse.io/groww,https://boards.greenhouse.io/inmobi,https://jobs.lever.co/Wayground,https://boards.greenhouse.io/enterpret,https://jobs.lever.co/weekdayworks,https://boards.greenhouse.io/singlestore,https://jobs.lever.co/merklescience,https://boards.greenhouse.io/stripe,https://boards.greenhouse.io/figma,https://jobs.lever.co/hevodata
   origin: ${RENDER_EXTERNAL_URL:http://127.0.0.1:18184}
   jwt-secret: ${CARDLESS_JWT_SECRET}
   extension-origin: ${REALCLOUD_EXTENSION_ORIGIN:}
