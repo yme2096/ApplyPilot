@@ -11,7 +11,18 @@ public class RecruiterGuestController {
     public RecruiterGuestController(RecruiterGuestService guests) { this.guests=guests; }
     @PostMapping("/guest")
     public AuthService.AuthResponse start() {
-        guests.checkBudget();
-        return guests.create();
+        try {
+            guests.checkBudget();
+            return guests.create();
+        } catch (RuntimeException ex) {
+            if (!(ex instanceof org.springframework.web.server.ResponseStatusException)) {
+                Throwable root=ex;
+                while(root.getCause()!=null && root.getCause()!=root) root=root.getCause();
+                String state=root instanceof java.sql.SQLException sql ? sql.getSQLState() : "n/a";
+                org.slf4j.LoggerFactory.getLogger(RecruiterGuestController.class)
+                    .error("Guest creation failed: type={}, root={}, sqlState={}",ex.getClass().getSimpleName(),root.getClass().getSimpleName(),state);
+            }
+            throw ex;
+        }
     }
 }
