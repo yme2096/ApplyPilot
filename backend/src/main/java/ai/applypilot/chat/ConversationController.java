@@ -54,6 +54,7 @@ public class ConversationController {
     private static final Pattern JOB_ID = Pattern.compile("(?i)\\b(?:job|opportunity)\\s+([0-9a-f]{8}-[0-9a-f-]{27})\\b");
 
     @org.springframework.beans.factory.annotation.Autowired(required=false) private ai.applypilot.identity.RecruiterGuestService guests;
+    @org.springframework.beans.factory.annotation.Autowired private ai.applypilot.jobs.JobController jobController;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final UserRepository users;
@@ -193,6 +194,38 @@ public class ConversationController {
             jdbc.update("INSERT INTO conversation_messages(id,conversation_id,role,content) VALUES(?,?,'ASSISTANT',?)",UUID.randomUUID(),id,summary);
         }
         return mapper.convertValue(context,new com.fasterxml.jackson.core.type.TypeReference<Map<String,Object>>() {});
+    }
+
+    public record SearchCommand(SearchContext filters, @NotBlank @Size(max=4000) String message) {}
+
+    /** Persist the actual owner-scoped search result alongside its conversation message. */
+    @PostMapping("/{id}/search")
+    @Transactional
+    public Map<String,Object> searchConversation(Authentication auth,@PathVariable UUID id,
+            @Valid @RequestBody SearchCommand command) {
+        UUID user=owner(auth);
+        getConversation(id,user);
+        SearchContext filters=command.filters();
+        if(filters==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Search filters are required.");
+        saveSearchContext(auth,id,new SearchContext(filters.role(),filters.location(),filters.internshipsOnly(),
+                filters.graduationYear(),filters.suitable(),null,null));
+        var result=jobController.discoverCurated(auth,new ai.applypilot.jobs.JobController.CuratedDiscoverRequest(
+                filters.role(),filters.location(),filters.internshipsOnly(),filters.graduationYear()));
+        var payload=Map.of("search",result.search(),"matches",result.matches(),"filters",filters);
+        UUID userMessage=UUID.randomUUID(), assistant=UUID.randomUUID(), execution=UUID.randomUUID();
+        long confirmed=result.matches().values().stream().filter(m->"ELIGIBLE".equals(m.eligibilityStatus())).count();
+        long unknown=result.matches().values().stream().filter(m->"UNKNOWN".equals(m.eligibilityStatus())).count();
+        String summary="Search: "+filters.role()+" · "+(filters.internshipsOnly()?"internships":"jobs")
+                +(filters.location().isBlank()?"":" · "+filters.location())+". "+result.search().jobs().size()
+                +" listings returned; "+confirmed+" confirmed eligible, "+unknown+" need review.";
+        jdbc.update("INSERT INTO conversation_messages(id,conversation_id,role,content) VALUES(?,?,'USER',?)",userMessage,id,command.message());
+        jdbc.update("INSERT INTO conversation_messages(id,conversation_id,role,content) VALUES(?,?,'ASSISTANT',?)",assistant,id,summary);
+        jdbc.update("INSERT INTO conversation_tool_executions(id,conversation_id,user_id,message_id,tool_name,status,result_json) VALUES(?,?,?,?,?,'SUCCEEDED',?)",
+                execution,id,user,assistant,"public_job_search",writeJson(payload));
+        jdbc.update("UPDATE conversations SET updated_at=now() WHERE id=? AND user_id=?",id,user);
+        return Map.of("search",result.search(),"matches",result.matches(),"userMessage",getMessage(userMessage),
+                "assistantMessage",getMessage(assistant),"toolExecution",
+                new ToolExecution(execution,assistant,"public_job_search","SUCCEEDED",payload,OffsetDateTime.now()));
     }
 
     @GetMapping("/{id}")

@@ -26,7 +26,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         if ("PUT".equals(method)) return path.matches("/api/conversations/[0-9a-f-]+/search-context");
         if ("PATCH".equals(method)) return path.matches("/api/bundles/[0-9a-f-]+");
         if (!"POST".equals(method)) return false;
-        return path.matches("/api/conversations(?:/ai-intent|/ai-diagnostics|/[0-9a-f-]+/(?:messages|stream|actions))?"
+        return path.matches("/api/conversations(?:/ai-intent|/ai-diagnostics|/[0-9a-f-]+/(?:messages|stream|actions|search))?"
             +"|/api/jobs/(?:discover|discover/curated|analyze)"
             +"|/api/resumes/[0-9a-f-]+/versions/[0-9]+/(?:tailor|export)"
             +"|/api/jobs|/api/bundles(?:/[0-9a-f-]+/answers)?");

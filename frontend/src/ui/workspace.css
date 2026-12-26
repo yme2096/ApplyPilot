@@ -58,6 +58,8 @@
 .chat-focused .chat-composer textarea{display:block;min-height:28px;max-height:180px;resize:none;overflow-y:auto;width:100%;padding:3px 4px;color:var(--ws-text);background:transparent;font:16px/1.5 system-ui,sans-serif;outline:none;border:0;box-sizing:border-box}
 .composer-toolbar{display:flex;align-items:center;gap:8px;margin-top:6px}
 .composer-toolbar small{font-size:11px;color:var(--ws-muted);flex:1}
+.chat-focused .composer-toolbar small{position:static;left:auto;bottom:auto}
+.chat-focused .chat-composer .chat-send,.chat-focused .chat-composer .stop-stream{margin-left:auto;flex:none}
 .composer-attach input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .composer-attach:focus-within{outline:2px solid var(--ws-accent)}
 .chat-focused .chat-send,.stop-stream{position:static;width:36px;height:36px;min-height:36px;border:0;border-radius:12px;background:var(--ws-accent);color:#fff;padding:0;display:grid;place-items:center}

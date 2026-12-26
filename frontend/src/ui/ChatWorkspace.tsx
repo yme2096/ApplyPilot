@@ -487,7 +487,17 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     let active = true;
     setBusy(true); setError('');
     api.get(`/conversations/${conversationId}`).then(({ data }) => {
-      if (active) { setMessages(data.messages ?? []); setExecutions(data.toolExecutions ?? []); setConfirmedActions(data.confirmedActions ?? []); }
+      if (active) {
+        setMessages(data.messages ?? []); setExecutions(data.toolExecutions ?? []); setConfirmedActions(data.confirmedActions ?? []);
+        const searchExecution=(data.toolExecutions??[]).filter((x:ToolExecution)=>x.toolName==='public_job_search').at(-1);
+        const last=searchExecution?.result as {search?:any;matches?:Record<string,any>}|undefined;
+        if(last?.search) {
+          setSearchMessageId(searchExecution.messageId);
+          setDiscoveryResults(last.search.jobs??[]);
+          setDiscoverySource({name:last.search.source,url:last.search.sourceUrl,retrievedAt:last.search.retrievedAt,stale:!!last.search.stale});
+          setJobMatchResults(last.matches??{});
+        }
+      }
     }).catch(() => { if (active) setError('This conversation is unavailable. It may have been removed.'); })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
@@ -757,12 +767,11 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       try {
         // Gemini sees only server-selected action labels. Filters stay in the Java tool request.
         // A provider failure or uncertain selection leaves the validated local search intact.
-        let tool: 'SEARCH' = 'SEARCH';
         if (aiMode === 'gemini' && !searchContext) {
           try {
             const intent=await api.post('/conversations/ai-intent',
               {content:search.internshipsOnly ? 'Find internships' : 'Find jobs'},{timeout:4500});
-            if(intent.data.intent === 'SEARCH') tool=intent.data.intent;
+            // Intent is advisory. The locally validated search filters remain authoritative.
           } catch { /* Continue with deterministic intent recognition. */ }
         }
         let threadId=conversationId;
@@ -770,12 +779,10 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
           const created=await api.post('/conversations',{});
           threadId=created.data.id as string; initializedThread.current=threadId; setConversationId(threadId);
         }
-        await api.put(`/conversations/${threadId}/search-context`,search);
         setSearchContext(search);
-        const tools = { SEARCH:'/jobs/discover/curated' };
-        const { data } = await api.post(tools[tool], search);
+        const { data } = await api.post(`/conversations/${threadId}/search`, {filters:search,message:content});
         const result = data.search;
-        await api.put(`/conversations/${threadId}/search-context`,{...search,message:content,resultCount:(result.jobs??[]).length});
+        if(!result || !data.userMessage || !data.assistantMessage || !data.toolExecution) throw new Error('Invalid search response');
         const listings = result.jobs ?? [];
         const confirmed = listings.filter((job:any) => data.matches?.[job.applicationUrl]?.eligibilityStatus === 'ELIGIBLE');
         const uncertain = listings.filter((job:any) => !data.matches?.[job.applicationUrl]?.eligibilityStatus || data.matches[job.applicationUrl].eligibilityStatus === 'UNKNOWN');
@@ -790,10 +797,9 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         setDiscoveryResults(shown);
         setDiscoverySource({ name: result.source, url: result.sourceUrl, retrievedAt: result.retrievedAt, stale: Boolean(result.stale) });
         setJobMatchResults(current => ({ ...current, ...data.matches }));
-        const scope=[search.role,search.internshipsOnly?'internships':'jobs',search.location,search.graduationYear?(`class of ${search.graduationYear}`):''].filter(Boolean).join(' · ');
-        const stamp=new Date().toISOString();
-        const assistantId=crypto.randomUUID();setSearchMessageId(assistantId);
-        setMessages(current=>[...current,{id:crypto.randomUUID(),role:"USER",content,createdAt:stamp},{id:assistantId,role:"ASSISTANT",content:`Search: ${scope}. ${shown.length} listings returned; ${confirmed.length} confirmed eligible, ${uncertain.length} need review.`,createdAt:stamp}]);
+        setSearchMessageId(data.assistantMessage.id);
+        setMessages(current=>[...current,data.userMessage,data.assistantMessage]);
+        setExecutions(current=>[...current,data.toolExecution]);
       } catch (e: any) { setError(e.response?.data?.message ?? 'Public internship search is temporarily unavailable.'); }
       finally { setDiscoveryBusy(false); }
       return;
@@ -1063,10 +1069,18 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         {messages.map(message => <article className={`chat-message ${message.role.toLowerCase()}`} key={message.id}>
           <div className="chat-message-label">{message.role === 'USER' ? 'You' : 'ApplyPilot'}</div>
           {message.role==='ASSISTANT' ? <div className="message-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown></div> : <p>{message.content}</p>}
-          {message.id===searchMessageId && renderJobs()}
           {message.role === 'ASSISTANT' && <div className="chat-message-actions"><button onClick={() => void copy(message.content)} aria-label="Copy response"><Copy size={14}/> Copy</button>
             {regeneratable?.id===message.id && <button disabled={busy} onClick={()=>void send(regeneratable.prompt,true)}><RotateCcw size={14}/> Regenerate</button>}</div>}
           {message.role === 'ASSISTANT' && executionFor(message).map(tool => {
+            const payload=tool.result as {search?:any;matches?:Record<string,any>;filters?:SearchContext}|null;
+            if(tool.toolName==='public_job_search' && payload?.search) {
+              const {search,matches}=payload;
+              const visible=(search.jobs??[]).filter((job:any)=>!payload.filters?.suitable || matches?.[job.applicationUrl]?.eligibilityStatus!=='NOT_ELIGIBLE');
+              return <JobResults key={tool.id} jobs={visible} matches={{...matches,...jobMatchResults}}
+                source={{name:search.source,url:search.sourceUrl,retrievedAt:search.retrievedAt,stale:!!search.stale}}
+                onAnalyze={job=>void analyzePublicJob(job)} onTailor={job=>confirmPublicJobImport(job,true)}
+                onBundle={job=>confirmPublicJobImport(job,false,true)} onImport={job=>confirmPublicJobImport(job)}/>;
+            }
             if (tool.toolName === 'daily_activity') return null;
             if (tool.toolName === 'review_application_materials' && Array.isArray(tool.result)) return <div className="chat-card-list" key={tool.id} aria-label="Application documents">
               {tool.result.map(row => <article className="chat-document-card" key={row.id}>

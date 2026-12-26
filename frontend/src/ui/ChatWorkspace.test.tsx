@@ -15,6 +15,11 @@ async function ask(user:ReturnType<typeof userEvent.setup>, text:string) {
   await user.type(screen.getByLabelText('Message ApplyPilot'),text);
   await user.click(screen.getByRole('button',{name:'Send message'}));
 }
+function searchResponse(data:any) {
+  return {...data,userMessage:{id:'search-user',role:'USER',content:'Search'},
+    assistantMessage:{id:'search-answer',role:'ASSISTANT',content:'Search results'},
+    toolExecution:{id:'search-tool',messageId:'search-answer',toolName:'public_job_search',status:'SUCCEEDED',result:data}};
+}
 
 
 describe('chat workspace', () => {
@@ -97,13 +102,13 @@ describe('chat workspace', () => {
   it('shows unknown matches for review and saves a public listing only on confirmation',async ()=>{
     const job={title:'Software intern',company:'Example Labs',applicationUrl:'https://jobs.smartrecruiters.com/Example/123',location:'Remote',description:'Java internship',deadlineAt:'2028-01-01T00:00:00Z'};
     const excluded={...job,title:'Unclear role',applicationUrl:'https://jobs.smartrecruiters.com/Example/456'};
-    post.mockImplementation(async (path:string)=>({data:path==='/jobs/discover/curated'?{
+    post.mockImplementation(async (path:string)=>({data:path.endsWith('/search')?searchResponse({
       search:{source:'Curated boards',jobs:[job,excluded]},matches:{[job.applicationUrl]:{eligibilityStatus:'ELIGIBLE'},[excluded.applicationUrl]:{eligibilityStatus:'UNKNOWN'}}
-    }:{id:'owned-id',...job}}) as any);
+    }):path==='/conversations'?{id:'thread'}:{id:'owned-id',...job}}) as any);
     const user=userEvent.setup(); render(<ChatWorkspace/>);
     await user.type(screen.getByLabelText('Message ApplyPilot'),'Find eligible internships in Chennai');
     await user.click(screen.getByRole('button',{name:'Send message'}));
-    expect(post).toHaveBeenCalledWith('/jobs/discover/curated',expect.objectContaining({role:'software',location:'chennai',internshipsOnly:true}));
+    expect(post).toHaveBeenCalledWith('/conversations/thread/search',expect.objectContaining({filters:expect.objectContaining({role:'software',location:'chennai',internshipsOnly:true})}));
     expect(await screen.findByText('Software intern')).toBeTruthy();
     expect(screen.getByText('Unclear role')).toBeTruthy();
     await user.click(screen.getAllByText('Eligibility details')[0]);
@@ -156,10 +161,10 @@ describe('chat workspace', () => {
   });
 
   it('searches public jobs directly from a chat request',async()=>{
-    post.mockResolvedValue({data:{search:{source:'Public feed',sourceUrl:'https://example.test',retrievedAt:'2026-12-03T00:00:00Z',jobs:[]},matches:{}}} as any);
+    post.mockImplementation(async path=>({data:path==='/conversations'?{id:'thread'}:searchResponse({search:{source:'Public feed',sourceUrl:'https://example.test',retrievedAt:'2026-12-03T00:00:00Z',jobs:[]},matches:{}})}) as any);
     const user=userEvent.setup();render(<ChatWorkspace/>);
     await ask(user,'Find Java jobs in Bangalore');
-    expect(post).toHaveBeenCalledWith('/jobs/discover/curated',{role:'java',location:'bangalore',internshipsOnly:false});
+    expect(post).toHaveBeenCalledWith('/conversations/thread/search',{filters:{role:'java',location:'bangalore',internshipsOnly:false},message:'Find Java jobs in Bangalore'});
     expect(await screen.findByText(/No listings matched/)).toBeTruthy();
     expect(stream).not.toHaveBeenCalled();
   });
@@ -190,15 +195,15 @@ describe('chat workspace', () => {
 
   it('searches public internship boards from chat and displays actual eligibility', async () => {
     const url='https://boards.greenhouse.io/example/jobs/123';
-    post.mockResolvedValue({ data: {
+    post.mockImplementation(async path=>({ data:path==='/conversations'?{id:'thread'}:searchResponse({
       search: { source: 'Curated public boards', sourceUrl: '', retrievedAt: '2026-12-03T00:00:00Z',
         jobs: [{ title: 'Java Intern', company: 'Example', location: 'Bangalore', applicationUrl: url }] },
       matches: { [url]: { eligibilityStatus: 'UNKNOWN', matchingRequirements: ['Java'], missingRequirements: [] } }
-    } } as any);
+    }) } as any));
     const user=userEvent.setup(); render(<ChatWorkspace/>);
     await user.type(await screen.findByPlaceholderText(/Ask ApplyPilot anything/), 'Find Java internships in Bangalore');
     await user.click(screen.getByRole('button',{name:'Send message'}));
-    expect(post).toHaveBeenCalledWith('/jobs/discover/curated',expect.objectContaining({role:'java',location:'bangalore',internshipsOnly:true}));
+    expect(post).toHaveBeenCalledWith('/conversations/thread/search',expect.objectContaining({filters:expect.objectContaining({role:'java',location:'bangalore',internshipsOnly:true})}));
     expect(await screen.findByText('Eligibility: UNKNOWN')).toBeTruthy();
     expect(screen.getByText('Java Intern')).toBeTruthy();
     expect(stream).not.toHaveBeenCalled();
@@ -210,7 +215,7 @@ describe('chat workspace', () => {
     get.mockImplementation(async path=>({data:path==='/resumes'?[{id:'resume-1',filename:'source.pdf'}]:
       path==='/resumes/resume-1/versions'?[{version:2}]:[]}) as any);
     post.mockImplementation(async path=>({data:path==='/conversations'?{id:'thread'}:
-      path==='/jobs/discover/curated'?{search:{source:'Public',jobs:[job]},matches:{[url]:{eligibilityStatus:'ELIGIBLE'}}}:
+      path.endsWith('/search')?searchResponse({search:{source:'Public',jobs:[job]},matches:{[url]:{eligibilityStatus:'ELIGIBLE'}}}):
       path==='/jobs/analyze'?{eligibilityStatus:'ELIGIBLE'}:path==='/jobs'?{id:'job-1'}:
       path.endsWith('/actions')?{result:{resumeId:'resume-1',resumeVersionNumber:3}}:{version:4}}) as any);
     const user=userEvent.setup();render(<ChatWorkspace/>);

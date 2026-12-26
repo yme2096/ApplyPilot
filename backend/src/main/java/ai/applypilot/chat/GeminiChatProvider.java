@@ -154,6 +154,7 @@ public class GeminiChatProvider {
             "full-stack engineering","ATS formatting","internships","screening questions","project descriptions");
         String context=facets.stream().filter(allowed::contains).sorted().collect(java.util.stream.Collectors.joining(", "));
         if(!context.isEmpty()) prompt += " Relevant public topics: " + context + ".";
+        prompt += " Keep the answer concise. Do not imply the candidate has any skill or achievement. Use placeholders for example metrics.";
         return sendRequest(Map.of("contents", List.of(Map.of("role", "user",
                 "parts", List.of(Map.of("text", prompt))))), onText);
     }
