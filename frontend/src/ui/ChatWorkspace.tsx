@@ -90,9 +90,16 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const composerRef=useRef<HTMLTextAreaElement>(null);
   const resizeComposer=()=>{
     const el=composerRef.current;if(!el)return;
-    el.style.height='auto';el.style.height=Math.min(el.scrollHeight,180)+'px';
+    el.style.height='auto';
+    const height=el.scrollHeight;
+    el.style.height=Math.min(Math.max(height,30),180)+'px';
+    el.style.overflowY=height>180?'auto':'hidden';
   };
   useEffect(resizeComposer,[draft]);
+  useEffect(()=>{
+    window.addEventListener('resize',resizeComposer);
+    return ()=>window.removeEventListener('resize',resizeComposer);
+  },[]);
   useEffect(()=>{localStorage.setItem('applypilot-theme',theme);document.documentElement.dataset.applypilotTheme=theme;},[theme]);
   const checkProvider=async()=>{
     setDiagnosticBusy(true);
