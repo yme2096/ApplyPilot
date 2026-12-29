@@ -12,9 +12,10 @@ RUN sed -i '/^@import .*fonts\.googleapis\.com/d' src/ui/styles.css && npm run b
 FROM maven:3.9.9-eclipse-temurin-21 AS api
 WORKDIR /workspace
 COPY backend/pom.xml ./
+COPY deploy/realcloud/maven-settings.xml /workspace/maven-settings.xml
 COPY backend/src/main ./src/main
 COPY --from=web /web/dist/ ./src/main/resources/static/
-RUN mvn -B -q -Dmaven.test.skip=true package
+RUN mvn -B -q -s /workspace/maven-settings.xml -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:21-jre-jammy AS jre
 FROM python:3.12-slim-bookworm
