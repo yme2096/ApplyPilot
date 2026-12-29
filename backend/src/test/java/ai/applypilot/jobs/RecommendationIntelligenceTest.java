@@ -60,4 +60,15 @@ class RecommendationIntelligenceTest {
         assertThat(skills.required()).contains("Dialogflow CX","JavaScript","TypeScript").doesNotContain("Git","SQL");
         assertThat(skills.preferred()).contains("Git","SQL");
     }
+    @Test void alternativeLanguageCountsAsOneRequirementInsteadOfFour() {
+        String description="Requirements Currently pursuing a degree. Proficiency in at least one programming language (e.g., Python, JavaScript, Java, C++). Nice to Have Docker";
+        var skills=SkillRequirementReader.read(description);
+        assertThat(skills.required()).isEmpty();
+        assertThat(skills.groups()).hasSize(1);
+        assertThat(skills.groups().getFirst()).contains("Java","JavaScript","Python","C++");
+        var job=new PublicJobDiscoveryService.PublicJob("Software Engineer Intern","Example","India",description,"",List.of(),"https://example.org/job","https://example.org");
+        var match=new JobMatchService.MatchResult(BigDecimal.TEN,List.of(),List.of(),List.of("Java"),"UNKNOWN",List.of(),List.of(),"","","");
+        assertThat(RecommendationScoring.score(job,match,List.of("software"),List.of("India"),0).components())
+            .containsEntry("Required skills (45)",45);
+    }
 }

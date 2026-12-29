@@ -12,8 +12,9 @@ public final class RecommendationScoring {
     static Score score(PublicJobDiscoveryService.PublicJob job, JobMatchService.MatchResult match,
                        List<String> categories, List<String> locations,int experienceMonths,String jobType) {
         var skills=SkillRequirementReader.read(job.description());
-        int required=coverage(match.matchingRequirements().size(),
-                match.matchingRequirements().size()+match.missingRequirements().size(),45);
+        int satisfiedGroups=(int)skills.groups().stream().filter(group->group.stream().anyMatch(match.partialMatches()::contains)).count();
+        int required=coverage(match.matchingRequirements().size()+satisfiedGroups,
+                match.matchingRequirements().size()+match.missingRequirements().size()+skills.groups().size(),45);
         Set<String> explicitPreferred=preferredSkills(job.description());
         int preferred=coverage((int)match.partialMatches().stream().filter(explicitPreferred::contains).count(),
             explicitPreferred.size(),10);
@@ -53,7 +54,8 @@ public final class RecommendationScoring {
         parts.put("Employment preference (5)",employment?5:0);parts.put("Work arrangement (5)",arrangement?5:0);
         var reasons=new ArrayList<String>();
         reasons.add("Score measures recorded evidence coverage; eligibility is assessed separately.");
-        if(skills.required().isEmpty()) reasons.add("No explicit mandatory technical skills were identified.");
+        if(skills.required().isEmpty() && skills.groups().isEmpty()) reasons.add("No explicit mandatory technical skills were identified.");
+        if(!skills.groups().isEmpty()) reasons.add("Alternative skill groups are counted once when a verified option matches.");
         if(!location) reasons.add("Location or remote restrictions need review.");
         if(experience==0) reasons.add("Experience duration is unverified or not explicitly specified.");
         else reasons.add("Recorded work dates meet the stated duration. Confirm role relevance with the employer.");
