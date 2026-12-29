@@ -77,7 +77,9 @@ public class PublicJobDiscoveryService {
                     String details=title + " " + String.join(" ",job.tags()).toLowerCase(Locale.ROOT) + " " +
                         Objects.toString(job.description(),"").toLowerCase(Locale.ROOT);
                     boolean software=title.contains("software") || title.contains("developer") ||
-                        title.matches(".*\\b(?:sde|swe|backend|frontend|full[- ]?stack)\\b.*");
+                        title.matches(".*\\b(?:sde|swe|sdet|backend|frontend|full[- ]?stack)\\b.*") ||
+                        (title.matches(".*\\bengineering intern\\b.*") &&
+                         details.matches("(?s).*\\b(?:software|programming|python|java|javascript|apis?|backend|full.stack|gen ai)\\b.*"));
                     boolean matches=switch(focus) {
                         case "java-backend" -> software && JAVA.matcher(details).find() && (details.contains("backend") || details.contains("back-end") || details.contains("back end"));
                         case "java" -> (software || title.contains("engineer") || title.contains("java")) && JAVA.matcher(details).find();
@@ -89,7 +91,8 @@ public class PublicJobDiscoveryService {
                     };
                     boolean cityMatch=place.isBlank() || Arrays.stream(place.split(",")).map(String::trim)
                         .filter(p -> !p.isBlank()).anyMatch(p -> locationMatches(job.location(),p));
-                    return (!internshipsOnly || internship(job)) && matches && cityMatch;
+                    boolean schoolOnly=details.matches("(?s).*\\b(?:high school|secondary school) (?:students?|interns?|pupils?)\\b.*");
+                    return !schoolOnly && (!internshipsOnly || internship(job)) && matches && cityMatch;
                     });
                 } catch (ResponseStatusException unavailable) { return null; }
             }, BOARD_READS)).toList();

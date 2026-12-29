@@ -173,6 +173,14 @@ public class JobMatchService {
             eligibility = new EligibilityAnalyzer.Result("UNKNOWN",List.copyOf(reasons));
         }
 
+        if("UNKNOWN".equals(eligibility.status())) {
+            var reasons=new ArrayList<>(eligibility.reasons());
+            if(!missingReqs.isEmpty()) reasons.add("Required skills not verified in your profile: "+String.join(", ",missingReqs)+".");
+            if(extractedSkills.alternatives()) reasons.add("The posting lists alternative skills; review which option applies.");
+            if(gradYear==null) reasons.add("Your graduation year is not saved.");
+            eligibility=new EligibilityAnalyzer.Result("UNKNOWN",List.copyOf(reasons));
+        }
+
         // F. Relevant Experience & Projects (max 10 pts)
         double projectScore = !matchedProjects.isEmpty() ? Math.min(10.0, matchedProjects.size() * 5.0) : 4.0;
 
