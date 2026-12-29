@@ -51,7 +51,7 @@ public class JobIngestionService {
         "Java", "Python", "JavaScript", "TypeScript", "React", "Angular", "Vue", "Spring Boot",
         "Node.js", "C++", "C#", ".NET", "Go", "Rust", "SQL", "PostgreSQL", "MySQL", "MongoDB",
         "Redis", "Kafka", "AWS", "Azure", "GCP", "Docker", "Kubernetes", "Linux", "Git",
-        "GraphQL", "REST APIs", "Microservices", "CI/CD", "Terraform", "Selenium", "Cypress"
+        "GraphQL", "REST APIs", "Microservices", "CI/CD", "Terraform", "Selenium", "Cypress", "Dialogflow CX"
     );
 
     public JobIngestionService(SavedJobRepository jobRepo,

@@ -15,7 +15,11 @@ final class SkillRequirementReader {
         var preferred=new LinkedHashSet<String>();
         boolean alternatives=false;
         boolean requiredSection=false;
-        for(String raw:Objects.toString(description,"").split("[\\n;]|(?<=[.!?])\\s+")) {
+        // Public boards often flatten HTML headings into a single paragraph.
+        String normalized=Objects.toString(description,"")
+            .replaceAll("(?i)\\b(?:must[ -]have skills|required skills(?:\\s*&\\s*qualifications)?)\\b\\s*:?\\s*","\nRequirements\n")
+            .replaceAll("(?i)\\b(?:good[ -]to[ -]have skills|nice[ -]to[ -]have skills)\\b\\s*:?\\s*","\nPreferred qualifications\n");
+        for(String raw:normalized.split("[\\n;]|(?<=[.!?])\\s+")) {
             String part=raw.toLowerCase(Locale.ROOT).strip();
             if(part.isBlank()) continue;
             if(part.matches("(?:requirements|required qualifications|minimum qualifications|must have)\\s*:?[ ]*")) { requiredSection=true; continue; }

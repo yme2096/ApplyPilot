@@ -24,6 +24,9 @@ class RecommendationIntelligenceTest {
         assertThat(ExperienceEvidence.requiredMonths("2+ years of professional experience")).isEqualTo(24);
         assertThat(ExperienceEvidence.requiredMonths("3 years of experience preferred")).isZero();
         assertThat(ExperienceEvidence.requiredMonths("Candidate Persona 3-4 years in SaaS integrations")).isEqualTo(36);
+        assertThat(ExperienceEvidence.requiredMonths("Experience: 6–9 Years Relevant Experience: 2+ Years")) .isEqualTo(72);
+        assertThat(ExperienceEvidence.requiredMonths("6–9 years of overall software development experience. 2+ years of relevant experience.")) .isEqualTo(72);
+        assertThat(PersonalRecommendations.tooSenior("Dialogflow CX Developer","Experience: 6–9 Years",0,null)).isTrue();
         assertThat(PersonalRecommendations.tooSenior("SDE II","Candidate Persona 3-4 years in SaaS",0,2028)).isTrue();
         assertThat(PersonalRecommendations.tooSenior("Software Engineer Intern","Requirements: Java",0,2028)).isFalse();
     }
@@ -51,5 +54,10 @@ class RecommendationIntelligenceTest {
     @Test void skillAliasesAreNormalizedWithoutSubstringMatches() {
         assertThat(JobIngestionService.extractSkills("Required: Postgres, SpringBoot, K8s and JavaScript").get("required"))
             .contains("PostgreSQL","Spring Boot","Kubernetes","JavaScript").doesNotContain("Java");
+    }
+    @Test void flattenedMustHaveAndGoodToHaveHeadingsRemainDistinct() {
+        var skills=SkillRequirementReader.read("Some overview. Must-Have Skills Dialogflow CX, JavaScript, TypeScript Good-to-Have Skills Git, SQL");
+        assertThat(skills.required()).contains("Dialogflow CX","JavaScript","TypeScript").doesNotContain("Git","SQL");
+        assertThat(skills.preferred()).contains("Git","SQL");
     }
 }

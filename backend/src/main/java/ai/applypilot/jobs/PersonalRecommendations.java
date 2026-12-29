@@ -54,7 +54,7 @@ public class PersonalRecommendations {
     private String fingerprint(Inputs in) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
-                ("ranking-v2:"+mapper.writeValueAsString(in)).getBytes(StandardCharsets.UTF_8)));
+                ("ranking-v3:"+mapper.writeValueAsString(in)).getBytes(StandardCharsets.UTF_8)));
         } catch(Exception ex) { throw new IllegalStateException("Cannot calculate recommendation fingerprint"); }
     }
     public View view(UUID user) {
@@ -188,8 +188,9 @@ public class PersonalRecommendations {
         if(months<36 && t.matches(".*\\b(?:senior|staff|principal|director|manager|lead)\\b.*")) return true;
         if(months<24 && t.matches(".*\\b(?:sde|swe|software engineer|developer)\\s+(?:ii|iii|iv|2|3|4)\\b.*")) return true;
         // Future graduates without sufficient recorded experience can still explore these roles.
-        return graduationYear!=null && graduationYear>=java.time.Year.now(java.time.ZoneOffset.UTC).getValue()
-            && ExperienceEvidence.requiredMonths(description)>months;
+        int required=ExperienceEvidence.requiredMonths(description);
+        boolean earlyCareer=graduationYear!=null && graduationYear>=java.time.Year.now(java.time.ZoneOffset.UTC).getValue();
+        return required>months && (earlyCareer || required>=36);
     }
     private String write(Object value) {
         try{return mapper.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException("Cannot encode recommendations");}
