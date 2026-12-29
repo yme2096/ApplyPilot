@@ -26,6 +26,9 @@ public class ApplicationAgentController {
     @GetMapping("/settings")
     public ApplicationAgentService.Settings settings(Authentication auth){return service.getSettings(owner(auth));}
 
+    @GetMapping("/runtime-status")
+    public Map<String,Object> runtimeStatus(Authentication auth){return service.runtimeStatus(owner(auth));}
+
     @GetMapping("/bridge-state")
     public Map<String,Boolean> bridgeState(Authentication auth){return Map.of("reviewAllowed",service.bridgeAllowed(owner(auth)));}
     @GetMapping("/master-resume")

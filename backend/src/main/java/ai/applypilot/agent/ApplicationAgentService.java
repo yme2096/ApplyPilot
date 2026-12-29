@@ -271,8 +271,30 @@ public class ApplicationAgentService {
         activity(user,null,"EMERGENCY_STOP","STOPPED","Queued work was cancelled; no employer submission is performed.");
     }
     @Transactional(readOnly=true)
+    public Map<String,Object> runtimeStatus(UUID user) {
+        var settings=getSettings(user);
+        boolean paused=Boolean.TRUE.equals(jdbc.query("SELECT paused FROM application_agent_settings WHERE user_id=?",
+            rs->rs.next() && rs.getBoolean(1),user));
+        var counts=jdbc.queryForMap("""
+            SELECT count(*) FILTER (WHERE status='RUNNING' AND lease_until>CURRENT_TIMESTAMP) AS active,
+              count(*) FILTER (WHERE status='RUNNING' AND (lease_until IS NULL OR lease_until<=CURRENT_TIMESTAMP)) AS expired,
+              count(*) FILTER (WHERE status='QUEUED') AS queued,
+              count(*) FILTER (WHERE status='SUCCEEDED' AND completed_at>=date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata') AS completed_today,
+              count(*) FILTER (WHERE status='FAILED' AND completed_at>=date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata') AS failed_today,
+              count(*) FILTER (WHERE status='NEEDS_ATTENTION' AND completed_at>=date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata') AS attention_today
+            FROM application_agent_tasks WHERE user_id=?
+            """,user);
+        var recent=jdbc.queryForList("""
+            SELECT task_type,status,updated_at,completed_at,last_error_code
+            FROM application_agent_tasks WHERE user_id=? ORDER BY updated_at DESC LIMIT 1
+            """,user);
+        String state=paused?"Paused":settings.enabled() && settings.globalAutopilotEnabled()?"Enabled":"Background automation off";
+        return Map.of("state",state,"counts",counts,"lastTask",recent);
+    }
+
+    @Transactional(readOnly=true)
     public List<Map<String,Object>> listTasks(UUID user,int limit){
-        return jdbc.queryForList("SELECT id,task_type,status,idempotency_key,result,attempt_count,max_attempts,last_error_code,created_at,updated_at,completed_at FROM application_agent_tasks WHERE user_id=? ORDER BY created_at DESC LIMIT ?",user,Math.max(1,Math.min(limit,100)));
+        return jdbc.queryForList("SELECT id,task_type,status,idempotency_key,result,attempt_count,max_attempts,last_error_code,created_at,updated_at,completed_at,lease_until FROM application_agent_tasks WHERE user_id=? ORDER BY created_at DESC LIMIT ?",user,Math.max(1,Math.min(limit,100)));
     }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> listActivity(UUID user,int limit){

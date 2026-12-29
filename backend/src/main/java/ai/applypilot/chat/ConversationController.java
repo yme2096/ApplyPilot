@@ -207,6 +207,18 @@ public class ConversationController {
         getConversation(id,user);
         SearchContext filters=command.filters();
         if(filters==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Search filters are required.");
+        if(filters.suitable() || filters.internshipsOnly()) {
+            var profile=profiles.findById(user).map(p->p.dto()).orElse(null);
+            if(profile!=null) {
+                String location=filters.location();
+                if(location!=null && location.isBlank() && profile.preferredLocations()!=null) {
+                    String saved=String.join(",",profile.preferredLocations()).strip();
+                    if(saved.length()<=80 && saved.matches("[a-zA-Z ,.-]+")) location=saved;
+                }
+                Integer year=filters.graduationYear()==null?profile.graduationYear():filters.graduationYear();
+                filters=new SearchContext(filters.role(),location,filters.internshipsOnly(),year,true,null,null);
+            }
+        }
         saveSearchContext(auth,id,new SearchContext(filters.role(),filters.location(),filters.internshipsOnly(),
                 filters.graduationYear(),filters.suitable(),null,null));
         var result=jobController.discoverCurated(auth,new ai.applypilot.jobs.JobController.CuratedDiscoverRequest(
@@ -223,7 +235,7 @@ public class ConversationController {
         jdbc.update("INSERT INTO conversation_tool_executions(id,conversation_id,user_id,message_id,tool_name,status,result_json) VALUES(?,?,?,?,?,'SUCCEEDED',?)",
                 execution,id,user,assistant,"public_job_search",writeJson(payload));
         jdbc.update("UPDATE conversations SET updated_at=now() WHERE id=? AND user_id=?",id,user);
-        return Map.of("search",result.search(),"matches",result.matches(),"userMessage",getMessage(userMessage),
+        return Map.of("search",result.search(),"matches",result.matches(),"filters",filters,"userMessage",getMessage(userMessage),
                 "assistantMessage",getMessage(assistant),"toolExecution",
                 new ToolExecution(execution,assistant,"public_job_search","SUCCEEDED",payload,OffsetDateTime.now()));
     }
@@ -422,8 +434,13 @@ public class ConversationController {
                     && (GeminiChatProvider.containsPersonalIdentifiers(Objects.toString(map.get("text"), ""))
                         || ProfileStatement.response(Objects.toString(map.get("text"), "")) != null));
         });
+        ToolResult privateResult=privateAccountResult(user,content);
         String profileResponse=ProfileStatement.response(content);
-        if (profileResponse != null) {
+        if (privateResult != null) {
+            toolResults.add(privateResult);
+            answer=privateResult.text();
+            sendQuietly(output, "delta", Map.of("text", answer));
+        } else if (profileResponse != null) {
             answer=profileResponse;
             sendQuietly(output, "delta", Map.of("text", answer));
         } else if (gemini.isEnabledFor(email) && !privateContent) {
@@ -624,6 +641,50 @@ public class ConversationController {
 
     private boolean noArgs(com.fasterxml.jackson.databind.JsonNode args) { return args == null || (args.isObject() && args.isEmpty()); }
 
+    /** Account values are formatted locally and never included in an external model request. */
+    private ToolResult privateAccountResult(UUID user,String content) {
+        var kind=PrivateChatQueries.classify(content);
+        if(kind==null) return null;
+        if(kind==PrivateChatQueries.Kind.AUTOPILOT) {
+            var status=agent.runtimeStatus(user);
+            @SuppressWarnings("unchecked") var counts=(Map<String,Object>)status.get("counts");
+            @SuppressWarnings("unchecked") var recent=(List<Map<String,Object>>)status.get("lastTask");
+            String state=Objects.toString(status.get("state"));
+            String text="**Autopilot** · "+state+".\n\nActive leased tasks: "+counts.get("active")+
+                " · Queued: "+counts.get("queued")+" · Expired leases: "+counts.get("expired")+
+                ".\n\nToday (India time): "+counts.get("completed_today")+" completed, "+
+                counts.get("failed_today")+" failed, "+counts.get("attention_today")+" need attention.";
+            if(!recent.isEmpty()) text+="\n\nLast task: "+recent.getFirst().get("task_type")+" · "+
+                recent.getFirst().get("status")+" · "+recent.getFirst().get("updated_at")+".";
+            if(((Number)counts.get("expired")).longValue()>0) text+=" Expired tasks are not actively running and require recovery.";
+            return new ToolResult("get_autopilot_status",Map.of("state",state,"counts",counts,"lastTask",recent),text);
+        }
+        var rows=jdbc.queryForList("""
+            SELECT full_name,location,graduation_year,preferred_roles,preferred_locations,job_type
+            FROM user_profiles WHERE user_id=?
+            """,user);
+        Map<String,Object> profile=rows.isEmpty()?Map.of():rows.getFirst();
+        if(kind==PrivateChatQueries.Kind.NAME) {
+            String name=Objects.toString(profile.get("full_name"),"").strip();
+            return new ToolResult("get_candidate_profile",Map.of("fullName",name),
+                name.isEmpty()?"No name is saved in your candidate profile yet.":"Your saved name is **"+name+"**.");
+        }
+        if(kind==PrivateChatQueries.Kind.SKILLS) {
+            var skills=jdbc.queryForList("SELECT name,verified FROM skill_records WHERE user_id=? ORDER BY lower(name)",user);
+            var verified=skills.stream().filter(r->Boolean.TRUE.equals(r.get("verified"))).map(r->Objects.toString(r.get("name"),"")).toList();
+            var unverified=skills.stream().filter(r->!Boolean.TRUE.equals(r.get("verified"))).map(r->Objects.toString(r.get("name"),"")).toList();
+            String text=verified.isEmpty()?"No verified skills are saved yet.":"Your verified skills are **"+String.join(", ",verified)+"**.";
+            if(!unverified.isEmpty()) text+="\n\nSaved but unverified: "+String.join(", ",unverified)+".";
+            return new ToolResult("get_candidate_skills",skills,text);
+        }
+        if(profile.isEmpty()) return new ToolResult("get_candidate_profile",Map.of(),"No candidate profile has been saved yet.");
+        String text="**Saved profile**";
+        for(var field:Map.of("full_name","Name","location","Location","graduation_year","Graduation year",
+                "preferred_roles","Preferred roles","preferred_locations","Preferred locations","job_type","Job type").entrySet())
+            text+="\n\n"+field.getValue()+": "+Objects.toString(profile.get(field.getKey()),"Not set");
+        return new ToolResult("get_candidate_profile",profile,text);
+    }
+
     private ToolResult analyzeOwnedJob(UUID user, com.fasterxml.jackson.databind.JsonNode args) {
         if (args == null || !args.isObject() || args.size() != 1 || !args.path("job_id").isTextual()) return null;
         try {
@@ -691,6 +752,8 @@ public class ConversationController {
 
     private ToolResult executeReadTool(UUID user, String content) {
         try {
+            ToolResult account=privateAccountResult(user,content);
+            if(account!=null) return account;
             String profileResponse=ProfileStatement.response(content);
             if(profileResponse != null) return new ToolResult(null,List.of(),profileResponse);
             if(content.strip().matches("(?i)(hi|hello|hey|hiya|good (morning|afternoon|evening))[!. ]*"))
