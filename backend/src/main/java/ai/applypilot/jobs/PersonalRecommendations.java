@@ -34,7 +34,7 @@ public class PersonalRecommendations {
     public record Item(PublicJobDiscoveryService.PublicJob job,JobMatchService.MatchResult match,
                        RecommendationScoring.Score score,String eligibility,Instant verifiedAt) {}
     public record View(String status,List<String> categories,List<Item> items,Instant requestedAt,
-                       Instant completedAt,Instant nextRunAt,String error) {}
+                       Instant completedAt,Instant nextRunAt,String error,List<PublicJobDiscoveryService.SourceStatus> sources) {}
     private record Inputs(List<String> skills,List<String> roles,List<String> locations,Integer year,String type,String resume,int experienceMonths) {}
 
     private Inputs inputs(UUID user) {
@@ -54,16 +54,17 @@ public class PersonalRecommendations {
     private String fingerprint(Inputs in) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
-                ("ranking-v4:"+mapper.writeValueAsString(in)).getBytes(StandardCharsets.UTF_8)));
+                ("ranking-v5:"+mapper.writeValueAsString(in)).getBytes(StandardCharsets.UTF_8)));
         } catch(Exception ex) { throw new IllegalStateException("Cannot calculate recommendation fingerprint"); }
     }
     public View view(UUID user) {
         request(user,false);
         return jdbc.query("SELECT * FROM personal_job_recommendations WHERE user_id=?",rs->{
-            if(!rs.next()) return new View("QUEUED",List.of(),List.of(),null,null,null,null);
+            if(!rs.next()) return new View("QUEUED",List.of(),List.of(),null,null,null,null,List.of());
             return new View(rs.getString("status"),read(rs.getString("categories"),new TypeReference<List<String>>(){}),
                 read(rs.getString("payload"),new TypeReference<List<Item>>(){}),instant(rs.getTimestamp("requested_at")),
-                instant(rs.getTimestamp("completed_at")),instant(rs.getTimestamp("next_run_at")),rs.getString("error_code"));
+                instant(rs.getTimestamp("completed_at")),instant(rs.getTimestamp("next_run_at")),rs.getString("error_code"),
+                read(rs.getString("source_diagnostics"),new TypeReference<List<PublicJobDiscoveryService.SourceStatus>>(){}));
         },user);
     }
     public void request(UUID user,boolean force) {
@@ -136,10 +137,21 @@ public class PersonalRecommendations {
             String place=String.join(",",in.locations()).strip();
             if(place.length()>80 || !place.matches("[a-zA-Z ,.-]*")) place="";
             var result=discovery.searchCurated("software",place,false,60);
-            if(result.stale()) throw new IllegalStateException("stale sources");
+            if(result.stale()) {
+                jdbc.update("UPDATE personal_job_recommendations SET source_diagnostics=?::jsonb WHERE user_id=? AND fingerprint=?",
+                    write(result.sources()),user,fp);
+                throw new IllegalStateException("stale sources");
+            }
+            var candidates=new LinkedHashMap<String,PublicJobDiscoveryService.PublicJob>();
+            for(String category:categories) {
+                if(category.equals("software")) continue;
+                var focused=discovery.searchCurated(category,place,false,60);
+                if(!focused.stale()) for(var job:focused.jobs()) candidates.putIfAbsent(job.applicationUrl(),job);
+            }
+            for(var job:result.jobs()) candidates.putIfAbsent(job.applicationUrl(),job);
             var unique=new LinkedHashMap<String,Item>();
             var context=matching.context(user);
-            for(var job:result.jobs()) {
+            for(var job:candidates.values()) {
                 if(job.expired() || PublicJobDiscoveryService.schoolOnly(job.title(),job.description())) continue;
                 String title=Objects.toString(job.title(),"").toLowerCase(Locale.ROOT);
                 boolean intern=PublicJobDiscoveryService.internship(job);
@@ -161,10 +173,10 @@ public class PersonalRecommendations {
             for(var item:read(previous,new TypeReference<List<Item>>(){})) previousUrls.add(item.job().applicationUrl());
             long newCount=items.stream().filter(i->!previousUrls.contains(i.job().applicationUrl())).count();
             int updated=jdbc.update("""
-                UPDATE personal_job_recommendations SET status='READY',payload=?::jsonb,categories=?::jsonb,
+                UPDATE personal_job_recommendations SET status='READY',payload=?::jsonb,categories=?::jsonb,source_diagnostics=?::jsonb,
                   completed_at=now(),next_run_at=now()+interval '24 hours',lease_until=NULL,error_code=NULL
                 WHERE user_id=? AND fingerprint=? AND status='RUNNING'
-                """,write(items),write(categories),user,fp);
+                """,write(items),write(categories),write(result.sources()),user,fp);
             if(updated>0) {
                 // At most one summary per UTC day, respecting notification preferences.
                 jdbc.update("""

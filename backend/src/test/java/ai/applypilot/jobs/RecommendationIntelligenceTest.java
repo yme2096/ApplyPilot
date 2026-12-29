@@ -71,4 +71,18 @@ class RecommendationIntelligenceTest {
         assertThat(RecommendationScoring.score(job,match,List.of("software"),List.of("India"),0).components())
             .containsEntry("Required skills (45)",45);
     }
+    @Test void differentVerifiedProfilesRankDifferentRoles() {
+        var matching=new JobMatchService(null,null);
+        var javaProfile=new JobMatchService.MatchContext(null,Set.of("java","spring","boot"),List.of());
+        var pythonProfile=new JobMatchService.MatchContext(null,Set.of("python","django"),List.of());
+        var javaJob=new PublicJobDiscoveryService.PublicJob("Java Backend Engineer","Example","India",
+            "Requirements: Java and Spring Boot.","",List.of(),"https://example.org/java","https://example.org");
+        var pythonJob=new PublicJobDiscoveryService.PublicJob("Python Developer","Example","India",
+            "Requirements: Python and Django.","",List.of(),"https://example.org/python","https://example.org");
+        java.util.function.BiFunction<JobMatchService.MatchContext,PublicJobDiscoveryService.PublicJob,Integer> score=(profile,job)->
+            RecommendationScoring.score(job,matching.calculateMatch(profile,job.title(),job.location(),job.description()),
+                List.of("software"),List.of("India"),0).value();
+        assertThat(score.apply(javaProfile,javaJob)).isGreaterThan(score.apply(javaProfile,pythonJob));
+        assertThat(score.apply(pythonProfile,pythonJob)).isGreaterThan(score.apply(pythonProfile,javaJob));
+    }
 }

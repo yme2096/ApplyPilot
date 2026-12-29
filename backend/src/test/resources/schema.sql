@@ -4,6 +4,31 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Profile evidence tables used by matching in the PostgreSQL migrations.
+CREATE TABLE IF NOT EXISTS skill_records (
+    id UUID DEFAULT RANDOM_UUID() PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id),
+    name VARCHAR(120) NOT NULL, verified BOOLEAN NOT NULL DEFAULT FALSE, evidence TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE(user_id,name)
+);
+CREATE TABLE IF NOT EXISTS projects (
+    id UUID DEFAULT RANDOM_UUID() PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id),
+    name VARCHAR(200) NOT NULL, description TEXT, technologies JSONB NOT NULL DEFAULT '[]',
+    project_url TEXT, start_date VARCHAR(20), end_date VARCHAR(20), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS work_experiences (
+    id UUID DEFAULT RANDOM_UUID() PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id),
+    company VARCHAR(200) NOT NULL, title VARCHAR(200) NOT NULL, description TEXT,
+    start_date VARCHAR(20), end_date VARCHAR(20), internship BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS personal_job_recommendations (
+    user_id UUID PRIMARY KEY REFERENCES users(id), status VARCHAR(20) NOT NULL DEFAULT 'QUEUED',
+    fingerprint CHAR(64) NOT NULL, payload JSONB NOT NULL DEFAULT '[]', categories JSONB NOT NULL DEFAULT '[]',
+    source_diagnostics JSONB NOT NULL DEFAULT '[]', requested_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    started_at TIMESTAMP WITH TIME ZONE, completed_at TIMESTAMP WITH TIME ZONE,
+    next_run_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP, lease_until TIMESTAMP WITH TIME ZONE, error_code VARCHAR(40)
+);
 CREATE TABLE IF NOT EXISTS refresh_tokens (
     id UUID DEFAULT RANDOM_UUID() PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES users(id),

@@ -30,13 +30,15 @@ public class PublicJobDiscoveryService {
     private static final int MAX_BYTES = 12_000_000;
     private static final Pattern EMAIL = Pattern.compile("(?i)\\b[^\\s@]+@[^\\s@]+\\.[^\\s@]+\\b");
     private static final Pattern PHONE = Pattern.compile("(?<!\\w)(?:\\+?\\d[\\d(). -]{7,}\\d)(?!\\w)");
-    private static final Pattern BOARD_SLUG = Pattern.compile("[A-Za-z0-9_-]{1,100}");
+    private static final Pattern BOARD_SLUG = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}");
     private static final Pattern INTERN_TITLE = Pattern.compile("(?i)\\b(?:intern(?:ship)?s?|co[- ]?op)\\b");
     private static final Pattern JAVA = Pattern.compile("(?i)\\bjava\\b");
     private final ObjectMapper mapper;
     private final HttpClient http;
     private final URI source;
     private final Map<String, Cache> cache = new ConcurrentHashMap<>();
+    private final Map<String, Cache> curatedFeeds = new ConcurrentHashMap<>();
+    private final Map<String, Instant> failedUntil = new ConcurrentHashMap<>();
     private record CuratedEntry(Instant cachedAt,SearchResult result) {}
     private final Map<String,CuratedEntry> curatedCache = new LinkedHashMap<>();
     private final Object curatedLock=new Object();
@@ -45,7 +47,7 @@ public class PublicJobDiscoveryService {
     private static final java.util.concurrent.ExecutorService BOARD_READS = Executors.newFixedThreadPool(3, task -> {
         Thread thread=new Thread(task,"public-board-reader"); thread.setDaemon(true); return thread;
     });
-    private static final java.util.concurrent.ExecutorService CLOUD_BOARD_READS = Executors.newSingleThreadExecutor(task -> {
+    private static final java.util.concurrent.ExecutorService CLOUD_BOARD_READS = Executors.newFixedThreadPool(2,task -> {
         Thread thread=new Thread(task,"public-board-reader-cloud"); thread.setDaemon(true); return thread;
     });
     @Autowired(required=false) private ScheduledPublicFeed scheduled;
@@ -57,6 +59,8 @@ public class PublicJobDiscoveryService {
         Instant cutoff = Instant.now().minus(Duration.ofMinutes(15));
         int before = cache.size();
         cache.entrySet().removeIf(entry -> entry.getValue().retrievedAt().isBefore(cutoff));
+        curatedFeeds.entrySet().removeIf(entry -> entry.getValue().retrievedAt().isBefore(Instant.now().minus(Duration.ofHours(24))));
+        failedUntil.entrySet().removeIf(entry -> entry.getValue().isBefore(Instant.now()));
         synchronized(curatedLock) {
             curatedCache.entrySet().removeIf(entry -> entry.getValue().cachedAt().isBefore(cutoff));
         }
@@ -99,7 +103,7 @@ public class PublicJobDiscoveryService {
         List<List<PublicJob>> batches = new ArrayList<>();
         boolean stale = false;
         Instant retrievedAt = null;
-        var reads=Arrays.stream(curatedBoards.split(",")).limit(20).map(board ->
+        var reads=Arrays.stream(curatedBoards.split(",")).limit(32).map(board ->
             CompletableFuture.supplyAsync(() -> {
                 try {
                     return search(internshipsOnly ? "intern" : "*",board.trim(), job -> {
@@ -107,7 +111,7 @@ public class PublicJobDiscoveryService {
                     String details=title + " " + String.join(" ",job.tags()).toLowerCase(Locale.ROOT) + " " +
                         Objects.toString(job.description(),"").toLowerCase(Locale.ROOT);
                     boolean software=title.contains("software") || title.contains("developer") ||
-                        title.matches(".*\\b(?:sde|swe|sdet|backend|frontend|full[- ]?stack)\\b.*") ||
+                        title.matches(".*\\b(?:sde|swe|sdet|backend|frontend|full[- ]?stack|(?:java|python|javascript) engineer)\\b.*") ||
                         (title.matches(".*\\bengineering intern\\b.*") &&
                          details.matches("(?s).*\\b(?:software|programming|python|java|javascript|apis?|backend|full.stack|gen ai)\\b.*"));
                     boolean matches=switch(focus) {
@@ -123,14 +127,19 @@ public class PublicJobDiscoveryService {
                         .filter(p -> !p.isBlank()).anyMatch(p -> locationMatches(job.location(),p));
                     boolean schoolOnly=schoolOnly(title,details);
                     return !schoolOnly && (!internshipsOnly || internship(job)) && matches && cityMatch;
-                    });
+                    },true);
                 } catch (ResponseStatusException unavailable) { return null; }
             }, realCloud?CLOUD_BOARD_READS:BOARD_READS)).toList();
         int successful=0;
         List<List<PublicJob>> staleBatches=new ArrayList<>();
         Instant staleAt=null;
-        for (var read:reads) {
+        var diagnostics=new ArrayList<SourceStatus>();
+        var boards=Arrays.stream(curatedBoards.split(",")).limit(32).map(String::trim).toList();
+        for (int index=0;index<reads.size();index++) {
+            var read=reads.get(index);
             var result=read.join();
+            diagnostics.add(new SourceStatus(boards.get(index),result==null?"UNAVAILABLE":result.stale()?"CACHED":"CHECKED",
+                result==null?null:result.retrievedAt(),result==null?0:result.jobs().size()));
             if(result != null) {
                 if(result.stale()) {
                     staleBatches.add(result.jobs());
@@ -142,13 +151,13 @@ public class PublicJobDiscoveryService {
             }
         }
         if(successful==0 && !staleBatches.isEmpty()) {stale=true;batches.addAll(staleBatches);retrievedAt=staleAt;}
-        else if(successful==0) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Public boards are temporarily unavailable.");
+        else if(successful==0) stale=true;
         var unique=new LinkedHashMap<String,PublicJob>();
         for (int i=0; i<25 && unique.size()<limit; i++)
             for (var batch:batches) if (i<batch.size() && unique.size()<limit) {
-                var job=batch.get(i); unique.putIfAbsent(job.applicationUrl(),job);
+                var job=batch.get(i); unique.putIfAbsent(canonicalJobUrl(job.applicationUrl()),job);
             }
-        return new SearchResult(focus,"Curated public boards","",retrievedAt,stale,List.copyOf(unique.values()));
+        return new SearchResult(focus,"Curated public boards","",retrievedAt,stale,List.copyOf(unique.values()),List.copyOf(diagnostics));
     }
 
     private static final Map<String,List<String>> INDIA_PLACES = Map.ofEntries(
@@ -203,6 +212,9 @@ public class PublicJobDiscoveryService {
     }
 
     public SearchResult search(String rawQuery, String rawBoardUrl, java.util.function.Predicate<PublicJob> filter) {
+        return search(rawQuery,rawBoardUrl,filter,false);
+    }
+    private SearchResult search(String rawQuery,String rawBoardUrl,java.util.function.Predicate<PublicJob> filter,boolean curated) {
         if (scheduled != null && !realCloud && rawBoardUrl != null && !rawBoardUrl.isBlank())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Board imports are disabled in this pilot.");
         String query = rawQuery == null ? "" : rawQuery.trim();
@@ -217,7 +229,7 @@ public class PublicJobDiscoveryService {
         FeedSource feedSource = resolved.kind == FeedKind.SMARTRECRUITERS && internshipQuery
                 ? new FeedSource(URI.create(resolved.apiUrl + "&q=intern"),
                     resolved.name, resolved.sourceUrl, resolved.kind) : resolved;
-        Cache feed = loadFeed(feedSource);
+        Cache feed = loadFeed(feedSource,curated);
         Set<String> terms = new LinkedHashSet<>(Arrays.stream(query.toLowerCase(Locale.ROOT).split("\\s+")).filter(x -> !x.isBlank() && !"*".equals(x)).toList());
         var matches = feed.jobs.stream().filter(job -> {
             String haystack = String.join(" ", job.title(), job.company(), job.location(), job.description(), String.join(" ", job.tags())).toLowerCase(Locale.ROOT);
@@ -261,7 +273,7 @@ public class PublicJobDiscoveryService {
                 String slug = parts.getFirst();
                 if (!BOARD_SLUG.matcher(slug).matches()) throw new IllegalArgumentException();
                 String region = host.equals("jobs.eu.lever.co") ? "eu." : "";
-                return new FeedSource(URI.create("https://api." + region + "lever.co/v0/postings/" + slug + "?mode=json"), "Lever public postings", "https://" + host + "/" + slug, FeedKind.LEVER);
+            return new FeedSource(URI.create("https://api." + region + "lever.co/v0/postings/" + slug + "?mode=json"), "Lever public postings", "https://" + host + "/" + slug, FeedKind.LEVER);
             }
             if(host.equals("jobs.ashbyhq.com") && parts.size()==1 && BOARD_SLUG.matcher(parts.getFirst()).matches()) {
                 String slug=parts.getFirst();
@@ -272,13 +284,16 @@ public class PublicJobDiscoveryService {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a public HTTPS Greenhouse, Lever, Ashby or SmartRecruiters company careers-board URL.");
     }
 
-    private Cache loadFeed(FeedSource source) {
+    private Cache loadFeed(FeedSource source,boolean curated) {
         String cacheKey = source.apiUrl.toString();
-        Cache current = cache.get(cacheKey);
+        Map<String,Cache> store=curated?curatedFeeds:cache;
+        String failureKey=(curated?"curated:":"direct:")+cacheKey;
+        Cache current = store.get(cacheKey);
         if (current != null && current.retrievedAt.plus(Duration.ofMinutes(15)).isAfter(Instant.now())) return current;
         synchronized (FEED_LOCKS[Math.floorMod(cacheKey.hashCode(),FEED_LOCKS.length)]) {
-            current = cache.get(cacheKey);
+            current = store.get(cacheKey);
             if (current != null && current.retrievedAt.plus(Duration.ofMinutes(15)).isAfter(Instant.now())) return current;
+            if(failedUntil.getOrDefault(failureKey,Instant.MIN).isAfter(Instant.now())) return staleOrUnavailable(current);
             if (scheduled != null && source.kind == FeedKind.ARBEITNOW) {
                 try {
                     var snapshot = scheduled.latest();
@@ -286,17 +301,24 @@ public class PublicJobDiscoveryService {
                         var jobs = parseArbeitnow(mapper.readTree(snapshot.json()), source);
                         if (!jobs.isEmpty()) {
                         var loaded = new Cache(snapshot.at(), List.copyOf(jobs),false);
-                            cache.put(cacheKey, loaded);
+                            store.put(cacheKey, loaded);
                             return loaded;
                         }
                     } else if (snapshot != null && current != null) return current;
                 } catch (Exception unavailable) { /* Direct, bounded public-source fallback below. */ }
             }
             try {
-                HttpRequest request = HttpRequest.newBuilder(source.apiUrl).timeout(Duration.ofSeconds(10)).header("Accept", "application/json").GET().build();
-                HttpResponse<java.io.InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+                var builder=HttpRequest.newBuilder(source.apiUrl).timeout(Duration.ofSeconds(10)).header("Accept", "application/json");
+                if(current!=null && !current.etag().isBlank()) builder.header("If-None-Match",current.etag());
+                else if(current!=null && !current.lastModified().isBlank()) builder.header("If-Modified-Since",current.lastModified());
+                HttpRequest request=builder.GET().build();
+                HttpResponse<java.io.InputStream> response = sendBounded(request);
                 byte[] body;
                 try (var input = response.body()) { body = input.readNBytes(MAX_BYTES + 1); }
+                if(response.statusCode()==304 && current!=null) {
+                    var checked=new Cache(Instant.now(),current.jobs(),false,current.etag(),current.lastModified());
+                    store.put(cacheKey,checked);failedUntil.remove(failureKey);return checked;
+                }
                 if (response.statusCode() != 200 || body.length == 0 || body.length > MAX_BYTES) throw new IOException("Public job source returned an invalid response");
                 JsonNode root = mapper.readTree(body);
                 List<PublicJob> jobs = switch (source.kind) {
@@ -319,20 +341,57 @@ public class PublicJobDiscoveryService {
                     }
                     jobs=List.copyOf(pages);
                 }
-                if (jobs.isEmpty() && source.kind != FeedKind.SMARTRECRUITERS)
-                    throw new IOException("Public job source contained no usable listings");
-                Cache loaded = new Cache(Instant.now(), List.copyOf(jobs), false);
-                if (cache.size() >= (realCloud ? 2 : scheduled == null ? 50 : 3) && !cache.containsKey(cacheKey)) {
-                    cache.entrySet().stream().min(Comparator.comparing(entry -> entry.getValue().retrievedAt))
-                            .ifPresent(oldest -> cache.remove(oldest.getKey()));
+                if(curated) jobs=compactPublicFeed(jobs);
+                Cache loaded = new Cache(Instant.now(), List.copyOf(jobs), false,
+                    response.headers().firstValue("ETag").orElse(""),response.headers().firstValue("Last-Modified").orElse(""));
+                int capacity=curated?32:(realCloud?2:scheduled==null?50:3);
+                if (store.size() >= capacity && !store.containsKey(cacheKey)) {
+                    store.entrySet().stream().min(Comparator.comparing(entry -> entry.getValue().retrievedAt))
+                            .ifPresent(oldest -> store.remove(oldest.getKey()));
                 }
-                cache.put(cacheKey, loaded);
+                store.put(cacheKey, loaded);failedUntil.remove(failureKey);
                 return loaded;
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 return staleOrUnavailable(current);
-            } catch (Exception ex) { return staleOrUnavailable(current); }
+            } catch (Exception ex) { failedUntil.put(failureKey,Instant.now().plusSeconds(60));return staleOrUnavailable(current); }
         }
+    }
+
+    /** Retry only transient responses once; never wait on an upstream's long rate-limit window. */
+    private HttpResponse<java.io.InputStream> sendBounded(HttpRequest request) throws IOException,InterruptedException {
+        var response=http.send(request,HttpResponse.BodyHandlers.ofInputStream());
+        if(response.statusCode()!=429 && response.statusCode()!=503) return response;
+        String retry=response.headers().firstValue("Retry-After").orElse("1");
+        int seconds;
+        try { seconds=Integer.parseInt(retry); } catch(NumberFormatException invalid) { return response; }
+        if(seconds<0 || seconds>1) return response;
+        response.body().close();
+        if(seconds>0) Thread.sleep(1000L*seconds);
+        return http.send(request,HttpResponse.BodyHandlers.ofInputStream());
+    }
+
+    /** Cache only bounded public engineering postings, never candidate-specific results. */
+    private List<PublicJob> compactPublicFeed(List<PublicJob> jobs) {
+        return jobs.stream().filter(j->!j.expired() && Objects.toString(j.title(),"").toLowerCase(Locale.ROOT)
+                .matches(".*\\b(?:software|developer|backend|frontend|full[- ]?stack|sde|swe|sdet|cloud|systems|(?:java|python|javascript) engineer|engineering intern)\\b.*"))
+            .sorted(Comparator.comparing((PublicJob j)->!locationMatches(j.location(),"india")))
+            .limit(realCloud?60:150).map(j->new PublicJob(j.title(),j.company(),j.location(),bounded(j.description(),12000),
+                j.postedAt(),j.tags(),j.applicationUrl(),j.sourceUrl(),j.deadlineAt(),j.salary())).toList();
+    }
+
+    /** Ignore tracking parameters while retaining identifiers required by the posting URL. */
+    static String canonicalJobUrl(String raw) {
+        try {
+            URI uri=URI.create(raw).normalize();
+            String query=Objects.toString(uri.getRawQuery(),"");
+            String kept=Arrays.stream(query.split("&")).filter(p->!p.isBlank())
+                .filter(p->!p.toLowerCase(Locale.ROOT).matches("(?:utm_[^=]*|source|ref|referrer)=.*"))
+                .collect(java.util.stream.Collectors.joining("&"));
+            String path=Objects.toString(uri.getRawPath(),"").replaceAll("/+$","");
+            return uri.getScheme().toLowerCase(Locale.ROOT)+"://"+uri.getHost().toLowerCase(Locale.ROOT)+
+                (uri.getPort()<0?"":":"+uri.getPort())+path+(kept.isEmpty()?"":"?"+kept);
+        } catch(RuntimeException invalid) { return Objects.toString(raw,""); }
     }
 
     private List<PublicJob> parseArbeitnow(JsonNode root, FeedSource source) throws IOException {
@@ -474,7 +533,14 @@ public class PublicJobDiscoveryService {
         throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Public job search is temporarily unavailable. Try again later or import a public job URL.");
     }
 
-    private boolean isHttps(String raw) { try { URI uri = URI.create(raw); return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null; } catch (IllegalArgumentException ex) { return false; } }
+    private boolean isHttps(String raw) {
+        try {
+            URI uri=URI.create(raw);String host=uri.getHost();
+            return "https".equalsIgnoreCase(uri.getScheme()) && host!=null && host.contains(".") &&
+                !host.matches("(?i)(?:[0-9.]+|.*\\.(?:localhost|local|internal|test|invalid))") &&
+                uri.getUserInfo()==null && (uri.getPort()==-1 || uri.getPort()==443);
+        } catch(IllegalArgumentException ex) { return false; }
+    }
     private String text(JsonNode node, String key) { JsonNode value=node.path(key); return value.isTextual() ? value.asText() : ""; }
     private String bounded(String value,int max) { String normalized=value==null?"":value.trim(); return normalized.length()<=max?normalized:normalized.substring(0,max); }
     private String plainText(String value) { return bounded(structuredText(value),12000); }
@@ -515,7 +581,7 @@ public class PublicJobDiscoveryService {
     private String boardIdentifier(FeedSource source) {
         try {
             String path=URI.create(source.sourceUrl()).getPath();
-            return path.matches("/[A-Za-z0-9_-]{1,100}/?") ? path.split("/")[1] : "";
+            return path.matches("/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}/?") ? path.split("/")[1] : "";
         } catch (RuntimeException invalid) { return ""; }
     }
     private String firstNonBlank(String a,String b) { return a==null||a.isBlank()?b:a; }
@@ -529,8 +595,15 @@ public class PublicJobDiscoveryService {
         }
         public boolean expired() { return deadlineAt != null && !deadlineAt.isAfter(Instant.now()); }
     }
-    public record SearchResult(String query,String source,String sourceUrl,Instant retrievedAt,boolean stale,List<PublicJob> jobs) {}
+    public record SourceStatus(String board,String status,Instant checkedAt,int matchingSampleCount) {}
+    public record SearchResult(String query,String source,String sourceUrl,Instant retrievedAt,boolean stale,List<PublicJob> jobs,List<SourceStatus> sources) {
+        public SearchResult(String query,String source,String sourceUrl,Instant retrievedAt,boolean stale,List<PublicJob> jobs) {
+            this(query,source,sourceUrl,retrievedAt,stale,jobs,List.of());
+        }
+    }
     enum FeedKind { ARBEITNOW, GREENHOUSE, LEVER, SMARTRECRUITERS, ASHBY }
     record FeedSource(URI apiUrl,String name,String sourceUrl,FeedKind kind) {}
-    private record Cache(Instant retrievedAt,List<PublicJob> jobs,boolean stale) {}
+    private record Cache(Instant retrievedAt,List<PublicJob> jobs,boolean stale,String etag,String lastModified) {
+        Cache(Instant at,List<PublicJob> jobs,boolean stale){this(at,jobs,stale,"","");}
+    }
 }

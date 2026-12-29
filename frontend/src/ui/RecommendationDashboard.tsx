@@ -5,7 +5,8 @@ import AccessibleDialog from './AccessibleDialog';
 type Job={title:string;company:string;location:string;description:string;applicationUrl:string;sourceUrl:string;postedAt?:string;tags:string[];deadlineAt?:string;salary?:string};
 type Match={matchingRequirements:string[];missingRequirements:string[];partialMatches:string[];eligibilityStatus:string;eligibilityReasons:string[];score:number};
 type Item={job:Job;match:Match;score:{value:number;components:Record<string,number>;explanations:string[]};eligibility:string;verifiedAt?:string};
-type View={status:string;categories:string[];items:Item[];completedAt?:string;nextRunAt?:string;error?:string};
+type Source={board:string;status:string;checkedAt?:string;matchingSampleCount:number};
+type View={status:string;categories:string[];items:Item[];completedAt?:string;nextRunAt?:string;error?:string;sources?:Source[]};
 const label=(s:string)=>s.replaceAll('_',' ').toLowerCase().replace(/^./,c=>c.toUpperCase());
 const date=(s?:string)=>s&&!Number.isNaN(Date.parse(s))?new Date(s).toLocaleDateString(): 'Unavailable';
 const roles=['software','java','java-backend','backend','full-stack','cloud','systems'];
@@ -39,7 +40,12 @@ export default function RecommendationDashboard({explore=false,onNavigate}:{expl
     void api.get('/jobs').then(r=>setSaved(new Set((r.data??[]).map((j:any)=>j.jobUrl).filter(Boolean)))).catch(()=>{});
   },[explore]);
   useEffect(()=>{if(explore||!view||!['QUEUED','RUNNING'].includes(view.status))return;
-    const timer=setInterval(()=>void load(),5000);return()=>clearInterval(timer);},[explore,view?.status]);
+    const started=Date.now();let pending=false;
+    const timer=setInterval(()=>{
+      if(Date.now()-started>180000){clearInterval(timer);setView(v=>v?{...v,status:'FAILED'}:v);
+        setError('The refresh is taking longer than expected. Previous results remain available. Try refreshing again.');return;}
+      if(!pending){pending=true;void load().finally(()=>{pending=false;});}
+    },5000);return()=>clearInterval(timer);},[explore,view?.status]);
   const refresh=async()=>{setBusy(true);setError('');try{const {data}=await api.post<View>('/recommendations/refresh');
     setView(data);setItems(data.items??[]);setNotice('Refresh requested. Recent results remain visible while sources are checked.');
   }catch{setError('Could not request a refresh.');}finally{setBusy(false);}};
@@ -87,7 +93,10 @@ export default function RecommendationDashboard({explore=false,onNavigate}:{expl
       <b>{view?.status==='RUNNING'||view?.status==='QUEUED'?'Checking public boards':view?.status==='FAILED'?'Refresh needs attention':'Recommendation status'}</b>
       <span>Last successful check: {date(view?.completedAt)} · Next eligible refresh: {date(view?.nextRunAt)}</span>
       {!!view?.categories?.length&&<span>Suggested categories · {view.categories.map(label).join(', ')}</span>}
-      {view?.status==='FAILED'&&<span>Sources were unavailable. Previous results, if any, are retained.</span>}
+      {!!view?.sources?.length&&<details><summary>Public source checks · {view.sources.filter(s=>s.status==='CHECKED').length}/{view.sources.length} available</summary>
+        {view.sources.map(s=><p key={s.board}>{s.board} · {label(s.status)} · {s.matchingSampleCount} matching sample listings · {date(s.checkedAt)}</p>)}
+      </details>}
+      {view?.status==='FAILED'&&<span>Refresh did not complete. Previous results, if any, are retained.</span>}
     </div>}
     {explore&&<form className="product-filters" onSubmit={search}>
       <label>Role<select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(r=><option key={r} value={r}>{label(r)}</option>)}</select></label>

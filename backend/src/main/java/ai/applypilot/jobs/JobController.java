@@ -143,7 +143,7 @@ public class JobController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid graduation year.");
         if(request.graduationYear()!=null) {
             var filtered=result.jobs().stream().filter(j->!JobMatchService.excludesGraduationYear(j.title(),j.description(),request.graduationYear())).toList();
-            result=new PublicJobDiscoveryService.SearchResult(result.query(),result.source(),result.sourceUrl(),result.retrievedAt(),result.stale(),filtered);
+              result=new PublicJobDiscoveryService.SearchResult(result.query(),result.source(),result.sourceUrl(),result.retrievedAt(),result.stale(),filtered,result.sources());
         }
         var matches=new LinkedHashMap<String,JobMatchService.MatchResult>();
         var context=matchService.context(owner(auth));

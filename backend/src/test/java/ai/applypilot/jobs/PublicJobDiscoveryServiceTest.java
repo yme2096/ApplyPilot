@@ -14,6 +14,25 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PublicJobDiscoveryServiceTest {
+    @Test void deduplicatesTrackingLinksWithoutDroppingPostingIdentifiers() {
+        assertEquals("https://jobs.example.org/apply?job=42",PublicJobDiscoveryService.canonicalJobUrl(
+            "https://JOBS.example.org/apply/?job=42&utm_source=feed#section"));
+        assertNotEquals(PublicJobDiscoveryService.canonicalJobUrl("https://jobs.example.org/apply?job=42"),
+            PublicJobDiscoveryService.canonicalJobUrl("https://jobs.example.org/apply?job=43"));
+    }
+    @Test void acceptsDottedAshbyBoardAndRejectsPrivateApplicationHosts() throws Exception {
+        var discovery=serviceWithoutServer();
+        var source=discovery.resolveBoard("https://jobs.ashbyhq.com/Abnormal.ai");
+        assertEquals("https://api.ashbyhq.com/posting-api/job-board/Abnormal.ai?includeCompensation=true",source.apiUrl().toString());
+        var root=new ObjectMapper().readTree("""
+          {"jobs":[{"title":"Software Engineer","isListed":true,"jobUrl":"https://jobs.ashbyhq.com/Abnormal.ai/abc","location":"Bengaluru"},
+                    {"title":"Private","isListed":true,"jobUrl":"https://127.0.0.1/private"},
+                    {"title":"Unlisted","isListed":false,"jobUrl":"https://jobs.ashbyhq.com/Abnormal.ai/hidden"}]}
+          """);
+        var jobs=discovery.parseAshby(root,source);
+        assertEquals(1,jobs.size());
+        assertEquals("Abnormal.ai",jobs.getFirst().company());
+    }
     @Test void ashbyOnlyIncludesListedOfficialLinksAndExplicitCompensation() throws Exception {
         var mapper=new ObjectMapper();
         var service=serviceWithoutServer();
@@ -69,7 +88,7 @@ class PublicJobDiscoveryServiceTest {
 
     @Test void acceptsCurrentLargeFeedButStillRejectsResponsesAboveHardLimit() throws Exception {
         AtomicInteger calls = new AtomicInteger();
-        String listing = "{\"data\":[{\"title\":\"Java Engineer\",\"url\":\"https://jobs.example.test/1\"}]}";
+        String listing = "{\"data\":[{\"title\":\"Java Engineer\",\"url\":\"https://jobs.example.org/1\"}]}";
         start(listing + " ".repeat(2_000_001), calls);
         assertEquals(1, service().search("Java").jobs().size());
 
@@ -171,9 +190,9 @@ class PublicJobDiscoveryServiceTest {
 
     @Test void publicSearchMatchesJobTypeAndSkillBoundaries() throws Exception {
         start("""
-          {"data":[{"title":"Java Intern","location":"Bengaluru","url":"https://example.test/first"},
-                   {"title":"JavaScript Internship","location":"Bangalore","url":"https://example.test/second"},
-                   {"title":"Internal Java Engineer","location":"Bengaluru","url":"https://example.test/third"}]}
+          {"data":[{"title":"Java Intern","location":"Bengaluru","url":"https://example.org/first"},
+                   {"title":"JavaScript Internship","location":"Bangalore","url":"https://example.org/second"},
+                   {"title":"Internal Java Engineer","location":"Bengaluru","url":"https://example.org/third"}]}
           """,new AtomicInteger());
         var result=service().search("Java internship Bangalore");
         assertEquals(1,result.jobs().size());
