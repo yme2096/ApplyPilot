@@ -805,7 +805,7 @@ public class ConversationController {
                 return new ToolResult("get_candidate_profile", data, rows.isEmpty() ? "I found no saved profile details yet." : "Here are the profile details saved in your account.");
             }
             if (RESUMES.matcher(content).find()) {
-                List<Map<String,Object>> rows = jdbc.queryForList("SELECT id,original_filename AS filename,content_type,size_bytes AS size,created_at FROM resumes WHERE user_id=? ORDER BY created_at DESC LIMIT 50", user);
+                List<Map<String,Object>> rows = jdbc.queryForList("SELECT id,original_filename AS filename,content_type,size_bytes AS size,created_at FROM resumes WHERE user_id=? AND archived_at IS NULL ORDER BY created_at DESC LIMIT 50", user);
                 return new ToolResult("list_resumes", rows, rows.isEmpty() ? "There are no resumes in your Resume Vault yet." : "I found these resumes in your Resume Vault.");
             }
             if (APPLICATIONS.matcher(content).find()) {
@@ -827,12 +827,12 @@ public class ConversationController {
         UUID resumeId = null;
         if (requestedId.find()) {
             UUID candidateId = UUID.fromString(requestedId.group());
-            resumeId = jdbc.query("SELECT id FROM resumes WHERE id=? AND user_id=?", rs -> rs.next() ? rs.getObject(1, UUID.class) : null, candidateId, user);
+            resumeId = jdbc.query("SELECT id FROM resumes WHERE id=? AND user_id=? AND archived_at IS NULL", rs -> rs.next() ? rs.getObject(1, UUID.class) : null, candidateId, user);
             if (resumeId == null) return new ToolResult(null, List.of(), "That resume is not available in this account. No file was accessed.");
         } else {
-            List<UUID> owned = jdbc.query("SELECT id FROM resumes WHERE user_id=? ORDER BY created_at DESC LIMIT 2", (rs, row) -> rs.getObject(1, UUID.class), user);
+            List<UUID> owned = jdbc.query("SELECT id FROM resumes WHERE user_id=? AND archived_at IS NULL ORDER BY created_at DESC LIMIT 2", (rs, row) -> rs.getObject(1, UUID.class), user);
             if (owned.isEmpty()) return new ToolResult("get_resume_versions", List.of(), "There are no saved resume versions in this account.");
-            if (owned.size() > 1) return new ToolResult("list_resumes", jdbc.queryForList("SELECT id,original_filename AS filename,created_at FROM resumes WHERE user_id=? ORDER BY created_at DESC LIMIT 50", user), "Choose the resume you want to inspect by its ID; no file was changed.");
+            if (owned.size() > 1) return new ToolResult("list_resumes", jdbc.queryForList("SELECT id,original_filename AS filename,created_at FROM resumes WHERE user_id=? AND archived_at IS NULL ORDER BY created_at DESC LIMIT 50", user), "Choose the resume you want to inspect by its ID; no file was changed.");
             resumeId = owned.getFirst();
         }
         return resumeVersions(user, mapper.createObjectNode().put("resume_id", resumeId.toString()));

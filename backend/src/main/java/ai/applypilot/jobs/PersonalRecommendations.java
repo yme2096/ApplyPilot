@@ -42,7 +42,7 @@ public class PersonalRecommendations {
         var skills=jdbc.queryForList("SELECT name FROM skill_records WHERE user_id=? AND verified=true ORDER BY lower(name)",String.class,user);
         String resume=jdbc.query("""
                 SELECT r.id::text || ':' || coalesce((SELECT max(version_number) FROM resume_versions v WHERE v.resume_id=r.id),1)
-                FROM resumes r WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 1
+                FROM resumes r WHERE r.user_id=? AND r.archived_at IS NULL ORDER BY r.created_at DESC LIMIT 1
                 """,
                 rs->rs.next()?rs.getString(1):"",user);
         return new Inputs(skills,p==null||p.preferredRoles()==null?List.of():p.preferredRoles(),
@@ -105,7 +105,7 @@ public class PersonalRecommendations {
         // Include existing accounts with resumes when this feature is first deployed.
         var uninitialized=jdbc.queryForList("""
             SELECT DISTINCT r.user_id FROM resumes r
-            WHERE NOT EXISTS(SELECT 1 FROM personal_job_recommendations p WHERE p.user_id=r.user_id)
+            WHERE r.archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM personal_job_recommendations p WHERE p.user_id=r.user_id)
               AND NOT EXISTS(SELECT 1 FROM recruiter_guest_sessions g WHERE g.user_id=r.user_id)
             ORDER BY r.user_id LIMIT 5
             """,UUID.class);
