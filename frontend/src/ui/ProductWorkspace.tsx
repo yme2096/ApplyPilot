@@ -54,7 +54,7 @@ export default function ProductWorkspace({onSignout,guest=false}:{onSignout:()=>
           {stats&&<div className="product-stats">{[['Saved jobs',stats.saved,'Saved Jobs'],['Applications',stats.applications,'Applications'],['Resumes',stats.resumes,'Resume Vault']].map(([name,count,dest])=>
             <button key={String(name)} onClick={()=>navigate(String(dest))}><strong>{count}</strong><span>{name}</span></button>)}</div>}
           {statsError&&<p role="alert">Workspace counts are temporarily unavailable.</p>}
-          <RecommendationDashboard onNavigate={navigate}/>
+          <RecommendationDashboard embedded onNavigate={navigate}/>
         </>}
         {page==='Recommended Jobs'&&<RecommendationDashboard onNavigate={navigate}/>}
         {page==='Explore Jobs'&&<RecommendationDashboard explore onNavigate={navigate}/>}
@@ -62,11 +62,16 @@ export default function ProductWorkspace({onSignout,guest=false}:{onSignout:()=>
         {page==='Resume Vault'&&<ResumeAnalyzer vault guest={guest} targetJob={targetJob}/>}
         {page==='Saved Jobs'&&<><h1>Saved Jobs</h1><SavedJobs onPrepareBundle={()=>{setTab('bundles');navigate('Applications');}}
           onTailorJob={job=>{setTargetJob(job);setPage('Resume Vault');setMobile(false);}}/></>}
-        {page==='Applications'&&<><div className="product-tabs"><button className="button outline" onClick={()=>setTab('tracking')}>Application tracking</button>
-          <button className="button outline" onClick={()=>setTab('bundles')}>Preparation bundles</button></div>
+        {page==='Applications'&&<><h1>Applications</h1><div className="product-tabs"><button className={'button '+(tab==='tracking'?'dark':'outline')} aria-pressed={tab==='tracking'} onClick={()=>setTab('tracking')}>Application tracking</button>
+          <button className={'button '+(tab==='bundles'?'dark':'outline')} aria-pressed={tab==='bundles'} onClick={()=>setTab('bundles')}>Preparation bundles</button></div>
           {tab==='tracking'?<ApplicationsDashboard guest={guest}/>:<ApplicationBundles/>}</>}
         {page==='AI Assistant'&&<div className="chat-only-shell chat-embed"><ChatWorkspace/></div>}
-        {page==='Settings'&&<><h1>Settings</h1><DiscoveryDiagnostics/><ProfileRecords/><CertificationVault/><DeleteAccount onDeleted={onSignout}/></>}
+        {page==='Settings'&&<><h1>Settings</h1><div className="settings-sections">
+          <details><summary>Profile records</summary><ProfileRecords/></details>
+          <details><summary>Certifications</summary><CertificationVault/></details>
+          <details><summary>Service information</summary><DiscoveryDiagnostics/></details>
+          <details><summary>Account management</summary><DeleteAccount onDeleted={onSignout}/></details>
+        </div></>}
       </main>
     </div>
   </div>;

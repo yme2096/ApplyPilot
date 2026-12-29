@@ -236,9 +236,9 @@ export default function SavedJobs({
     <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <div className="eyebrow">JOB DISCOVERY & INGESTION</div>
-          <h2>Opportunity Pipeline</h2>
-          <p>Import public job postings, evaluate verified skill alignment, and assemble application bundles.</p>
+
+          <h2>Saved opportunities</h2>
+
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button className="button outline" onClick={() => { setShowImportForm(!showImportForm); setShowAddForm(false); }}>

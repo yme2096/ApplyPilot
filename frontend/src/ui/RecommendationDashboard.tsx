@@ -15,7 +15,7 @@ function kind(j:Job){const text=[j.title,...j.tags].join(' ');return /\bintern(?
 function arrangement(j:Job){const t=j.location+' '+j.tags.join(' ');return /hybrid/i.test(t)?'Hybrid':/remote/i.test(t)?'Remote':/on.?site/i.test(t)?'On-site':'Unspecified';}
 function level(j:Job){return /\b(senior|staff|principal|lead|director)\b/i.test(j.title)?'Experienced':/\b(intern|internship|entry|graduate|junior|fresher)\b/i.test(j.title)?'Entry-level':'Unspecified';}
 
-export default function RecommendationDashboard({explore=false,onNavigate}:{explore?:boolean;onNavigate?:(page:string)=>void}) {
+export default function RecommendationDashboard({explore=false,embedded=false,onNavigate}:{explore?:boolean;embedded?:boolean;onNavigate?:(page:string)=>void}) {
   const [view,setView]=useState<View|null>(null);
   const [items,setItems]=useState<Item[]>([]);
   const [error,setError]=useState(''); const [notice,setNotice]=useState('');
@@ -86,7 +86,7 @@ export default function RecommendationDashboard({explore=false,onNavigate}:{expl
     finally{setBusy(false);}};
   return <section className="recommendations">
     <header className="product-heading"><div>
-      <h1>{explore?'Explore jobs':'Your recommendations'}</h1></div>
+      {embedded?<h2>Recommended jobs</h2>:<h1>{explore?'Explore jobs':'Your recommendations'}</h1>}</div>
       {!explore&&<button className="button dark" onClick={()=>void refresh()} disabled={busy||view?.status==='RUNNING'||view?.status==='QUEUED'}>Refresh recommendations</button>}</header>
     {!explore&&<div className="recommendation-status" role="status">
       {view?.status==='RUNNING'||view?.status==='QUEUED'?'Updating recommendations…':

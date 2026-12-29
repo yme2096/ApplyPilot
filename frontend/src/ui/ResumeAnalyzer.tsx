@@ -5,10 +5,10 @@ import ResumeVault from './ResumeVault';
 type Review={id:string;version:number;text:string;data:Record<string,any>;evidence:unknown[]};
 export default function ResumeAnalyzer({vault=false,guest=false,targetJob}:{vault?:boolean;guest?:boolean;targetJob?:{title:string;company:string|null;description:string|null}|null}) {
   const [resumes,setResumes]=useState<any[]>([]); const [review,setReview]=useState<Review|null>(null);
-  const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);const [message,setMessage]=useState('');const [error,setError]=useState('');
   const [confirmed,setConfirmed]=useState<string[]>([]);const [year,setYear]=useState('');
   const load=async()=>{const {data}=await api.get('/resumes');setResumes(data);};
-  useEffect(()=>{void load().catch(()=>setError('Resume Vault could not be loaded.'));},[]);
+  useEffect(()=>{void load().catch(()=>setError('Resume Vault could not be loaded.')).finally(()=>setLoading(false));},[]);
   const open=async(id:string)=>{setBusy(true);setError('');setConfirmed([]);setYear('');
     try{const {data}=await api.get(`/resumes/${id}/versions`);const v=data[0];
       if(!v)throw new Error();setReview({id,version:v.version,text:v.extractedText??'',data:v.structuredData??{},evidence:v.evidence??[]});
@@ -16,7 +16,7 @@ export default function ResumeAnalyzer({vault=false,guest=false,targetJob}:{vaul
   const upload=async(file?:File)=>{if(!file)return;if(!/\.(pdf|docx)$/i.test(file.name)||file.size>8*1024*1024){setError('Choose a PDF or DOCX up to 8 MB.');return;}
     setBusy(true);setError('');setMessage('Uploading and analyzing privately…');
     try{const form=new FormData();form.append('file',file);const {data}=await api.post('/resumes',form);
-      await load();await open(data.id);setMessage('Original saved. Recommendations are being refreshed. Review extracted information before confirming it.');
+      await load();if(!vault)await open(data.id);setMessage(vault?'Resume uploaded.':'Original saved. Review extracted information before confirming it.');
     }catch(e:any){setMessage('');setError(e.response?.data?.message??'Upload could not be completed. Check the vault before retrying.');}finally{setBusy(false);}};
   const confirmSkill=async(skill:string)=>{if(!review)return;setError('');try{
     const {data}=await api.get('/profile/records/skills');const existing=data.find((s:any)=>s.name.toLowerCase()===skill.toLowerCase());
@@ -34,7 +34,8 @@ export default function ResumeAnalyzer({vault=false,guest=false,targetJob}:{vaul
     setMessage('Graduation year confirmed in your profile.');setYear('');
   }catch{setError('Could not update graduation year.');}};
   if(vault)return <><div className="vault-upload">{!guest&&<label className="button outline">Upload resume<input type="file" accept=".pdf,.docx" disabled={busy} onChange={e=>{void upload(e.target.files?.[0]);e.currentTarget.value='';}}/></label>}</div>
-    {error&&<p role="alert">{error}</p>}<ResumeVault resumes={resumes} guest={guest} reload={load} targetJob={targetJob}/></>;
+    {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}{(loading||busy)&&<p role="status">{loading?'Loading resumes…':'Uploading resume…'}</p>}
+    {!loading&&<ResumeVault resumes={resumes} guest={guest} reload={load} targetJob={targetJob}/>}</>;
   return <section className="product-section"><header className="product-heading"><div>
     <h1>Resume Analyzer</h1></div></header>
     {guest?<p>Fictional sample resume · uploads and profile changes are disabled in the demo.</p>:

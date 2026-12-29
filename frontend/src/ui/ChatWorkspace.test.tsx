@@ -603,7 +603,9 @@ describe('chat workspace', () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const user = userEvent.setup(); render(<ChatWorkspace/>);
     expect(await screen.findByText('Synthetic Role · Example Co')).toBeTruthy();
-    expect(screen.getByText('Recorded resume resume-exact · version 4')).toBeTruthy();
+    expect(screen.getByText('Recorded resume · version 4')).toBeTruthy();
+    await user.click(screen.getByText('Confirmed application details'));
+    expect(screen.getByText('Synthetic answer')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Download recorded resume' }));
     expect(get).toHaveBeenCalledWith('/resumes/resume-exact/versions/4/download', { responseType: 'blob' });
   });

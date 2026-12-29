@@ -178,3 +178,24 @@
 .vault-editor textarea {width:100%;resize:vertical;line-height:1.55}
 .document-preview {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;max-width:800px;margin:auto;width:100%;padding:clamp(18px,4vw,36px);border:1px solid var(--p-line);border-radius:8px;max-height:65vh;overflow:auto}
 @media(max-width:600px){.vault-row {align-items:flex-start;flex-direction:column}.vault-actions .button{padding:0 9px}}
+
+/* Shared, quiet surfaces for the signed-in workspace */
+.product-shell .eyebrow {display:none}
+.product-shell .product-eyebrow {text-transform:none;letter-spacing:0;font-size:13px;font-weight:550;color:var(--p-muted)}
+.product-shell .card,.product-shell .cert-panel,.product-shell .records-menu,.product-shell .records-main {
+  background:var(--p-surface);color:var(--p-text);border:1px solid var(--p-line);border-radius:10px;box-shadow:none
+}
+.product-shell .card h2,.product-shell .card h3,.product-shell .cert-panel h3 {letter-spacing:-.025em}
+.product-shell .card p,.product-shell .records-menu p,.product-shell .cert-head p {color:var(--p-muted)}
+.product-shell .phase4-page .stat {background:var(--p-surface);border:1px solid var(--p-line);border-radius:10px;box-shadow:none}
+.product-shell .phase4-page .stat small {display:none}
+.product-shell .settings-sections {display:grid;gap:10px}
+.product-shell .settings-sections > details {border:1px solid var(--p-line);border-radius:10px;background:var(--p-surface);padding:14px 16px}
+.product-shell .settings-sections > details > summary {cursor:pointer;font-weight:600}
+.product-shell .settings-sections > details[open] > summary {margin-bottom:16px}
+.product-shell .vault-certifications {display:grid;gap:8px;border:1px solid var(--p-line);border-radius:8px;margin-top:8px}
+.product-shell .vault-certifications label {display:flex;align-items:center;gap:8px}
+.product-shell .vault-certifications input {width:auto}
+.product-shell .vault-editor summary {cursor:pointer}
+.product-shell .product-tabs {display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.product-shell .chat-inline-panel .vault-clean h1 {font-size:20px}
