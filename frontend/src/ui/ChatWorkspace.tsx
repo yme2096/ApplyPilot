@@ -2,6 +2,7 @@ import { agentChatAction, type AgentChatAction } from './agentCommands';
 import { interpretSearch, type SearchContext } from './conversationSearch';
 import { profileStatement } from './profileStatements';
 import { conversationIntent } from './conversationIntent';
+import { compareJobMatches, verifiedOverlaps } from './jobRanking';
 import JobResults from './JobResults';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, streamChat } from '../api';
@@ -616,13 +617,12 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
     if(intent==='compare') {
       const ranked=discoveryResults.map(job=>({job,match:jobMatchResults[job.applicationUrl]}))
         .filter(row=>row.match && row.match.eligibilityStatus!=='NOT_ELIGIBLE')
-        .sort((a,b)=>Number(b.match.eligibilityStatus==='ELIGIBLE')-Number(a.match.eligibilityStatus==='ELIGIBLE') ||
-          Number(b.match.score??0)-Number(a.match.score??0));
+        .sort((a,b)=>compareJobMatches(a.match,b.match));
       if(!ranked.length) {reply('There are no current search results to compare. Find internships first, then I can compare their verified requirements.');return;}
       const top=ranked.slice(0,3);
       reply('Closest matches from this search, using recorded skills and the available requirements:\n\n'+
         top.map(({job,match},i)=>`${i+1}. **${job.company||'Company unavailable'} · ${job.title}** — ${match.eligibilityStatus??'UNKNOWN'}. `+
-          `Verified overlaps: ${[...(match.matchingRequirements??[]),...(match.partialMatches??[])].join(', ')||'none identified'}. `+
+          `Verified overlaps: ${verifiedOverlaps(match).join(', ')||'none identified'}. `+
           `Missing: ${(match.missingRequirements??[]).join(', ')||'none identified'}.`).join('\n')+
         '\n\nA higher match score does not confirm eligibility. Review each card for unresolved conditions.');
       if(top.length===1) {setSelectedPublicJob(top[0].job);setSelectedMatchKey(top[0].job.applicationUrl);}
@@ -804,9 +804,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         const uncertain = listings.filter((job:any) => !data.matches?.[job.applicationUrl]?.eligibilityStatus || data.matches[job.applicationUrl].eligibilityStatus === 'UNKNOWN');
         const shown = search.suitable ? [...confirmed, ...uncertain].sort((a:any,b:any) => {
           const ma=data.matches?.[a.applicationUrl], mb=data.matches?.[b.applicationUrl];
-          if(ma?.eligibilityStatus==='ELIGIBLE' && mb?.eligibilityStatus!=='ELIGIBLE') return -1;
-          if(mb?.eligibilityStatus==='ELIGIBLE' && ma?.eligibilityStatus!=='ELIGIBLE') return 1;
-          return Number(mb?.score??0)-Number(ma?.score??0);
+          return compareJobMatches(ma,mb);
         }) : listings;
         setSelectedPublicJob(shown.length===1 ? shown[0] : null);
         setSelectedMatchKey(shown.length===1 ? shown[0].applicationUrl : '');

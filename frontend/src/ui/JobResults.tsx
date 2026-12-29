@@ -1,5 +1,6 @@
 import { ArrowUpRight, ChevronDown, MapPin, FileText } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { compareJobMatches } from './jobRanking';
 
 type Props = {
   jobs:any[]; matches:Record<string,any>; source:{name:string;url:string;retrievedAt:string;stale:boolean};
@@ -12,7 +13,7 @@ export default function JobResults({jobs,matches,source,onAnalyze,onTailor,onBun
   const [page,setPage]=useState(0);
   const rows=useMemo(()=>[...jobs].sort((a,b)=>sort==='recent'
     ? (Date.parse(b.postedAt??'')||0)-(Date.parse(a.postedAt??'')||0)
-    : (Number(matches[b.applicationUrl]?.score??0)-Number(matches[a.applicationUrl]?.score??0))),[jobs,matches,sort]);
+    : compareJobMatches(matches[a.applicationUrl],matches[b.applicationUrl])),[jobs,matches,sort]);
   return <section className="chat-job-results" aria-label="Public job search results">
     <div className="job-results-heading"><span>{jobs.length} {jobs.length===1?'opportunity':'opportunities'}</span>
       {jobs.length>1 && <label>Sort <select value={sort} onChange={e=>{setSort(e.target.value);setPage(0);}}>
