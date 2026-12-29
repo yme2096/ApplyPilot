@@ -14,6 +14,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PublicJobDiscoveryServiceTest {
+    @Test void excludesSchoolOnlyInternshipsWithoutExcludingUniversityRoles() {
+        assertTrue(PublicJobDiscoveryService.schoolOnly("High School Internship, Software Engineering",""));
+        assertTrue(PublicJobDiscoveryService.schoolOnly("Software Intern","Applicants must be high school students."));
+        assertFalse(PublicJobDiscoveryService.schoolOnly("Software Engineering Intern","Currently enrolled at a university."));
+    }
     private HttpServer server;
 
     @AfterEach void stopServer() { if (server != null) server.stop(0); }

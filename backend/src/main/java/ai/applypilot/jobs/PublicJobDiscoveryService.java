@@ -91,7 +91,7 @@ public class PublicJobDiscoveryService {
                     };
                     boolean cityMatch=place.isBlank() || Arrays.stream(place.split(",")).map(String::trim)
                         .filter(p -> !p.isBlank()).anyMatch(p -> locationMatches(job.location(),p));
-                    boolean schoolOnly=details.matches("(?s).*\\b(?:high school|secondary school) (?:students?|interns?|pupils?)\\b.*");
+                    boolean schoolOnly=schoolOnly(title,details);
                     return !schoolOnly && (!internshipsOnly || internship(job)) && matches && cityMatch;
                     });
                 } catch (ResponseStatusException unavailable) { return null; }
@@ -140,6 +140,11 @@ public class PublicJobDiscoveryService {
     public static boolean internship(PublicJob job) {
         return INTERN_TITLE.matcher(Objects.toString(job.title(),"")).find()
             || job.tags().stream().anyMatch(tag -> INTERN_TITLE.matcher(tag).matches());
+    }
+    static boolean schoolOnly(String title,String details) {
+        return Objects.toString(title,"").toLowerCase(Locale.ROOT).matches("(?s).*\\b(?:high|secondary) school\\b.*") ||
+            Objects.toString(details,"").toLowerCase(Locale.ROOT).matches(
+                "(?s).*\\b(?:high school|secondary school) (?:students?|interns?|pupils?)\\b.*");
     }
 
     @Autowired
