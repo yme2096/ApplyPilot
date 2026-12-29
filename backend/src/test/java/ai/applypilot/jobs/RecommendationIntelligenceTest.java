@@ -28,6 +28,8 @@ class RecommendationIntelligenceTest {
         assertThat(ExperienceEvidence.requiredMonths("6–9 years of overall software development experience. 2+ years of relevant experience.")) .isEqualTo(72);
         assertThat(PersonalRecommendations.tooSenior("Dialogflow CX Developer","Experience: 6–9 Years",0,null)).isTrue();
         assertThat(PersonalRecommendations.tooSenior("SDE II","Candidate Persona 3-4 years in SaaS",0,2028)).isTrue();
+        assertThat(PersonalRecommendations.tooSenior("Software Development Engineer 3, AI & Application Security","",0,2028)).isTrue();
+        assertThat(PersonalRecommendations.tooSenior("Software Development Engineer 3","",60,null)).isFalse();
         assertThat(PersonalRecommendations.tooSenior("Software Engineer Intern","Requirements: Java",0,2028)).isFalse();
     }
     @Test void scoreSeparatesEvidenceFromEligibilityAndDoesNotAwardUnknownCriteria() {

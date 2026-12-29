@@ -198,7 +198,7 @@ public class PersonalRecommendations {
     static boolean tooSenior(String title,String description,int months,Integer graduationYear) {
         String t=Objects.toString(title,"").toLowerCase(Locale.ROOT);
         if(months<36 && t.matches(".*\\b(?:senior|staff|principal|director|manager|lead)\\b.*")) return true;
-        if(months<24 && t.matches(".*\\b(?:sde|swe|software engineer|developer)\\s+(?:ii|iii|iv|2|3|4)\\b.*")) return true;
+        if(months<24 && t.matches(".*\\b(?:sde|swe|(?:software(?: development)?|backend|frontend|full[- ]?stack) engineer|developer)\\s+(?:ii|iii|iv|2|3|4)\\b.*")) return true;
         // Future graduates without sufficient recorded experience can still explore these roles.
         int required=ExperienceEvidence.requiredMonths(description);
         boolean earlyCareer=graduationYear!=null && graduationYear>=java.time.Year.now(java.time.ZoneOffset.UTC).getValue();
