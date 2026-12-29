@@ -24,11 +24,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     static boolean guestRouteAllowed(String method,String path) {
         if ("GET".equals(method)) return path.matches("/api/(conversations(?:/.*)?|profile(?:/.*)?|resumes(?:/.*)?|jobs(?:/.*)?|bundles(?:/.*)?|applications(?:/.*)?|followups|notifications|notification-preferences|agent/master-resume|recommendations)");
         if ("PUT".equals(method)) return path.matches("/api/conversations/[0-9a-f-]+/search-context");
-        if ("PATCH".equals(method)) return path.matches("/api/bundles/[0-9a-f-]+");
+        if ("PATCH".equals(method)) return path.matches("/api/(bundles|resumes)/[0-9a-f-]+");
+        if ("DELETE".equals(method)) return path.matches("/api/resumes/[0-9a-f-]+");
         if (!"POST".equals(method)) return false;
         return path.matches("/api/conversations(?:/ai-intent|/ai-diagnostics|/[0-9a-f-]+/(?:messages|stream|actions|search))?"
             +"|/api/jobs/(?:discover|discover/curated|analyze)"
-            +"|/api/resumes/[0-9a-f-]+/versions/[0-9]+/(?:tailor|export)"
+            +"|/api/resumes/[0-9a-f-]+/versions/[0-9]+/(?:tailor|export|review)"
             +"|/api/jobs|/api/bundles(?:/[0-9a-f-]+/answers)?|/api/recommendations/refresh|/api/applications");
     }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {

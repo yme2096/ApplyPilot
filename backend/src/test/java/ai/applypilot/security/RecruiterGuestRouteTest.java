@@ -13,6 +13,10 @@ class RecruiterGuestRouteTest {
     @Test void allowsOnlyDemoWorkflows() {
         assertTrue(JwtAuthFilter.guestRouteAllowed("POST","/api/jobs/discover/curated"));
         assertTrue(JwtAuthFilter.guestRouteAllowed("POST","/api/resumes/1234/versions/1/export"));
+        assertTrue(JwtAuthFilter.guestRouteAllowed("POST","/api/resumes/1234/versions/1/review"));
+        assertTrue(JwtAuthFilter.guestRouteAllowed("PATCH","/api/resumes/1234"));
+        assertTrue(JwtAuthFilter.guestRouteAllowed("DELETE","/api/resumes/1234"));
+        assertFalse(JwtAuthFilter.guestRouteAllowed("DELETE","/api/resumes/1234/versions/1"));
         assertTrue(JwtAuthFilter.guestRouteAllowed("GET","/api/applications/dashboard"));
         assertFalse(JwtAuthFilter.guestRouteAllowed("POST","/api/agent/start"));
         assertFalse(JwtAuthFilter.guestRouteAllowed("DELETE","/api/account"));

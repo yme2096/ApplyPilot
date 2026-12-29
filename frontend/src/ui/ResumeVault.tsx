@@ -38,7 +38,7 @@ export default function ResumeVault({resumes,guest,reload,targetJob}:{resumes:Re
   {!resumes.length&&<p>No resumes yet. Upload one in Resume Analyzer.</p>}
   <div className="vault-list">{resumes.map(r=><article className="vault-row" key={r.id}>
    <div><strong>{r.filename}</strong><small>Uploaded {new Date(r.createdAt).toLocaleDateString()}</small></div>
-   <div className="vault-actions">{(['preview','edit','download','history','tailor',...(!guest?['rename','delete']:[])] as const).map(m=>
+   <div className="vault-actions">{(['preview','edit','download','history','tailor','rename','delete'] as const).map(m=>
     <button className="button outline" key={m} onClick={()=>open(r,m as NonNullable<typeof mode>)} disabled={busy}>{m[0].toUpperCase()+m.slice(1)}</button>)}</div>
   </article>)}</div>
   {mode&&selected&&<section className="vault-editor" aria-label="Resume workspace">
@@ -52,7 +52,7 @@ export default function ResumeVault({resumes,guest,reload,targetJob}:{resumes:Re
     <button className="button outline" onClick={()=>setMode('history')}>Version history</button>
     {(['pdf','docx'] as const).map(f=><button key={f} disabled={busy} className="button outline" onClick={()=>download(f)}>Download {f.toUpperCase()}</button>)}</div></>}
    {mode==='edit'&&<><label>Resume content<textarea rows={16} value={text} onChange={e=>setText(e.target.value)}/></label>
-    <button className="button dark" disabled={guest||busy||!text.trim()} onClick={save}>Save new version</button></>}
+    <button className="button dark" disabled={busy||!text.trim()} onClick={save}>Save new version</button></>}
    {mode==='tailor'&&<><label>Target role<input value={role} onChange={e=>setRole(e.target.value)}/></label>
     <label>Job description<textarea rows={6} value={description} onChange={e=>setDescription(e.target.value)}/></label>
     <button className="button dark" disabled={busy||!role.trim()||!description.trim()} onClick={tailor}>Create tailored version</button></>}
