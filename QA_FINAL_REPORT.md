@@ -183,3 +183,23 @@ Autonomous ATS execution, scheduled discovery trigger, persistent lease recovery
 - **PASS:** Host-aware isolated resource guard tests 3/3; syntax checks passed.
 - **NOT TESTED / BLOCKED:** Queue-to-browser form filling, exact attachment receipt, duplicate/crash/restart task scenarios, scheduled discovery, Ollama inference/unload, 30-minute test, and two-hour test. Latest host sample after focused checks is 1,425 MiB free and primary Redis is CRITICAL. Do not launch workload until host headroom recovers above the 2,500 MiB test threshold; Ollama requires 4,608 MiB.
 - **STOP OBSERVATION:** The isolated document-worker container exited with code 137 during Compose stop, but `OOMKilled=false` and its logs show `Application shutdown complete`; it processed no test resume. No data or volume was lost. Use a longer stop grace period on the next isolated run.
+## Cloud hardening acceptance — 2026-12-29
+
+Production: https://applypilot-real-free.onrender.com/
+Render reports commit 331af92 live on the existing free service. Git branch codex/cardless-cloud.
+
+- PASS: backend full suite 201 tests before final fixes, followed by 62 focused security, ownership, matching and upload tests. Frontend final suite 90 tests and production build passed. Document worker 8 tests including 10 fictional resume layouts. All 28 migrations applied in an isolated PostgreSQL check and production V28 was recorded in deployment logs.
+- PASS: fresh guest browser session displayed 20/20 source checks, actual job details and evidence. Guest PDF generation, preview and download succeeded. Download was a valid one-page PDF containing the fictional sample name and skills. A second guest had no saved jobs after the first guest saved one.
+- PASS: ordinary signed-in browser session displayed recommendations and source diagnostics. Generated and downloaded a two-page PDF with expected candidate name present. No employer application was submitted. No personal data is included in this report.
+- PASS: guest navigation across Overview, Recommended Jobs, Explore Jobs, Resume Analyzer, Resume Vault, Saved Jobs, Applications and AI Assistant at 390, 768 and 1280 px showed no document-width overflow. Mobile dark and tablet/desktop light modes were exercised.
+- PASS: public-board probe reached 20/20 configured boards. Its bounded samples contained 1,006 unique HTTPS listing URLs without a known expired deadline, 256 with India locations. These are listed URLs, not independently confirmed open vacancies. A representative Lever posting opened in the browser. HEAD checks returned 200 for Greenhouse and SmartRecruiters and 403 for Lever and Ashby; restrictions were respected.
+- PASS: public unauthenticated and invalid-token profile requests and unauthenticated resume requests returned HTTP 401. CSP, HSTS and nosniff headers were present. Focused local tests cover account isolation, rate limits, private storage and upload validation.
+- MEASURED: three warm HTTP checks of /api/live took 414, 210 and 196 ms. Homepage took 119, 178 and 109 ms. A prior Render startup log reported 76.5 seconds of application startup; cold end-to-end latency and concurrent authenticated load remain unverified.
+
+### Fixes and limitations
+
+Source diagnostics, bounded source refresh and retry, expanded employer boards, recommendation filtering and resume extraction validation were implemented. Live review found an agency board name displayed as the employer and a numbered seniority title escaping the filter. Fixes distinguish explicitly named clients, filter numbered development-engineer levels for limited experience and invalidate cached rankings. Session renewal now coordinates refresh-token rotation and retries authenticated requests once. Three new frontend session tests passed.
+
+- UNVERIFIED: final release browser verification of an actual expired-token renewal, full authenticated cross-account testing on production, real scheduled overnight execution, live provider or database outages, and concurrent authenticated load. No production fault injection was performed.
+- UNVERIFIED: independent availability of every listed posting. Scanned PDFs require OCR and are rejected with guidance. Private files and existing accounts were preserved. No billing was enabled.
+- Release acceptance is partial until the unverified mandatory recovery and production checks are completed. No claim of defect-free operation.
