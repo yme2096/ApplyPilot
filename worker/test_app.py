@@ -5,7 +5,7 @@ import fitz
 from docx import Document
 from fastapi import HTTPException
 
-from app import MAX_BYTES, parse_bytes
+from app import MAX_BYTES, parse_bytes, group_skills, resume_sections
 
 
 def synthetic_pdf(text: str = "Fictional Candidate\nPython engineer") -> bytes:
@@ -18,6 +18,14 @@ def synthetic_pdf(text: str = "Fictional Candidate\nPython engineer") -> bytes:
 
 
 class ResumeParserTests(unittest.TestCase):
+    def test_review_sections_and_skill_groups_preserve_explicit_evidence(self):
+        sections = resume_sections("Education\nExample University, 2028\nProjects\nBuilt an API")
+        self.assertEqual(sections["education"], "Example University, 2028")
+        self.assertEqual(sections["projects"], "Built an API")
+        groups = group_skills(["Java", "PostgreSQL", "Kubernetes", "Teamwork"])
+        self.assertEqual(groups["Languages"], ["Java"])
+        self.assertEqual(groups["Databases"], ["PostgreSQL"])
+        self.assertEqual(groups["Professional skills"], ["Teamwork"])
     def test_parses_pdf_text_and_marks_extraction_for_review(self):
         parsed = parse_bytes(synthetic_pdf(), "synthetic.pdf")
         self.assertIn("Fictional Candidate", parsed.extractedText)

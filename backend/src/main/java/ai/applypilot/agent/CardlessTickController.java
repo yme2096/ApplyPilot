@@ -14,6 +14,8 @@ import java.util.Map;
 @Profile({"cardless", "realcloud"})
 @RestController
 public class CardlessTickController {
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private ai.applypilot.jobs.PersonalRecommendations recommendations;
     private final CardlessPolicy policy;
     private final AgentResourceBudget budget;
     private final JdbcTemplate jdbc;
@@ -73,6 +75,7 @@ public class CardlessTickController {
         // finish before writing the once-per-day summary, within the time limit.
         deadlines.sync();
         summaries.sync();
+        if(recommendations!=null) recommendations.tick();
         jdbc.update("UPDATE cardless_ticks SET finished_at=now() WHERE invocation=?",invocation);
         return Map.of("status","TICK_COMPLETED");
     }

@@ -65,7 +65,11 @@ def parse_bytes(data: bytes, filename: str) -> ParsedResume:
     email = re.search(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", text, re.I)
     phone = re.search(r"(?<!\w)(?:\+?\d[\d ().-]{7,}\d)(?!\w)", text)
     skills = []
-    catalog = ["Java", "Python", "JavaScript", "TypeScript", "React", "Spring Boot", "SQL", "PostgreSQL", "AWS", "Docker", "Git", "REST APIs"]
+    catalog = ["Java", "Python", "JavaScript", "TypeScript", "C++", "C#", ".NET", "Rust", "React", "Angular", "Vue",
+               "Spring Boot", "Node.js", "Django", "SQL", "PostgreSQL", "MySQL", "MongoDB", "Redis", "Kafka",
+               "AWS", "Azure", "GCP", "Docker", "Kubernetes", "Terraform", "Linux", "Git", "CI/CD",
+               "GraphQL", "REST APIs", "Microservices", "Selenium", "Cypress", "Communication", "Teamwork",
+               "Leadership", "Problem solving"]
     for skill in catalog:
         match = re.search(rf"(?<![\w]){re.escape(skill)}(?![\w])", text, re.I)
         if match:
@@ -77,7 +81,39 @@ def parse_bytes(data: bytes, filename: str) -> ParsedResume:
     for skill in skills:
         match = re.search(re.escape(skill), text, re.I)
         evidence.append(Evidence(field="skill", value=skill, excerpt=text[max(0, match.start()-40):match.end()+40].replace("\n", " ")))
-    return ParsedResume(extractedText=text, structuredData={"email": email.group(0) if email else None, "phone": phone.group(0) if phone else None, "skills": skills, "needsReview": True}, evidence=evidence)
+    sections = resume_sections(text)
+    education = sections.get("education", "")
+    years = set(re.findall(r"\b20\d{2}\b", education))
+    structured = {"email": email.group(0) if email else None, "phone": phone.group(0) if phone else None,
+                  "skills": skills, "skillGroups": group_skills(skills), "sections": sections,
+                  "possibleGraduationYear": int(next(iter(years))) if len(years) == 1 else None,
+                  "needsReview": True}
+    return ParsedResume(extractedText=text, structuredData=structured, evidence=evidence)
+
+
+def group_skills(skills: list[str]) -> dict[str, list[str]]:
+    groups = {"Languages": {"Java", "Python", "JavaScript", "TypeScript", "C++", "C#", ".NET", "Rust"},
+              "Frameworks": {"React", "Angular", "Vue", "Spring Boot", "Node.js", "Django"},
+              "Databases": {"SQL", "PostgreSQL", "MySQL", "MongoDB", "Redis", "Kafka"},
+              "Cloud and tools": {"AWS", "Azure", "GCP", "Docker", "Kubernetes", "Terraform", "Linux", "Git", "CI/CD", "Selenium", "Cypress"},
+              "APIs": {"REST APIs", "GraphQL", "Microservices"},
+              "Professional skills": {"Communication", "Teamwork", "Leadership", "Problem solving"}}
+    return {name: [skill for skill in skills if skill in members] for name, members in groups.items()
+            if any(skill in members for skill in skills)}
+
+
+def resume_sections(text: str) -> dict[str, str]:
+    # Preserve source text for review. Headings are recognized, never inferred as achievements.
+    sections: dict[str, list[str]] = {}
+    current = None
+    for line in text.splitlines():
+        heading = SECTION.fullmatch(line.strip().rstrip(":"))
+        if heading:
+            current = heading.group(1).lower()
+            sections.setdefault(current, [])
+        elif current and line.strip():
+            sections[current].append(line.strip())
+    return {name: "\n".join(lines) for name, lines in sections.items() if lines}
 
 
 @app.post("/v1/resumes/parse", response_model=ParsedResume)
@@ -107,7 +143,7 @@ def export_resume(payload: ExportRequest, format: str = Query(..., pattern="^(pd
 
 
 SECTION = re.compile(r"^(professional summary|summary|objective|skills|technical skills|education|"
-                     r"experience|work experience|projects|selected projects|certifications|"
+                     r"experience|work experience|internships|internship experience|projects|selected projects|certifications|"
                      r"awards|activities|languages|links|publications):?$", re.I)
 
 

@@ -1,0 +1,47 @@
+package ai.applypilot.jobs;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import java.math.BigDecimal;
+import java.time.YearMonth;
+import java.util.*;
+import static org.assertj.core.api.Assertions.*;
+
+class RecommendationIntelligenceTest {
+    @Test void categoriesUseVerifiedSkillsAndPreferencesWithoutInventingSkills() {
+        assertThat(RecommendationCategories.infer(List.of("Java","Spring Boot","PostgreSQL"),List.of()))
+            .contains("java-backend","backend","software");
+        assertThat(RecommendationCategories.infer(List.of(),List.of())).containsExactly("software");
+        assertThat(RecommendationCategories.infer(List.of(),List.of("Java developer"))).contains("java","software");
+    }
+    @Test void durationDoesNotDoubleCountOrIncludeInternshipsOrIncompleteDates() {
+        var rows=List.<Map<String,Object>>of(
+            Map.of("start_date","2022-01","end_date","2023-01","internship",false),
+            Map.of("start_date","2022-01","end_date","2023-01","internship",false),
+            Map.of("start_date","2021-01","end_date","2024-01","internship",true),
+            Map.of("start_date","2023","end_date","present","internship",false));
+        assertThat(ExperienceEvidence.months(rows,YearMonth.of(2025,1))).isEqualTo(11);
+        assertThat(ExperienceEvidence.requiredMonths("2+ years of professional experience")).isEqualTo(24);
+        assertThat(ExperienceEvidence.requiredMonths("3 years of experience preferred")).isZero();
+    }
+    @Test void scoreSeparatesEvidenceFromEligibilityAndDoesNotAwardUnknownCriteria() {
+        var job=new PublicJobDiscoveryService.PublicJob("Java Backend Engineer","Example","Bengaluru",
+            "Requirements:\nJava and Spring Boot\nPreferred qualifications:\nDocker","",
+            List.of(),"https://example.org/job","https://example.org");
+        var match=new JobMatchService.MatchResult(BigDecimal.TEN,List.of("Java"),List.of("Spring Boot"),
+            List.of(), "UNKNOWN",List.of("Review"),List.of(),"","","");
+        var score=RecommendationScoring.score(job,match,List.of("java-backend","software"),List.of("Bangalore"),0);
+        assertThat(score.components()).containsEntry("Required skills (45)",23).containsEntry("Location (10)",10)
+            .containsEntry("Education eligibility (5)",0).containsEntry("Experience (5)",0);
+        assertThat(score.value()).isBetween(40,70);
+    }
+    @Test void snapshotsRoundTripIncludingOlderJobsWithoutSalary() throws Exception {
+        var mapper=new ObjectMapper().findAndRegisterModules();
+        var job=mapper.readValue("""
+            {"title":"Engineer","company":"Example","location":"India","description":"Java",
+             "postedAt":"","tags":[],"applicationUrl":"https://example.org","sourceUrl":"https://example.org"}
+            """,PublicJobDiscoveryService.PublicJob.class);
+        assertThat(job.salary()).isNull();
+        assertThat(mapper.readValue(mapper.writeValueAsString(job),PublicJobDiscoveryService.PublicJob.class)).isEqualTo(job);
+    }
+}

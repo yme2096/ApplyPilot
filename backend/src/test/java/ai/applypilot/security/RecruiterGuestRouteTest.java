@@ -4,6 +4,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RecruiterGuestRouteTest {
+    @Test void recommendationAccessIsScopedAndDoesNotEnableScheduling() {
+        assertTrue(JwtAuthFilter.guestRouteAllowed("GET","/api/recommendations"));
+        assertTrue(JwtAuthFilter.guestRouteAllowed("POST","/api/recommendations/refresh"));
+        assertFalse(JwtAuthFilter.guestRouteAllowed("POST","/api/agent/control"));
+        assertFalse(JwtAuthFilter.guestRouteAllowed("GET","/api/recommendations/another-user"));
+    }
     @Test void allowsOnlyDemoWorkflows() {
         assertTrue(JwtAuthFilter.guestRouteAllowed("POST","/api/jobs/discover/curated"));
         assertTrue(JwtAuthFilter.guestRouteAllowed("POST","/api/resumes/1234/versions/1/export"));

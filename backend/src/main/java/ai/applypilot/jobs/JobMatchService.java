@@ -1,6 +1,7 @@
 package ai.applypilot.jobs;
 
 import ai.applypilot.profile.ProfileRepository;
+import ai.applypilot.profile.ProfileDto;
 import ai.applypilot.resume.TailoringEngine;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -48,7 +49,22 @@ public class JobMatchService {
     }
 
     public MatchResult calculateMatch(UUID userId, String jobTitle, String jobLocation, String jobDescription) {
-        var profile = profileRepo.findById(userId).orElse(null);
+        return calculateMatch(context(userId),jobTitle,jobLocation,jobDescription);
+    }
+
+    /** Reuse one owner-scoped evidence snapshot when ranking a batch of public postings. */
+    public record MatchContext(ProfileDto profile,Set<String> candidateTokens,List<Map<String,Object>> projects) {}
+    public MatchContext context(UUID userId) {
+        var profile=profileRepo.findById(userId).map(p->p.dto()).orElse(null);
+        var tokens=new HashSet<String>();
+        for(var row:jdbc.queryForList("SELECT name FROM skill_records WHERE user_id=? AND verified = TRUE",userId)) {
+            if(row.get("name") instanceof String name) tokens.addAll(tokenize(name));
+        }
+        return new MatchContext(profile,Set.copyOf(tokens),
+            jdbc.queryForList("SELECT name,description,technologies FROM projects WHERE user_id=?",userId));
+    }
+    public MatchResult calculateMatch(MatchContext context,String jobTitle,String jobLocation,String jobDescription) {
+        var profile=context.profile();
         String desc = jobDescription != null ? jobDescription : "";
         String title = jobTitle != null ? jobTitle : "";
         String loc = jobLocation != null ? jobLocation : "";
@@ -60,22 +76,11 @@ public class JobMatchService {
 
 
         // Only explicitly verified skill records support a matched skill.
-        Set<String> candidateTokens = new HashSet<>();
-        try {
-            List<Map<String, Object>> skills = jdbc.queryForList("SELECT name FROM skill_records WHERE user_id = ? AND verified = TRUE", userId);
-            for (var row : skills) {
-                String name = (String) row.get("name");
-                if (name != null) {
-                    candidateTokens.addAll(tokenize(name));
-                }
-            }
-        } catch (Exception ignored) {}
+        Set<String> candidateTokens = context.candidateTokens();
 
         // Candidate projects can be relevant without establishing a verified skill.
         List<String> matchedProjects = new ArrayList<>();
-        try {
-            List<Map<String, Object>> projs = jdbc.queryForList("SELECT name, description, technologies FROM projects WHERE user_id = ?", userId);
-            for (var row : projs) {
+            for (var row : context.projects()) {
                 String pName = (String) row.get("name");
                 String pDesc = (String) row.get("description");
                 Object techsObj = row.get("technologies");
@@ -95,7 +100,6 @@ public class JobMatchService {
                     matchedProjects.add(pName + (pTechs.isBlank() ? "" : " (" + pTechs + ")"));
                 }
             }
-        } catch (Exception ignored) {}
 
         // --- SCORING & EXPLANATIONS ---
 
@@ -104,8 +108,8 @@ public class JobMatchService {
         String roleAlign = "Unspecified alignment";
         if (!title.isBlank()) {
             String lowerTitle = title.toLowerCase(Locale.ROOT);
-            if (profile != null && profile.dto().preferredRoles() != null && !profile.dto().preferredRoles().isEmpty()) {
-                boolean direct = profile.dto().preferredRoles().stream()
+            if (profile != null && profile.preferredRoles() != null && !profile.preferredRoles().isEmpty()) {
+                boolean direct = profile.preferredRoles().stream()
                     .anyMatch(r -> lowerTitle.contains(r.toLowerCase(Locale.ROOT)) || r.toLowerCase(Locale.ROOT).contains(lowerTitle));
                 if (direct) {
                     roleScore = 20.0;
@@ -124,8 +128,8 @@ public class JobMatchService {
         if (PublicJobDiscoveryService.locationMatches(lowerLoc,"remote")) {
             locScore = 15.0;
             locAlign = "Remote listing. Confirm geographic restrictions.";
-        } else if (profile != null && profile.dto().preferredLocations() != null) {
-            boolean matchedLoc = profile.dto().preferredLocations().stream()
+        } else if (profile != null && profile.preferredLocations() != null) {
+            boolean matchedLoc = profile.preferredLocations().stream()
                 .anyMatch(l -> PublicJobDiscoveryService.locationMatches(lowerLoc,l));
             if (matchedLoc) {
                 locScore = 15.0;
@@ -164,7 +168,7 @@ public class JobMatchService {
 
         // E. Education, Graduation Year & Internship Eligibility (max 10 pts)
         double eduScore = 5.0; // Neutral contribution: missing education data must not imply eligibility.
-        Integer gradYear = profile != null ? profile.dto().graduationYear() : null;
+        Integer gradYear = profile != null ? profile.graduationYear() : null;
         EligibilityAnalyzer.Result eligibility = new EligibilityAnalyzer().analyze(title, desc, gradYear);
         if ("ELIGIBLE".equals(eligibility.status()) && (!missingReqs.isEmpty() || extractedSkills.alternatives())) {
             var reasons = new ArrayList<>(eligibility.reasons());

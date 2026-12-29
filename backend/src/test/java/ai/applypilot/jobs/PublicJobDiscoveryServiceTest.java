@@ -14,6 +14,22 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PublicJobDiscoveryServiceTest {
+    @Test void ashbyOnlyIncludesListedOfficialLinksAndExplicitCompensation() throws Exception {
+        var mapper=new ObjectMapper();
+        var service=serviceWithoutServer();
+        var source=service.resolveBoard("https://jobs.ashbyhq.com/example");
+        var root=mapper.readTree("""
+          {"jobs":[
+            {"title":"Backend Engineer","isListed":true,"jobUrl":"https://jobs.ashbyhq.com/example/123",
+             "location":"India","descriptionPlain":"Required: Java","shouldDisplayCompensationOnJobPostings":true,
+             "compensation":{"scrapeableCompensationSalarySummary":"INR 100"}},
+            {"title":"Hidden","isListed":false,"jobUrl":"https://jobs.ashbyhq.com/example/456"},
+            {"title":"Unsafe","isListed":true,"jobUrl":"https://attacker.example/job"}]}
+          """);
+        var jobs=service.parseAshby(root,source);
+        assertEquals(1,jobs.size());
+        assertEquals("INR 100",jobs.getFirst().salary());
+    }
     @Test void excludesSchoolOnlyInternshipsWithoutExcludingUniversityRoles() {
         assertTrue(PublicJobDiscoveryService.schoolOnly("High School Internship, Software Engineering",""));
         assertTrue(PublicJobDiscoveryService.schoolOnly("Software Intern","Applicants must be high school students."));

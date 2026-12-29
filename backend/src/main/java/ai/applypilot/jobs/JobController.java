@@ -146,8 +146,9 @@ public class JobController {
             result=new PublicJobDiscoveryService.SearchResult(result.query(),result.source(),result.sourceUrl(),result.retrievedAt(),result.stale(),filtered);
         }
         var matches=new LinkedHashMap<String,JobMatchService.MatchResult>();
+        var context=matchService.context(owner(auth));
         for (var job:result.jobs().stream().limit(20).toList()) {
-            matches.put(job.applicationUrl(),matchService.calculateMatch(owner(auth),job.title(),job.location(),job.description()));
+            matches.put(job.applicationUrl(),matchService.calculateMatch(context,job.title(),job.location(),job.description()));
         }
         return new CuratedDiscoveryResult(result,matches);
     }
