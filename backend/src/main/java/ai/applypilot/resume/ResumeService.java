@@ -41,7 +41,7 @@ import java.nio.file.Paths; import java.time.Duration; import java.net.http.Http
   var source=versions.findByResumeIdAndVersionNumber(id,sourceVersion).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
   if(source.getExtractedText()==null||source.getExtractedText().isBlank())throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"This version has no extracted text to tailor");
   String tailored=TailoringEngine.tailor(source.getExtractedText(),req.jobDescription(),req.targetRole());
-  var matchedKeywords=TailoringEngine.extractKeywords(req.jobDescription());
+  var matchedKeywords=TailoringEngine.matchedKeywords(req.jobDescription(),source.getExtractedText());
   int next=versions.findFirstByResumeIdOrderByVersionNumberDesc(id).map(v->v.getVersionNumber()+1).orElse(1);
   var newVersion=new ResumeVersionEntity(id,next,source.getStorageKey(),source.getSha256());
   var data=new java.util.HashMap<String,Object>(source.getStructuredData()!=null?source.getStructuredData():Map.of());
@@ -90,7 +90,19 @@ import java.nio.file.Paths; import java.time.Duration; import java.net.http.Http
   return new Download(readOwned(owner,key,v.getSha256()),key.substring(key.lastIndexOf('.')+1));
  }
  @Transactional(readOnly=true) public List<VersionDto> versions(UUID owner,UUID id){resumes.findByIdAndUserId(id,owner).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));return versions.findAllByResumeIdOrderByVersionNumberDesc(id).stream().map(VersionDto::from).toList();}
- @Transactional(readOnly=true) public List<ResumeDto> list(UUID owner){return resumes.findAllByUserIdOrderByCreatedAtDesc(owner).stream().map(ResumeDto::from).toList();}
+ @Transactional(readOnly=true) public List<ResumeDto> list(UUID owner){return resumes.findAllByUserIdOrderByCreatedAtDesc(owner).stream().filter(r->r.archivedAt==null).map(ResumeDto::from).toList();}
+ @Transactional public void rename(UUID owner,UUID id,String name){
+  var r=resumes.findByIdAndUserId(id,owner).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+  String value=name==null?"":name.strip();
+  if(value.isBlank()||value.length()>200||value.matches(".*[\\\\/\\p{Cntrl}].*"))
+   throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Use a filename without path characters.");
+  r.rename(value);
+ }
+ // Remove from the vault view without deleting files or references used by applications.
+ @Transactional public void archive(UUID owner,UUID id){
+  var r=resumes.findByIdAndUserId(id,owner).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+  r.archive();
+ }
  @Transactional(readOnly=true) public byte[] download(UUID owner,UUID id){
   var r=resumes.findByIdAndUserId(id,owner).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
   return readOwned(owner,r.getStorageKey(),r.getSha256());

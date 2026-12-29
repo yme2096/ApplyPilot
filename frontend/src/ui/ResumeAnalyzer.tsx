@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {api} from '../api';
-import ResumeVersions from './ResumeVersions';
+import ResumeVault from './ResumeVault';
 
 type Review={id:string;version:number;text:string;data:Record<string,any>;evidence:unknown[]};
 export default function ResumeAnalyzer({vault=false,guest=false,targetJob}:{vault?:boolean;guest?:boolean;targetJob?:{title:string;company:string|null;description:string|null}|null}) {
@@ -33,8 +33,10 @@ export default function ResumeAnalyzer({vault=false,guest=false,targetJob}:{vaul
     const {data}=await api.get('/profile');await api.put('/profile',{...data,graduationYear:Number(year)});
     setMessage('Graduation year confirmed in your profile.');setYear('');
   }catch{setError('Could not update graduation year.');}};
-  return <section className="product-section"><header className="product-heading"><div><div className="product-eyebrow">PRIVATE DOCUMENTS</div>
-    <h1>{vault?'Resume Vault':'Resume Analyzer'}</h1><p>Analyze PDF or DOCX resumes, review extracted evidence and keep original versions intact.</p></div></header>
+  if(vault)return <><div className="vault-upload">{!guest&&<label className="button outline">Upload resume<input type="file" accept=".pdf,.docx" disabled={busy} onChange={e=>{void upload(e.target.files?.[0]);e.currentTarget.value='';}}/></label>}</div>
+    {error&&<p role="alert">{error}</p>}<ResumeVault resumes={resumes} guest={guest} reload={load} targetJob={targetJob}/></>;
+  return <section className="product-section"><header className="product-heading"><div>
+    <h1>Resume Analyzer</h1></div></header>
     {guest?<p>Fictional sample resume · uploads and profile changes are disabled in the demo.</p>:
       <label className="product-upload">Upload resume<input type="file" accept=".pdf,.docx" disabled={busy} onChange={e=>{void upload(e.target.files?.[0]);e.currentTarget.value='';}}/></label>}
     {busy&&<p role="status">Processing resume…</p>}{message&&<p role="status" className="notice">{message}</p>}{error&&<p role="alert" className="notice">{error}</p>}
@@ -55,6 +57,5 @@ export default function ResumeAnalyzer({vault=false,guest=false,targetJob}:{vaul
       <div className="product-actions"><button className="button dark" disabled={guest||busy||!review.text.trim()} onClick={()=>void saveReview()}>Save reviewed version</button>
         <button className="button outline" onClick={()=>setReview(null)}>Close review</button></div>
     </section>}
-    {vault&&!guest&&<ResumeVersions resumes={resumes} targetJob={targetJob}/>}
   </section>;
 }

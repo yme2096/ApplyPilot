@@ -19,25 +19,19 @@ public final class TailoringEngine {
 
     public static List<String> extractKeywords(String jobDescription) {
         if (jobDescription == null || jobDescription.isBlank()) return List.of();
-        var words = jobDescription.toLowerCase(Locale.ROOT)
-            .replaceAll("[^a-z0-9+#./ ]", " ")
-            .split("\\s+");
-        var freq = new LinkedHashMap<String, Integer>();
-        for (var w : words) {
-            if (w.length() >= 3 && !STOP_WORDS.contains(w)) {
-                freq.merge(w, 1, Integer::sum);
-            }
-        }
-        return freq.entrySet().stream()
-            .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
-            .limit(30)
-            .map(Map.Entry::getKey)
-            .collect(Collectors.toList());
+        return TECHNOLOGIES.stream().filter(t -> java.util.regex.Pattern.compile(
+            "(?i)(?<![a-z0-9+#])"+java.util.regex.Pattern.quote(t)+"(?![a-z0-9+#])")
+            .matcher(jobDescription).find()).toList();
+    }
+    public static List<String> matchedKeywords(String description,String resume) {
+        if(resume==null)return List.of();
+        return extractKeywords(description).stream().filter(t->java.util.regex.Pattern.compile(
+            "(?i)(?<![a-z0-9+#])"+java.util.regex.Pattern.quote(t)+"(?![a-z0-9+#])").matcher(resume).find()).toList();
     }
 
     public static String tailor(String resumeText, String jobDescription, String targetRole) {
         if (resumeText == null || resumeText.isBlank()) return "";
-        var terms = new HashSet<>(extractKeywords(jobDescription));
+        var terms = extractKeywords(jobDescription).stream().map(t->t.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
         String focus = roleFocus(targetRole, jobDescription);
         var priorities = rolePriorities(focus);
         var lines = resumeText.replace("\r\n", "\n").replace('\r','\n').split("\n", -1);

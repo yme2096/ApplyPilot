@@ -1,0 +1,61 @@
+import {useEffect,useState} from 'react';
+import {api} from '../api';
+type Resume={id:string;filename:string;createdAt:string};
+type Version={version:number;extractedText:string;structuredData:Record<string,any>;evidence:unknown[];fileAvailable:boolean};
+
+export default function ResumeVault({resumes,guest,reload,targetJob}:{resumes:Resume[];guest:boolean;reload:()=>Promise<void>;targetJob?:{title:string;description:string|null}|null}){
+ const [selected,setSelected]=useState<Resume|null>(null);
+ const [versions,setVersions]=useState<Version[]>([]);
+ const [version,setVersion]=useState<Version|null>(null);
+ const [mode,setMode]=useState<'preview'|'edit'|'history'|'rename'|'delete'|'tailor'|'download'|null>(null);
+ const [text,setText]=useState('');const [name,setName]=useState('');const [role,setRole]=useState(targetJob?.title??'');
+ const [description,setDescription]=useState(targetJob?.description??'');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+ const [notice,setNotice]=useState('');
+ const load=async(r:Resume)=>{const {data}=await api.get<Version[]>(`/resumes/${r.id}/versions`);setVersions(data);setVersion(data[0]??null);setText(data[0]?.extractedText??'');return data[0];};
+ const run=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');setNotice('');try{await fn();}catch(e:any){setError(e.response?.data?.message??'Could not complete the action. Please try again.');}finally{setBusy(false);}};
+ const open=(r:Resume,m:NonNullable<typeof mode>)=>void run(async()=>{setSelected(r);setName(r.filename);const v=await load(r);setText(v?.extractedText??'');setMode(m);});
+ useEffect(()=>{if(targetJob&&resumes.length&&!selected){open(resumes[0],'tailor');}},[targetJob,resumes]);
+ const close=()=>{setMode(null);setSelected(null);setError('');};
+ const save=()=>void run(async()=>{if(!selected||!version)return;
+  await api.post(`/resumes/${selected.id}/versions/${version.version}/review`,{extractedText:text,structuredData:version.structuredData??{},evidence:version.evidence??[]});
+  await load(selected);close();setNotice('Saved as a new version.');});
+ const download=(format:'pdf'|'docx')=>void run(async()=>{if(!selected||!version)return;
+  const {data}=await api.post(`/resumes/${selected.id}/versions/${version.version}/export?format=${format}`);
+  const file=await api.get(`/resumes/${selected.id}/versions/${data.version}/download`,{responseType:'blob'});
+  const url=URL.createObjectURL(file.data);const a=document.createElement('a');a.href=url;a.download=`resume-v${data.version}.${format}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  await load(selected);setNotice('Download ready.');});
+ const original=()=>void run(async()=>{if(!selected)return;
+  const file=await api.get(`/resumes/${selected.id}/download`,{responseType:'blob'});
+  const url=URL.createObjectURL(file.data);const a=document.createElement('a');a.href=url;a.download=selected.filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ });
+ const rename=()=>void run(async()=>{if(!selected)return;await api.patch(`/resumes/${selected.id}`,{filename:name});await reload();close();setNotice('Resume renamed.');});
+ const remove=()=>void run(async()=>{if(!selected)return;await api.delete(`/resumes/${selected.id}`);await reload();close();setNotice('Removed from the vault. Application history is preserved.');});
+ const tailor=()=>void run(async()=>{if(!selected||!version)return;
+  await api.post(`/resumes/${selected.id}/versions/${version.version}/tailor`,{targetRole:role.trim(),jobDescription:description.trim()});
+  await load(selected);setMode('preview');setNotice('Tailored version created.');});
+ return <section className="vault-clean"><h1>Resume Vault</h1>
+  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+  {!resumes.length&&<p>No resumes yet. Upload one in Resume Analyzer.</p>}
+  <div className="vault-list">{resumes.map(r=><article className="vault-row" key={r.id}>
+   <div><strong>{r.filename}</strong><small>Uploaded {new Date(r.createdAt).toLocaleDateString()}</small></div>
+   <div className="vault-actions">{(['preview','edit','download','history','tailor',...(!guest?['rename','delete']:[])] as const).map(m=>
+    <button className="button outline" key={m} onClick={()=>open(r,m as NonNullable<typeof mode>)} disabled={busy}>{m[0].toUpperCase()+m.slice(1)}</button>)}</div>
+  </article>)}</div>
+  {mode&&selected&&<section className="vault-editor" aria-label="Resume workspace">
+   <header><h2>{mode==='history'?'Version history':mode==='delete'?'Remove resume?':mode[0].toUpperCase()+mode.slice(1)}</h2><button className="button outline" onClick={close}>Close</button></header>
+   {mode==='delete'&&<><p>Remove this resume from the vault? Existing application records and files will be preserved.</p><button className="button dark" disabled={busy} onClick={remove}>Confirm removal</button></>}
+   {mode==='rename'&&<><label>Filename<input value={name} maxLength={200} onChange={e=>setName(e.target.value)}/></label><button className="button dark" disabled={busy||!name.trim()} onClick={rename}>Save name</button></>}
+   {mode==='history'&&versions.map(v=><button className="button outline" key={v.version} onClick={()=>{setVersion(v);setText(v.extractedText??'');setMode('preview');}}>Version {v.version}</button>)}
+   {mode==='download'&&<div className="vault-actions"><button className="button outline" disabled={busy} onClick={original}>Original file</button>{(['pdf','docx'] as const).map(f=><button key={f} disabled={busy} className="button outline" onClick={()=>download(f)}>Download {f.toUpperCase()}</button>)}</div>}
+   {mode==='preview'&&<><p>Version {version?.version}</p><div className="document-preview">{version?.extractedText||'No preview available.'}</div>
+    <div className="vault-actions"><button className="button outline" onClick={()=>setMode('edit')}>Edit</button>
+    <button className="button outline" onClick={()=>setMode('history')}>Version history</button>
+    {(['pdf','docx'] as const).map(f=><button key={f} disabled={busy} className="button outline" onClick={()=>download(f)}>Download {f.toUpperCase()}</button>)}</div></>}
+   {mode==='edit'&&<><label>Resume content<textarea rows={16} value={text} onChange={e=>setText(e.target.value)}/></label>
+    <button className="button dark" disabled={guest||busy||!text.trim()} onClick={save}>Save new version</button></>}
+   {mode==='tailor'&&<><label>Target role<input value={role} onChange={e=>setRole(e.target.value)}/></label>
+    <label>Job description<textarea rows={6} value={description} onChange={e=>setDescription(e.target.value)}/></label>
+    <button className="button dark" disabled={busy||!role.trim()||!description.trim()} onClick={tailor}>Create tailored version</button></>}
+  </section>}
+ </section>;
+}

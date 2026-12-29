@@ -60,7 +60,11 @@ def extract_text(data: bytes, filename: str) -> str:
                     raise HTTPException(status_code=422, detail="Password-protected PDFs are not supported")
                 if len(document) > 30:
                     raise HTTPException(status_code=422, detail="PDFs must contain at most 30 pages")
-                return "\n".join(page_text(page) for page in document)
+                text = "\n".join(page_text(page) for page in document)
+                links = list(dict.fromkeys(link["uri"] for page in document for link in page.get_links()
+                                           if str(link.get("uri", "")).startswith(("https://", "http://"))))
+                missing = [link for link in links if link not in text]
+                return text + ("\nLinks\n" + "\n".join(missing) if missing else "")
         except HTTPException:
             raise
         except Exception as exc:
@@ -80,7 +84,12 @@ def extract_text(data: bytes, filename: str) -> str:
                 parts.append(Paragraph(element, document).text)
             elif element.tag.endswith("}tbl"):
                 parts.extend(" | ".join(cell.text.strip() for cell in row.cells) for row in Table(element, document).rows)
-        return "\n".join(parts)
+        text = "\n".join(parts)
+        links = list(dict.fromkeys(str(rel.target_ref) for rel in document.part.rels.values()
+                                   if rel.reltype.endswith("/hyperlink") and rel.is_external
+                                   and str(rel.target_ref).startswith(("https://", "http://"))))
+        missing = [link for link in links if link not in text]
+        return text + ("\nLinks\n" + "\n".join(missing) if missing else "")
     except HTTPException:
         raise
     except Exception as exc:
@@ -182,7 +191,23 @@ def export_resume(payload: ExportRequest, format: str = Query(..., pattern="^(pd
     if format == "docx":
         document = Document()
         for line in text.splitlines():
-            document.add_paragraph(line)
+            paragraph = document.add_paragraph()
+            pos = 0
+            for match in re.finditer(r"https?://[^\s<>]+", line):
+                paragraph.add_run(line[pos:match.start()])
+                from docx.oxml import OxmlElement
+                from docx.oxml.ns import qn
+                from docx.opc.constants import RELATIONSHIP_TYPE as RT
+                link = OxmlElement("w:hyperlink")
+                link.set(qn("r:id"), paragraph.part.relate_to(match.group(), RT.HYPERLINK, is_external=True))
+                run = OxmlElement("w:r")
+                value = OxmlElement("w:t")
+                value.text = match.group()
+                run.append(value)
+                link.append(run)
+                paragraph._p.append(link)
+                pos = match.end()
+            paragraph.add_run(line[pos:])
         output = io.BytesIO()
         document.save(output)
         return Response(output.getvalue(), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", headers={"Content-Disposition": "attachment; filename=resume.docx"})
@@ -240,6 +265,10 @@ def render_resume_pdf(text: str) -> bytes:
                 y = 46
             page.insert_text((left, y + size), piece, fontname="APText", fontsize=size,
                              color=(0.12, 0.19, 0.28) if heading or index == first else (0.12, 0.12, 0.12))
+            for match in re.finditer(r"https?://[^\s<>]+", piece):
+                start = left + font.text_length(piece[:match.start()], fontsize=size)
+                end = start + font.text_length(match.group(), fontsize=size)
+                page.insert_link({"kind": fitz.LINK_URI, "from": fitz.Rect(start, y, end, y + size * 1.25), "uri": match.group()})
             y += size * 1.28
         y += 1.5
     # Subsetting keeps ordinary one-page resumes small while retaining selectable text.

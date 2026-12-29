@@ -4,6 +4,10 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TailoringEngineTest {
+    @Test void matchesOnlyTechnicalSkillsPresentInBothDocuments() {
+        assertThat(TailoringEngine.matchedKeywords("Looking for Java, SQL in one month, 000 names", "Skills: Java, Python"))
+            .containsExactly("Java");
+    }
     @Test void prioritizesOnlyExistingSkillsAndWholeProjectBlocks() {
         String source = "Alex Example\nSkills\nPython, Java, SQL\nProjects\nGarden App\nBuilt a Python app.\n\nTask Tracker\nBuilt a Java service.\nEducation\nExample College";
         String result = TailoringEngine.tailor(source, "Java backend engineer", "Engineer");

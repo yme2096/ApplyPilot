@@ -163,3 +163,18 @@
 .product-chat .chat-privacy-note,.product-chat .chat-composer small {color:var(--p-muted)}
 .product-chat .chat-welcome-mark {background:var(--p-soft);color:var(--p-text)}
 .product-chat .chat-history-row.selected {background:var(--p-line)}
+
+.vault-clean {display:flex;flex-direction:column;gap:14px}
+.vault-clean h1,.vault-clean h2 {margin:0}
+.vault-upload {display:flex;justify-content:flex-end}
+.vault-upload input[type=file] {max-width:200px;font-size:12px}
+.vault-list {display:grid;gap:8px}
+.vault-row,.vault-editor {border:1px solid var(--p-line);background:var(--p-surface);border-radius:10px;padding:14px 16px}
+.vault-row,.vault-editor header {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.vault-row small {display:block;color:var(--p-muted);margin-top:4px}
+.vault-actions {display:flex;gap:6px;flex-wrap:wrap}
+.vault-editor {display:grid;gap:12px}
+.vault-editor label {display:grid;gap:6px}
+.vault-editor textarea {width:100%;resize:vertical;line-height:1.55}
+.document-preview {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;max-width:800px;margin:auto;width:100%;padding:clamp(18px,4vw,36px);border:1px solid var(--p-line);border-radius:8px;max-height:65vh;overflow:auto}
+@media(max-width:600px){.vault-row {align-items:flex-start;flex-direction:column}.vault-actions .button{padding:0 9px}}

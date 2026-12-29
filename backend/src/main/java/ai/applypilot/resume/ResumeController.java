@@ -5,6 +5,9 @@ import org.springframework.http.*; import org.springframework.security.core.Auth
  private final ai.applypilot.jobs.PersonalRecommendations recommendations;
  public ResumeController(ResumeService s,ai.applypilot.jobs.PersonalRecommendations r){service=s;recommendations=r;} private UUID owner(Authentication a){return (UUID)a.getPrincipal();}
  @GetMapping public List<ResumeService.ResumeDto> list(Authentication a){return service.list(owner(a));}
+ public record RenameRequest(String filename){}
+ @PatchMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) public void rename(Authentication a,@PathVariable UUID id,@RequestBody RenameRequest req){service.rename(owner(a),id,req.filename());}
+ @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) public void archive(Authentication a,@PathVariable UUID id){service.archive(owner(a),id);}
  @GetMapping("/{id}/versions") public List<ResumeService.VersionDto> versions(Authentication a,@PathVariable UUID id){return service.versions(owner(a),id);}
  @PostMapping("/{id}/versions/{version}/review") @ResponseStatus(HttpStatus.CREATED) public ResumeService.VersionDto review(Authentication a,@PathVariable UUID id,@PathVariable int version,@jakarta.validation.Valid @RequestBody ResumeService.ResumeReview review){var result=service.saveReview(owner(a),id,version,review);recommendations.afterResumeChange(owner(a));return result;}
  @PostMapping("/{id}/versions/{version}/export") @ResponseStatus(HttpStatus.CREATED) public ResumeService.VersionDto export(Authentication a,@PathVariable UUID id,@PathVariable int version,@RequestParam String format,@RequestParam(required=false) List<UUID> certificationIds){return service.export(owner(a),id,version,format,certificationIds==null?List.of():certificationIds);}
