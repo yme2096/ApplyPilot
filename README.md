@@ -1,6 +1,50 @@
 # ApplyPilot AI
 
-Candidate-controlled job discovery and application preparation platform.
+An AI-assisted, resume-based job discovery and recommendation platform. Upload a
+PDF or DOCX, review extracted evidence, and discover ranked opportunities from
+public employer boards. Match scores explain evidence coverage; eligibility is
+assessed separately and uncertain requirements require review.
+
+**[Open ApplyPilot](https://applypilot-real-free.onrender.com/)** · Choose
+**Try Live Demo** for an isolated fictional workspace, or sign in to your account.
+
+The workspace includes Overview, Recommended Jobs, Explore Jobs, Resume Analyzer,
+Resume Vault, Saved Jobs, Applications, AI Assistant and Settings. Review a posting,
+customize an existing resume, preview and download its PDF, save the job and track
+the application. Original files and prior versions are preserved. You control
+submission to the employer.
+
+## How recommendations work
+
+- Resume extraction suggests skills and sections for review. Only explicitly
+  verified profile skills count as verified evidence.
+- Public Greenhouse, Lever, SmartRecruiters and Arbeitnow sources are configured
+  in `application-realcloud.yml`. Ashby board import is supported for boards
+  where access and use are permitted. Availability and coverage vary by source.
+- Ranking separates required skills, preferred skills, role, location, education
+  and recorded experience from mandatory eligibility. Missing evidence stays
+  uncertain. Published compensation is displayed only when supplied by the source.
+- A durable owner-scoped queue refreshes after resume changes and on the existing
+  nightly scheduler. Manual refresh is paced. Guests have isolated, expiring
+  sessions and do not run scheduled tasks. Source outages retain the last result
+  and surface a refresh error.
+- Core matching and resume tailoring work without an AI provider. Private
+  candidate documents stay in trusted application processing. Public AI assistance
+  is limited to sanitized inputs; no employer submissions are automated.
+
+## Development
+
+The backend requires Java 21 and Maven, the frontend Node.js, and the document
+worker Python. See [LOCAL_DEVELOPMENT_GUIDE.md](LOCAL_DEVELOPMENT_GUIDE.md) for
+guarded local startup and [deploy/cardless/README.md](deploy/cardless/README.md)
+for the existing free-tier deployment and scheduler. The additive Flyway
+migration V27 stores owner-scoped recommendation snapshots. No paid service is
+required. Free-tier availability and quotas can limit scheduled processing.
+
+## Historical implementation notes
+
+The sections below describe earlier development milestones and may refer to
+superseded navigation or deployment states.
 
 ## Cloud-first personal deployment
 
