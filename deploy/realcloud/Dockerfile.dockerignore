@@ -19,4 +19,5 @@
 !worker/requirements.txt
 !worker/app.py
 !deploy/cardless/start.sh
+!deploy/realcloud/maven-settings.xml
 
