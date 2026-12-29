@@ -54,7 +54,7 @@ public class PersonalRecommendations {
     private String fingerprint(Inputs in) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
-                ("ranking-v5:"+mapper.writeValueAsString(in)).getBytes(StandardCharsets.UTF_8)));
+                ("ranking-v6:"+mapper.writeValueAsString(in)).getBytes(StandardCharsets.UTF_8)));
         } catch(Exception ex) { throw new IllegalStateException("Cannot calculate recommendation fingerprint"); }
     }
     public View view(UUID user) {
