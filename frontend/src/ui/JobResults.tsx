@@ -28,6 +28,7 @@ export default function JobResults({jobs,matches,source,onAnalyze,onTailor,onBun
         <p className="job-meta"><MapPin size={14}/> {job.location||'Location unavailable'}{dateLabel(job.postedAt)&&` · ${dateLabel(job.postedAt)}`}</p>
         <small>{/\bremote\b/i.test(job.location??'')?'Remote':/\bhybrid\b/i.test(job.location??'')?'Hybrid':/\bon.?site\b/i.test(job.location??'')?'On-site':'Work arrangement unspecified'}</small>
         {!!match.matchingRequirements?.length && <p>Verified matches · {match.matchingRequirements.join(', ')}</p>}
+        {!!match.partialMatches?.length && <p>Other verified skill overlaps · {match.partialMatches.join(', ')}</p>}
         <details><summary>Eligibility details <ChevronDown size={14}/></summary>
           <p>Missing mandatory skills · {match.missingRequirements?.join(', ')||'None identified'}</p>
           {(match.eligibilityReasons??[]).map((reason:string,i:number)=><p key={i}>{reason}</p>)}

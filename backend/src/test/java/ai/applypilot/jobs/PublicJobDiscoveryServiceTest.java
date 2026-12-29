@@ -144,7 +144,7 @@ class PublicJobDiscoveryServiceTest {
         assertTrue(PublicJobDiscoveryService.internship(lever));
         assertTrue(PublicJobDiscoveryService.locationMatches(lever.location(),"Remote"));
         assertTrue(PublicJobDiscoveryService.locationMatches(lever.location(),"Bangalore"));
-        assertTrue(lever.description().contains("Requirements Graduating in 2027. Java"));
+        assertTrue(lever.description().replaceAll("\\s+"," ").contains("Requirements Graduating in 2027. Java"));
         assertTrue(JobMatchService.excludesGraduationYear(lever.title(),lever.description(),2028));
     }
 

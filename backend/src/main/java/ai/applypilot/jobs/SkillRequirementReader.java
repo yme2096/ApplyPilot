@@ -20,6 +20,7 @@ final class SkillRequirementReader {
             if(part.isBlank()) continue;
             if(part.matches("(?:requirements|required qualifications|minimum qualifications|must have)\\s*:?[ ]*")) { requiredSection=true; continue; }
             if(part.matches("(?:preferred qualifications|nice to have|optional|bonus skills)\\s*:?[ ]*")) { requiredSection=false; continue; }
+            if(part.matches("(?:responsibilities|about (?:us|the role|the team)|what (?:you(?:'ll| will) do|we offer)|benefits|the role)\\s*:?[ ]*")) { requiredSection=false; continue; }
             var found=JobIngestionService.extractSkills(part);
             var skills=new LinkedHashSet<String>(found.get("required"));
             skills.addAll(found.get("preferred"));

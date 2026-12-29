@@ -622,7 +622,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       const top=ranked.slice(0,3);
       reply('Closest matches from this search, using recorded skills and the available requirements:\n\n'+
         top.map(({job,match},i)=>`${i+1}. **${job.company||'Company unavailable'} · ${job.title}** — ${match.eligibilityStatus??'UNKNOWN'}. `+
-          `Verified matches: ${(match.matchingRequirements??[]).join(', ')||'none listed'}. `+
+          `Verified overlaps: ${[...(match.matchingRequirements??[]),...(match.partialMatches??[])].join(', ')||'none identified'}. `+
           `Missing: ${(match.missingRequirements??[]).join(', ')||'none identified'}.`).join('\n')+
         '\n\nA higher match score does not confirm eligibility. Review each card for unresolved conditions.');
       if(top.length===1) {setSelectedPublicJob(top[0].job);setSelectedMatchKey(top[0].job.applicationUrl);}

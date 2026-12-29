@@ -383,7 +383,16 @@ public class PublicJobDiscoveryService {
     private boolean isHttps(String raw) { try { URI uri = URI.create(raw); return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null; } catch (IllegalArgumentException ex) { return false; } }
     private String text(JsonNode node, String key) { JsonNode value=node.path(key); return value.isTextual() ? value.asText() : ""; }
     private String bounded(String value,int max) { String normalized=value==null?"":value.trim(); return normalized.length()<=max?normalized:normalized.substring(0,max); }
-    private String plainText(String value) { return bounded(JobIngestionService.stripHtml(value),12000); }
+    private String plainText(String value) { return bounded(structuredText(value),12000); }
+
+    /** Preserve section and bullet boundaries for the local requirements parser. */
+    static String structuredText(String value) {
+        String decoded=org.springframework.web.util.HtmlUtils.htmlUnescape(Objects.toString(value,""))
+            .replaceAll("(?i)<br\\s*/?>|</(?:p|li|div|h[1-6]|ul|ol)>", "\n");
+        return Arrays.stream(decoded.split("[\\r\\n]+"))
+            .map(JobIngestionService::stripHtml).filter(line->!line.isBlank())
+            .collect(java.util.stream.Collectors.joining("\n"));
+    }
     static String leverLocation(JsonNode item) {
         String city=item.path("categories").path("location").asText("");
         return "remote".equalsIgnoreCase(item.path("workplaceType").asText()) && !city.toLowerCase(Locale.ROOT).contains("remote")
@@ -402,7 +411,7 @@ public class PublicJobDiscoveryService {
         parts.add(item.path("additionalPlain").asText(item.path("additional").asText("")));
         // Some Lever boards place the actual requirements in salaryDescription.
         parts.add(item.path("salaryDescriptionPlain").asText(item.path("salaryDescription").asText("")));
-        return JobIngestionService.stripHtml(String.join(" ",parts));
+        return structuredText(String.join("\n",parts));
     }
     static Instant deadline(JsonNode item) {
         return JobIngestionService.parsePublishedDeadline(item.path("validThrough").asText(item.path("expiresAt").asText("")));
