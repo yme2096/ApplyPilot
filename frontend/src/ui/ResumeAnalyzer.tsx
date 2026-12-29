@@ -33,9 +33,10 @@ export default function ResumeAnalyzer({vault=false,guest=false,targetJob}:{vaul
     const {data}=await api.get('/profile');await api.put('/profile',{...data,graduationYear:Number(year)});
     setMessage('Graduation year confirmed in your profile.');setYear('');
   }catch{setError('Could not update graduation year.');}};
-  if(vault)return <><div className="vault-upload">{!guest&&<label className="button outline">Upload resume<input type="file" accept=".pdf,.docx" disabled={busy} onChange={e=>{void upload(e.target.files?.[0]);e.currentTarget.value='';}}/></label>}</div>
+  if(vault)return <>
     {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}{(loading||busy)&&<p role="status">{loading?'Loading resumes…':'Uploading resume…'}</p>}
-    {!loading&&<ResumeVault resumes={resumes} guest={guest} reload={load} targetJob={targetJob}/>}</>;
+    {!loading&&<ResumeVault resumes={resumes} guest={guest} reload={load} targetJob={targetJob}
+      uploadControl={!guest&&<label className="button dark vault-upload">Upload resume<input type="file" accept=".pdf,.docx" disabled={busy} onChange={e=>{void upload(e.target.files?.[0]);e.currentTarget.value='';}}/></label>}/>}</>;
   return <section className="product-section"><header className="product-heading"><div>
     <h1>Resume Analyzer</h1></div></header>
     {guest?<p>Fictional sample resume · uploads and profile changes are disabled in the demo.</p>:

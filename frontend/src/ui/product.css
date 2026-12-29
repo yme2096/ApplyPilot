@@ -166,13 +166,16 @@
 
 .vault-clean {display:flex;flex-direction:column;gap:14px}
 .vault-clean h1,.vault-clean h2 {margin:0}
-.vault-upload {display:flex;justify-content:flex-end}
-.vault-upload input[type=file] {max-width:200px;font-size:12px}
+.vault-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.vault-upload {position:relative;cursor:pointer}
+.vault-upload input[type=file] {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.vault-upload:focus-within {outline:2px solid var(--p-text);outline-offset:3px}
 .vault-list {display:grid;gap:8px}
 .vault-row,.vault-editor {border:1px solid var(--p-line);background:var(--p-surface);border-radius:10px;padding:14px 16px}
 .vault-row,.vault-editor header {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .vault-row small {display:block;color:var(--p-muted);margin-top:4px}
 .vault-actions {display:flex;gap:6px;flex-wrap:wrap}
+.product-shell .vault-actions .button {border:1px solid var(--p-line);font-weight:500}
 .vault-editor {display:grid;gap:12px}
 .vault-editor label {display:grid;gap:6px}
 .vault-editor textarea {width:100%;resize:vertical;line-height:1.55}

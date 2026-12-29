@@ -1,10 +1,10 @@
-import {useState} from 'react';
+import {useState,type ReactNode} from 'react';
 import {api} from '../api';
 type Resume={id:string;filename:string;createdAt:string};
 type Version={version:number;extractedText:string;structuredData:Record<string,any>;evidence:unknown[];fileAvailable:boolean};
 type Certification={id:string;name:string;issuer:string|null};
 
-export default function ResumeVault({resumes,guest,reload,targetJob}:{resumes:Resume[];guest:boolean;reload:()=>Promise<void>;targetJob?:{title:string;description:string|null}|null}){
+export default function ResumeVault({resumes,guest,reload,targetJob,uploadControl}:{resumes:Resume[];guest:boolean;reload:()=>Promise<void>;targetJob?:{title:string;description:string|null}|null;uploadControl?:ReactNode}){
  const [selected,setSelected]=useState<Resume|null>(null);
  const [versions,setVersions]=useState<Version[]>([]);
  const [version,setVersion]=useState<Version|null>(null);
@@ -39,7 +39,7 @@ export default function ResumeVault({resumes,guest,reload,targetJob}:{resumes:Re
  const tailor=()=>void run(async()=>{if(!selected||!version)return;
   await api.post(`/resumes/${selected.id}/versions/${version.version}/tailor`,{targetRole:role.trim(),jobDescription:description.trim()});
   await load(selected);setMode('preview');setNotice('Tailored version created.');});
- return <section className="vault-clean"><h1>Resume Vault</h1>
+ return <section className="vault-clean"><header className="vault-heading"><h1>Resume Vault</h1>{uploadControl}</header>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {targetJob&&resumes.length>0&&<p role="status">Choose the resume you want to tailor for {targetJob.title}.</p>}
   {!resumes.length&&<p>No resumes yet. Upload a resume to get started.</p>}
