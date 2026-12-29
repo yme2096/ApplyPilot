@@ -8,7 +8,9 @@ import java.util.regex.Pattern;
 /** Conservative duration from candidate-entered, non-internship date ranges. */
 final class ExperienceEvidence {
     private static final Pattern REQUIREMENT=Pattern.compile(
-        "(?i)\\b(\\d{1,2})\\s*\\+?\\s*years?\\s+(?:of\\s+)?(?:professional\\s+|work\\s+|relevant\\s+)?experience\\b");
+        "(?i)\\b(\\d{1,2})(?:\\s*[-–]\\s*\\d{1,2})?\\s*\\+?\\s*years?\\s+(?:of\\s+)?(?:professional\\s+|work\\s+|relevant\\s+)?experience\\b");
+    private static final Pattern PERSONA=Pattern.compile(
+        "(?i)\\bcandidate (?:persona|profile)\\s*[:–-]?\\s*(\\d{1,2})(?:\\s*[-–]\\s*\\d{1,2})?\\s*\\+?\\s*years?\\b");
     static int months(List<Map<String,Object>> records,YearMonth today) {
         var months=new HashSet<YearMonth>();
         for(var row:records) {
@@ -31,6 +33,8 @@ final class ExperienceEvidence {
         for(String line:Objects.toString(description,"").split("[\\n;]|(?<=[.!?])\\s+")) {
             if(line.toLowerCase(Locale.ROOT).matches(".*\\b(?:preferred|optional|bonus|nice.to.have)\\b.*")) continue;
             var m=REQUIREMENT.matcher(line);
+            if(m.find()) return Integer.parseInt(m.group(1))*12;
+            m=PERSONA.matcher(line);
             if(m.find()) return Integer.parseInt(m.group(1))*12;
         }
         return 0;

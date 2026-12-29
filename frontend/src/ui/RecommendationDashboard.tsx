@@ -32,6 +32,10 @@ export default function RecommendationDashboard({explore=false,onNavigate}:{expl
   const [sort,setSort]=useState('match');const [page,setPage]=useState(0);const [query,setQuery]=useState('');
   const load=async()=>{try{const {data}=await api.get<View>('/recommendations');setView(data);setItems(data.items??[]);setError('');}catch{setError('Recommendations could not be loaded. Retry when the service is available.');}finally{setBusy(false);}};
   useEffect(()=>{setBusy(true);if(!explore)void load();else {setItems([]);setBusy(false);}
+    if(explore)void api.get('/profile').then(({data})=>{
+      const locations=(data.preferredLocations??[]).filter((x:string)=>/^[a-z ,.-]+$/i.test(x)&&!/^(remote|hybrid|on.?site)$/i.test(x));
+      setPlace(locations.join(', ').slice(0,80));setOnlyIntern(/intern/i.test(data.jobType??''));
+    }).catch(()=>{});
     void api.get('/jobs').then(r=>setSaved(new Set((r.data??[]).map((j:any)=>j.jobUrl).filter(Boolean)))).catch(()=>{});
   },[explore]);
   useEffect(()=>{if(explore||!view||!['QUEUED','RUNNING'].includes(view.status))return;
@@ -43,7 +47,7 @@ export default function RecommendationDashboard({explore=false,onNavigate}:{expl
     try{const {data}=await api.post('/jobs/discover/curated',{role,location:place.trim(),internshipsOnly:onlyIntern});
       setItems((data.search.jobs??[]).map((job:Job)=>{const match=data.matches[job.applicationUrl];return {job,match,
         score:{value:Math.round(Number(match?.score??0)),components:{},explanations:['Existing match score; review the requirements below.']},
-        eligibility:match?.eligibilityStatus==='ELIGIBLE'?'CONFIRMED_ELIGIBLE':match?.eligibilityStatus==='NOT_ELIGIBLE'?'INELIGIBLE':(match?.matchingRequirements?.length||match?.partialMatches?.length)?'POTENTIALLY_ELIGIBLE':'UNKNOWN',
+        eligibility:match?.eligibilityStatus==='ELIGIBLE'?'CONFIRMED_ELIGIBLE':match?.eligibilityStatus==='NOT_ELIGIBLE'?'INELIGIBLE':match?.matchingRequirements?.length&&!match?.missingRequirements?.length?'POTENTIALLY_ELIGIBLE':'UNKNOWN',
         verifiedAt:data.search.retrievedAt};}).filter((i:Item)=>i.eligibility!=='INELIGIBLE'));
       setNotice(data.search.stale?'Source data is cached. Check the official posting.':'Public sources checked.');
     }catch{setError('Public sources are temporarily unavailable. Try again later.');}finally{setBusy(false);}};

@@ -568,6 +568,7 @@ public class JobIngestionService {
             return Map.of("required", List.of(), "preferred", List.of());
         }
 
+        description=SkillNames.normalize(description);
         String lower = description.toLowerCase(Locale.ROOT);
         int bonusIndex = -1;
         String[] preferredMarkers = {"preferred", "bonus", "nice to have", "plus", "desired", "advantageous"};

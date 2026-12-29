@@ -23,6 +23,9 @@ class RecommendationIntelligenceTest {
         assertThat(ExperienceEvidence.months(rows,YearMonth.of(2025,1))).isEqualTo(11);
         assertThat(ExperienceEvidence.requiredMonths("2+ years of professional experience")).isEqualTo(24);
         assertThat(ExperienceEvidence.requiredMonths("3 years of experience preferred")).isZero();
+        assertThat(ExperienceEvidence.requiredMonths("Candidate Persona 3-4 years in SaaS integrations")).isEqualTo(36);
+        assertThat(PersonalRecommendations.tooSenior("SDE II","Candidate Persona 3-4 years in SaaS",0,2028)).isTrue();
+        assertThat(PersonalRecommendations.tooSenior("Software Engineer Intern","Requirements: Java",0,2028)).isFalse();
     }
     @Test void scoreSeparatesEvidenceFromEligibilityAndDoesNotAwardUnknownCriteria() {
         var job=new PublicJobDiscoveryService.PublicJob("Java Backend Engineer","Example","Bengaluru",
@@ -32,7 +35,8 @@ class RecommendationIntelligenceTest {
             List.of(), "UNKNOWN",List.of("Review"),List.of(),"","","");
         var score=RecommendationScoring.score(job,match,List.of("java-backend","software"),List.of("Bangalore"),0);
         assertThat(score.components()).containsEntry("Required skills (45)",23).containsEntry("Location (10)",10)
-            .containsEntry("Education eligibility (5)",0).containsEntry("Experience (5)",0);
+            .containsEntry("Education eligibility (5)",0).containsEntry("Experience (5)",0)
+            .containsEntry("Preferred skills (10)",0);
         assertThat(score.value()).isBetween(40,70);
     }
     @Test void snapshotsRoundTripIncludingOlderJobsWithoutSalary() throws Exception {
@@ -43,5 +47,9 @@ class RecommendationIntelligenceTest {
             """,PublicJobDiscoveryService.PublicJob.class);
         assertThat(job.salary()).isNull();
         assertThat(mapper.readValue(mapper.writeValueAsString(job),PublicJobDiscoveryService.PublicJob.class)).isEqualTo(job);
+    }
+    @Test void skillAliasesAreNormalizedWithoutSubstringMatches() {
+        assertThat(JobIngestionService.extractSkills("Required: Postgres, SpringBoot, K8s and JavaScript").get("required"))
+            .contains("PostgreSQL","Spring Boot","Kubernetes","JavaScript").doesNotContain("Java");
     }
 }

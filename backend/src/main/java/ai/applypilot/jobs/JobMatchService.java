@@ -209,7 +209,7 @@ public class JobMatchService {
 
     private Set<String> tokenize(String text) {
         if (text == null) return Set.of();
-        String[] parts = text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+#./ ]", " ").split("\\s+");
+        String[] parts = SkillNames.normalize(text).replaceAll("[^a-z0-9+#./ ]", " ").split("\\s+");
         Set<String> set = new HashSet<>();
         for (String p : parts) {
             if (p.length() >= 2) set.add(p);

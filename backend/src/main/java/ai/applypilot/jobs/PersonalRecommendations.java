@@ -54,7 +54,7 @@ public class PersonalRecommendations {
     private String fingerprint(Inputs in) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
-                mapper.writeValueAsString(in).getBytes(StandardCharsets.UTF_8)));
+                ("ranking-v2:"+mapper.writeValueAsString(in)).getBytes(StandardCharsets.UTF_8)));
         } catch(Exception ex) { throw new IllegalStateException("Cannot calculate recommendation fingerprint"); }
     }
     public View view(UUID user) {
@@ -145,13 +145,13 @@ public class PersonalRecommendations {
                 boolean intern=PublicJobDiscoveryService.internship(job);
                 if(in.type().toLowerCase(Locale.ROOT).contains("intern") && !intern) continue;
                 if(in.type().toLowerCase(Locale.ROOT).matches(".*full[ -]?time.*") && intern) continue;
-                if(title.matches(".*\\b(?:senior|staff|principal|director|manager|lead)\\b.*") && in.experienceMonths()<36) continue;
+                if(tooSenior(title,job.description(),in.experienceMonths(),in.year())) continue;
                 var match=matching.calculateMatch(context,job.title(),job.location(),job.description());
                 if("NOT_ELIGIBLE".equals(match.eligibilityStatus())) continue;
                 String eligibility="ELIGIBLE".equals(match.eligibilityStatus())?"CONFIRMED_ELIGIBLE":
-                    match.missingRequirements().isEmpty() && (!match.matchingRequirements().isEmpty() || !match.partialMatches().isEmpty())
+                    match.missingRequirements().isEmpty() && !match.matchingRequirements().isEmpty()
                         ?"POTENTIALLY_ELIGIBLE":"UNKNOWN";
-                var score=RecommendationScoring.score(job,match,categories,in.locations(),in.experienceMonths());
+                var score=RecommendationScoring.score(job,match,categories,in.locations(),in.experienceMonths(),in.type());
                 unique.putIfAbsent(job.applicationUrl(),new Item(job,match,score,eligibility,result.retrievedAt()));
             }
             var items=unique.values().stream().sorted(Comparator.comparingInt((Item i)->i.score().value()).reversed()
@@ -182,6 +182,14 @@ public class PersonalRecommendations {
                 WHERE user_id=? AND fingerprint=? AND status='RUNNING'
                 """,user,fp);
         }
+    }
+    static boolean tooSenior(String title,String description,int months,Integer graduationYear) {
+        String t=Objects.toString(title,"").toLowerCase(Locale.ROOT);
+        if(months<36 && t.matches(".*\\b(?:senior|staff|principal|director|manager|lead)\\b.*")) return true;
+        if(months<24 && t.matches(".*\\b(?:sde|swe|software engineer|developer)\\s+(?:ii|iii|iv|2|3|4)\\b.*")) return true;
+        // Future graduates without sufficient recorded experience can still explore these roles.
+        return graduationYear!=null && graduationYear>=java.time.Year.now(java.time.ZoneOffset.UTC).getValue()
+            && ExperienceEvidence.requiredMonths(description)>months;
     }
     private String write(Object value) {
         try{return mapper.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException("Cannot encode recommendations");}
