@@ -41,6 +41,6 @@ export function interpretSearch(content:string, previous:SearchContext|null):Sea
   }
   if(year && year>=1950 && year<=2100) base.graduationYear=year;
   if(internship) base.internshipsOnly=true; else if(jobWords && !follow) base.internshipsOnly=false;
-  if(/\b(?:suitable|match|eligible|resume)\b/.test(text)) base.suitable=true;
+  if(/\b(?:suit|suitable|match|eligible|resume|profile)\b/.test(text)) base.suitable=true;
   return base;
 }

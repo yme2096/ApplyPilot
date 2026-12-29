@@ -2,6 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { interpretSearch } from './conversationSearch';
 
 describe('conversational search constraints', () => {
+  it('recognizes a request to suit internships to the saved profile', () => {
+    expect(interpretSearch('Which internships suit my profile?',null)).toMatchObject({
+      role:'software', internshipsOnly:true, suitable:true
+    });
+  });
   it('retains India, cities, role and graduation across follow-ups', () => {
     let s=interpretSearch('Find internships.',null)!;
     expect(s.role).toBe('software');

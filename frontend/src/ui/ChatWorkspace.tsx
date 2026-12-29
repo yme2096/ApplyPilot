@@ -170,6 +170,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const [searchMessageId,setSearchMessageId]=useState('');
   const [regeneratable,setRegeneratable]=useState<{id:string;prompt:string}|null>(null);
   const [responseMode,setResponseMode]=useState('local');
+  const [intentSource,setIntentSource]=useState('');
   const [providerNotice,setProviderNotice]=useState('');
   const [discoveryBusy, setDiscoveryBusy] = useState(false);
   const [profileWizardOpen, setProfileWizardOpen] = useState(false);
@@ -178,6 +179,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const [matchBusy, setMatchBusy] = useState('');
   const [tailoredResume, setTailoredResume] = useState<{resumeId:string;version:number;jobTitle:string;exported:boolean}|null>(null);
   const [batchPicker,setBatchPicker]=useState<any[]|null>(null);
+  const [batchReviewed,setBatchReviewed]=useState(false);
   const [batchResults,setBatchResults]=useState<{title:string;resumeId?:string;version?:number;error?:string}[]>([]);
   const [followupFor, setFollowupFor] = useState('');
   const [followupDueAt, setFollowupDueAt] = useState('');
@@ -549,7 +551,9 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       for(const job of selected) {
         try {
           const {data:match}=await api.post('/jobs/analyze',{title:job.title,location:job.location,description:job.description});
-          if(match.eligibilityStatus!=='ELIGIBLE') throw new Error('Eligibility is no longer confirmed.');
+          if(match.eligibilityStatus==='NOT_ELIGIBLE' ||
+            (match.eligibilityStatus!=='ELIGIBLE' && !batchReviewed))
+            throw new Error('Eligibility needs review before tailoring.');
           let owned=(saved as any[]).find(row=>row.jobUrl===job.applicationUrl);
           if(!owned) {
             const {data}=await api.post('/jobs',{title:job.title,company:job.company,location:job.location,
@@ -589,7 +593,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
   const send = async (text = draft, routed = false) => {
     const content = text.trim();
     if (!content || busy) return;
-    setActionResult('');setResponseMode('local');setProviderNotice('');
+    setActionResult('');setResponseMode('local');setIntentSource('');setProviderNotice('');
     const reply = (answer:string) => {
       setDraft(''); setError('');
       const createdAt=new Date().toISOString();
@@ -665,14 +669,18 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       reply('No job is selected for an eligibility explanation. Search for a role or choose Match & eligibility on a job card first.');return;
     }
     if(discoverySource && /\b(?:prepare|generate|tailor|customize|create)\b.*\bresumes?\b.*\b(?:suitable|eligible|matching|matches)\b/i.test(content)) {
-      const eligible=discoveryResults.filter(job=>jobMatchResults[job.applicationUrl]?.eligibilityStatus==='ELIGIBLE').slice(0,5);
-      if(!eligible.length) {reply('No listings in this search have confirmed eligibility. Review the unresolved requirements on each card before preparing resumes.');return;}
+      const eligible=discoveryResults.filter(job=>{
+        const match=jobMatchResults[job.applicationUrl];
+        return match && (match.eligibilityStatus==='ELIGIBLE' ||
+          (match.eligibilityStatus==='UNKNOWN' && ((match.matchingRequirements?.length??0)>0 || (match.partialMatches?.length??0)>0)));
+      }).slice(0,5);
+      if(!eligible.length) {reply('No listings have confirmed eligibility or verified skill matches yet. Review the requirements and add verified skills to your profile before tailoring.');return;}
       setDraft('');setBusy(true);setError('');setBatchResults([]);
       try {
         const {data}=await api.get('/resumes');
         setResumes(data);setSelectedResume('');setSelectedVersion(0);setResumeVersions([]);
         if(!data.length) {setError('Upload and review a source resume before preparing these jobs.');return;}
-        setBatchPicker(eligible);
+        setBatchReviewed(false);setBatchPicker(eligible);
       } catch {setError('Your source resumes could not be loaded.');}
       finally {setBusy(false);}
       return;
@@ -778,7 +786,8 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
           try {
             const intent=await api.post('/conversations/ai-intent',
               {content:search.internshipsOnly ? 'Find internships' : 'Find jobs'},{timeout:4500});
-            // Intent is advisory. The locally validated search filters remain authoritative.
+            if(intent.data.source==='gemini' && intent.data.intent==='SEARCH') setIntentSource('gemini');
+            // The validated local filters remain authoritative even if the model is uncertain.
           } catch { /* Continue with deterministic intent recognition. */ }
         }
         let threadId=conversationId;
@@ -804,6 +813,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         setDiscoveryResults(shown);
         setDiscoverySource({ name: result.source, url: result.sourceUrl, retrievedAt: result.retrievedAt, stale: Boolean(result.stale) });
         setJobMatchResults(current => ({ ...current, ...data.matches }));
+        setSearchContext(data.filters ?? search);
         setSearchMessageId(data.assistantMessage.id);
         setMessages(current=>[...current,data.userMessage,data.assistantMessage]);
         setExecutions(current=>[...current,data.toolExecution]);
@@ -1122,15 +1132,17 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
       </div>
       {discoverySource && !searchMessageId && renderJobs()}
       {batchPicker && <section className="chat-confirm-card" aria-label="Review resume preparation">
-        <h3>Prepare tailored PDFs</h3><p>Review these confirmed matches. Each job gets a separate PDF; your source remains unchanged.</p>
-        <ul>{batchPicker.map(job=><li key={job.applicationUrl}>{job.company} · {job.title}</li>)}</ul>
+        <h3>Prepare tailored PDFs</h3><p>Each job gets a separate draft PDF; your source remains unchanged. Eligibility is not confirmed by tailoring.</p>
+        <ul>{batchPicker.map(job=><li key={job.applicationUrl}>{job.company} · {job.title} · {jobMatchResults[job.applicationUrl]?.eligibilityStatus??'UNKNOWN'}</li>)}</ul>
+        {batchPicker.some(job=>jobMatchResults[job.applicationUrl]?.eligibilityStatus!=='ELIGIBLE') &&
+          <label><input type="checkbox" checked={batchReviewed} onChange={e=>setBatchReviewed(e.target.checked)}/> I understand some eligibility requirements remain unverified. Prepare drafts for review only.</label>}
         <label>Source resume<select value={selectedResume} onChange={e=>void selectResume(e.target.value)}>
           <option value="">Choose a resume</option>{resumes.map(r=><option key={r.id} value={r.id}>{r.filename}</option>)}
         </select></label>
         {selectedResume && <label>Source version<select value={selectedVersion||''} onChange={e=>setSelectedVersion(Number(e.target.value))}>
           <option value="">Choose a version</option>{resumeVersions.map(v=><option key={v.version} value={v.version}>Version {v.version}</option>)}
         </select></label>}
-        <button className="button dark" disabled={!selectedVersion||busy} onClick={()=>void prepareSearchResumes()}>Confirm and generate PDFs</button>
+        <button className="button dark" disabled={!selectedVersion||busy||(batchPicker.some(job=>jobMatchResults[job.applicationUrl]?.eligibilityStatus!=='ELIGIBLE')&&!batchReviewed)} onClick={()=>void prepareSearchResumes()}>Confirm and generate PDFs</button>
         <button className="button outline" onClick={()=>setBatchPicker(null)}>Cancel</button>
       </section>}
       {!!batchResults.length && <section className="chat-confirm-card" aria-label="Prepared resumes">
@@ -1189,7 +1201,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         <label className="sr-only" htmlFor="chat-message">Message ApplyPilot</label>
         <textarea ref={composerRef} id="chat-message" value={draft} maxLength={4000} rows={1} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} placeholder="Ask ApplyPilot anything about your job search…" />
         <div className="composer-toolbar"><label className="chat-icon-button composer-attach" title="Attach resume"><Paperclip size={18}/><span className="sr-only">Attach resume</span><input aria-label="Attach resume" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" disabled={busy} onChange={e=>{void uploadResume(e.target.files?.[0]);e.currentTarget.value='';}}/></label>
-          <small>{responseMode==='gemini'||responseMode==='gemini-public'?'Gemini response':'Local tools available'} · Review before submitting</small>
+          <small>{responseMode==='gemini'||responseMode==='gemini-public'?'Gemini response':intentSource==='gemini'?'Gemini intent · Private tools':aiMode==='gemini'?'Private tools · Gemini available for public guidance':aiMode==='ollama'?'Private tools · Local AI available':'Deterministic private tools'} · Review before submitting</small>
           {busy&&streamAbort.current ? <button className="chat-icon-button stop-stream" type="button" aria-label="Stop generating" onClick={()=>streamAbort.current?.abort()}><Square size={16}/></button>
             : <button className="button dark chat-send" type="submit" disabled={!draft.trim() || busy} aria-label="Send message"><Send size={16}/></button>}</div>
       </form>

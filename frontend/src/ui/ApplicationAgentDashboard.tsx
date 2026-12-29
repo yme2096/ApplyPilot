@@ -35,6 +35,7 @@ export default function ApplicationAgentDashboard() {
   const [settings, setSettings] = useState<Settings>(defaults);
   const [tasks, setTasks] = useState<any[]>([]);
   const [activity, setActivity] = useState<any[]>([]);
+  const [runtime,setRuntime]=useState<any>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [resumes, setResumes] = useState<Resume[]>([]);
   const [versions, setVersions] = useState<ResumeVersion[]>([]);
@@ -56,6 +57,13 @@ export default function ApplicationAgentDashboard() {
     finally { setBusy(false); }
   };
   useEffect(() => { void refresh(); }, []);
+  useEffect(()=>{
+    let live=true;
+    const read=()=>void api.get('/agent/runtime-status').then(({data})=>{if(live)setRuntime(data?.counts?data:null);})
+      .catch(()=>{if(live)setRuntime(null);});
+    read();const timer=window.setInterval(read,15000);
+    return ()=>{live=false;window.clearInterval(timer);};
+  },[]);
   const save = async () => {
     setBusy(true); setMessage(''); setError('');
     try { const { data } = await api.put('/agent/settings', {...settings, targetRoles:roleText.split(',').map(s=>s.trim()).filter(Boolean),targetLocations:locationText.split(',').map(s=>s.trim()).filter(Boolean)}); setSettings({ ...defaults, ...data }); setMessage('Preferences saved. Background automation stays off unless all safety gates are enabled.'); }
@@ -90,7 +98,10 @@ export default function ApplicationAgentDashboard() {
   return <div className="agent-page">
     <section className="card agent-hero">
       <div className="agent-title"><span className="fileicon"><Bot size={20}/></span><div><div className="eyebrow">APPLICATION AGENT</div><h2>Application automation</h2><p>Choose how much help ApplyPilot provides. Employer submission is not available in this build.</p></div></div>
-      <div className={settings.enabled ? 'agent-state active' : 'agent-state'} aria-live="polite"><span className="statusdot"/>{settings.enabled ? 'Running' : 'Stopped'}</div>
+      <div className={runtime?.state==='Enabled' ? 'agent-state active' : 'agent-state'} aria-live="polite"><span className="statusdot"/>{runtime?.state??'Current status unavailable'}</div>
+      {runtime && <p>Active tasks: {runtime.counts.active} · Queued: {runtime.counts.queued} · Expired leases: {runtime.counts.expired}<br/>
+        Today (India time): {runtime.counts.completed_today} completed · {runtime.counts.failed_today} failed · {runtime.counts.attention_today} need attention
+        {runtime.lastTask?.length>0 && <><br/>Last task: {runtime.lastTask[0].task_type} · {runtime.lastTask[0].status} · {new Date(runtime.lastTask[0].updated_at).toLocaleString()}</>}</p>}
       <div className="agent-controls">
         <button className="button dark" onClick={() => void action('/agent/start', 'Agent started.')} disabled={!settings.globalAutopilotEnabled || settings.mode !== 'AUTOPILOT'}><Play size={15}/> Start</button>
         <button className="button outline" onClick={() => void action('/agent/resume', 'Queued work resumed.')}><Play size={15}/> Resume queued work</button>
@@ -140,7 +151,7 @@ export default function ApplicationAgentDashboard() {
       <p className="integrity">Choose an original version for Autopilot. Scheduled discovery queues eligible jobs up to your daily limit. Every draft requires review.</p>
     </section>
     <section className="card"><div className="eyebrow">PERSISTENT QUEUE</div><h2>Recent tasks</h2>
-      {tasks.length ? <div className="agent-task-list">{tasks.map(task => <div className="agent-task" key={task.id}><div><b>{task.task_type}</b><small>{task.last_error_code ?? task.idempotency_key}</small></div><span className="status-pill">{task.status}</span></div>)}</div> : <p className="records-empty">No background tasks yet. Queue a public discovery run to begin.</p>}
+      {tasks.length ? <div className="agent-task-list">{tasks.map(task => <div className="agent-task" key={task.id}><div><b>{task.task_type}</b><small>{task.last_error_code ?? task.idempotency_key}</small></div><span className="status-pill">{task.status==='RUNNING'&&(!task.lease_until||Date.parse(task.lease_until)<=Date.now())?'Lease expired':task.status}</span></div>)}</div> : <p className="records-empty">No background tasks yet. Queue a public discovery run to begin.</p>}
     </section>
     <section className="card"><div className="eyebrow">ACTIVITY</div><h2>Recent activity</h2>{activity.length ? activity.map(row => <div className="agent-task" key={row.id}><div><b>{row.event_type}</b><small>{row.safe_summary}</small></div><time>{new Date(row.created_at).toLocaleString()}</time></div>) : <p className="records-empty">No agent activity yet.</p>}</section>
   </div>;
