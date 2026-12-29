@@ -785,7 +785,7 @@ export default function ChatWorkspace({onSignout}:{onSignout?:()=>void} = {}) {
         if (aiMode === 'gemini' && !searchContext) {
           try {
             const intent=await api.post('/conversations/ai-intent',
-              {content:search.internshipsOnly ? 'Find internships' : 'Find jobs'},{timeout:4500});
+              {content:search.internshipsOnly ? 'Find internships' : 'Find jobs'},{timeout:15000});
             if(intent.data.source==='gemini' && intent.data.intent==='SEARCH') setIntentSource('gemini');
             // The validated local filters remain authoritative even if the model is uncertain.
           } catch { /* Continue with deterministic intent recognition. */ }

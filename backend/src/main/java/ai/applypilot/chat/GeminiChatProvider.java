@@ -168,7 +168,20 @@ public class GeminiChatProvider {
         if (!publicAvailable() || candidates.isEmpty()) return Intent.NONE;
         checkPublicBudget();
         var names = candidates.stream().map(Enum::name).sorted().toList();
-        String prompt = "Select the best action from these public action labels: " + String.join(", ", names)
+        // The local router selects only closed public categories. Never include the raw
+        // message, profile, search locations, or account context in this request.
+        String request = candidates.stream().filter(i -> i != Intent.NONE).sorted()
+                .map(i -> switch (i) {
+                    case SEARCH -> "Find public job or internship listings.";
+                    case PREPARE -> "Prepare resume drafts for eligible jobs.";
+                    case PENDING -> "Show pending applications.";
+                    case DOWNLOAD -> "Retrieve a saved resume.";
+                    case START -> "Start the application preparation agent.";
+                    case PAUSE -> "Pause the application preparation agent.";
+                    case RESUME -> "Resume the application preparation agent.";
+                    default -> "";
+                }).collect(java.util.stream.Collectors.joining(" "));
+        String prompt = "Public request category: " + request + " Select the best action from these public action labels: " + String.join(", ", names)
                 + ". Return a JSON object with one field intent. Use NONE if uncertain.";
         var schema = Map.of("type", "OBJECT", "properties", Map.of("intent",
                 Map.of("type", "STRING", "enum", names)), "required", List.of("intent"));

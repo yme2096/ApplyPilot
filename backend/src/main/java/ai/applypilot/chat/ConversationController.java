@@ -119,7 +119,9 @@ public class ConversationController {
             return Map.of("intent", fallback.name(), "source", "local");
         try {
             var selected = gemini.selectIntent(candidates);
-            return Map.of("intent", selected.name(), "source", "gemini");
+            return selected == GeminiChatProvider.Intent.NONE
+                ? Map.of("intent", fallback.name(), "source", "local")
+                : Map.of("intent", selected.name(), "source", "gemini");
         } catch (RuntimeException unavailable) {
             return Map.of("intent", fallback.name(), "source", "local");
         }
