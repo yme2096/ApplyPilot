@@ -1,3 +1,4 @@
+import ActionIcon from './ActionIcon';
 import {useEffect,useMemo,useState} from 'react';
 import {api} from '../api';
 import AccessibleDialog from './AccessibleDialog';
@@ -111,7 +112,7 @@ export default function RecommendationDashboard({explore=false,embedded=false,on
     {busy&&<p role="status">Loading opportunities…</p>}
     {!busy&&!filtered.length&&<div className="product-empty"><h2>No matching opportunities yet</h2>
       <p>{view&&['QUEUED','RUNNING'].includes(view.status)?'Public boards are being checked. Results will appear here automatically.':'Upload and review a resume, update your preferences, or broaden your filters.'}</p>
-      {!explore&&<button className="button outline" onClick={()=>onNavigate?.('Resume Analyzer')}>Review resume</button>}</div>}
+      {!explore&&<button className="button outline" onClick={()=>onNavigate?.('Resume Analyzer')}><ActionIcon name="Review resume"/>Review resume</button>}</div>}
     <div className="recommendation-grid">{filtered.slice(page*9,page*9+9).map(item=><article className="recommendation-card" key={item.job.applicationUrl}>
       <div className="product-eyebrow">{item.job.company||'Employer not specified'}</div><h2>{item.job.title}</h2>
       <p>{item.job.location||'Location unavailable'} · {kind(item.job)} · {arrangement(item.job)}</p>
@@ -120,13 +121,13 @@ export default function RecommendationDashboard({explore=false,embedded=false,on
       <p><b>Verified overlap</b> {[...new Set([...item.match.matchingRequirements,...item.match.partialMatches])].join(', ')||'None identified'}</p>
       <p><b>Missing skills</b> {item.match.missingRequirements.join(', ')||'None identified'}</p>
       <small>Source checked {date(item.verifiedAt)} · Posted {date(item.job.postedAt)}</small>
-      <div className="product-actions"><button className="button dark" onClick={()=>{setSelected(item);setTailorOpen(false);setError('');}}>View details</button>
+      <div className="product-actions"><button className="button dark" onClick={()=>{setSelected(item);setTailorOpen(false);setError('');}}><ActionIcon name="View details"/>View details</button>
         <button className="button outline" disabled={saved.has(item.job.applicationUrl)} onClick={()=>void save(item.job)}>{saved.has(item.job.applicationUrl)?'Saved':'Save job'}</button></div>
     </article>)}</div>
-    {filtered.length>9&&<div className="product-actions"><button className="button outline" disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
-      <span>Page {page+1} of {Math.ceil(filtered.length/9)}</span><button className="button outline" disabled={(page+1)*9>=filtered.length} onClick={()=>setPage(page+1)}>Next</button></div>}
+    {filtered.length>9&&<div className="product-actions"><button className="button outline" disabled={!page} onClick={()=>setPage(page-1)}><ActionIcon name="Previous"/>Previous</button>
+      <span>Page {page+1} of {Math.ceil(filtered.length/9)}</span><button className="button outline" disabled={(page+1)*9>=filtered.length} onClick={()=>setPage(page+1)}><ActionIcon name="Next"/>Next</button></div>}
     {selected&&<AccessibleDialog title="Job details" onClose={()=>{setSelected(null);setPdf(null);}}>
-      <button className="button outline" data-dialog-initial-focus onClick={()=>{setSelected(null);setPdf(null);}}>Close</button>
+      <button className="button outline" data-dialog-initial-focus onClick={()=>{setSelected(null);setPdf(null);}}><ActionIcon name="Close"/>Close</button>
       <h2>{selected.job.title}</h2><p>{selected.job.company} · {selected.job.location}</p>
       {selected.job.salary&&<p>Published compensation: {selected.job.salary}</p>}
       <p>{selected.score.value}/100 · {label(selected.eligibility)}</p>
@@ -138,8 +139,8 @@ export default function RecommendationDashboard({explore=false,embedded=false,on
         'Emphasize relevant projects and verified skills already present in your resume. Confirm any remaining requirements with the employer.'}</p>
       <h3>Posting description</h3><p className="posting-text">{selected.job.description||'Description unavailable.'}</p>
       <a href={selected.job.applicationUrl} target="_blank" rel="noreferrer">Open official application</a>
-      <div className="product-actions"><button className="button outline" onClick={()=>void save(selected.job)} disabled={saved.has(selected.job.applicationUrl)}>Save job</button>
-        <button className="button dark" onClick={()=>void openTailor()}>Customize resume</button></div>
+      <div className="product-actions"><button className="button outline" onClick={()=>void save(selected.job)} disabled={saved.has(selected.job.applicationUrl)}><ActionIcon name="Save job"/>Save job</button>
+        <button className="button dark" onClick={()=>void openTailor()}><ActionIcon name="Customize resume"/>Customize resume</button></div>
       {tailorOpen&&<section><h3>Choose an exact source version</h3>
         {!resumes.length&&<p>Upload a resume in Resume Analyzer first.</p>}
         <label>Resume<select value={resumeId} onChange={e=>void chooseResume(e.target.value)}><option value="">Choose a resume</option>{resumes.map(r=><option key={r.id} value={r.id}>{r.filename}</option>)}</select></label>

@@ -19,7 +19,8 @@ describe('Resume Vault',()=>{
   render(<ResumeVault resumes={resumes} guest={false} reload={async()=>{}} targetJob={{title:'Java Engineer',description:'Java APIs'}}/>);
   expect(screen.getByRole('status').textContent).toContain('Choose the resume');
   expect(api.get).not.toHaveBeenCalled();
-  fireEvent.click(within(screen.getByText('Second.pdf').closest('article')!).getByRole('button',{name:'Tailor'}));
+  fireEvent.click(screen.getByRole('button',{name:'More actions for Second.pdf'}));
+  fireEvent.click(screen.getByRole('menuitem',{name:'Tailor'}));
   expect(await screen.findByRole('textbox',{name:'Target role'})).toHaveProperty('value','Java Engineer');
   fireEvent.click(screen.getByRole('button',{name:'Create tailored version'}));
   await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/resumes/second/versions/2/tailor',{targetRole:'Java Engineer',jobDescription:'Java APIs'}));
@@ -27,11 +28,39 @@ describe('Resume Vault',()=>{
  it('requires confirmation before archiving the selected resume',async()=>{
   const reload=vi.fn(async()=>{});
   render(<ResumeVault resumes={resumes} guest={false} reload={reload}/>);
-  fireEvent.click(within(screen.getByText('Second.pdf').closest('article')!).getByRole('button',{name:'Delete'}));
+  fireEvent.click(screen.getByRole('button',{name:'More actions for Second.pdf'}));
+  fireEvent.click(screen.getByRole('menuitem',{name:'Delete'}));
   await screen.findByRole('button',{name:'Confirm removal'});
   expect(api.delete).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Confirm removal'}));
   await waitFor(()=>expect(api.delete).toHaveBeenCalledWith('/resumes/second'));
   await waitFor(()=>expect(reload).toHaveBeenCalled());
+ });
+ it('keeps frequent actions visible and supports keyboard navigation in the menu',()=>{
+  render(<ResumeVault resumes={resumes} guest={false} reload={async()=>{}}/>);
+  const row=within(screen.getByText('First.pdf').closest('article')!);
+  for(const name of ['Preview','Edit','Download'])expect(row.getByRole('button',{name})).toBeTruthy();
+  const trigger=row.getByRole('button',{name:'More actions for First.pdf'});
+  fireEvent.click(trigger);
+  expect(document.activeElement).toBe(screen.getByRole('menuitem',{name:'Version history'}));
+  fireEvent.keyDown(document.activeElement!,{key:'ArrowDown'});
+  expect(document.activeElement).toBe(screen.getByRole('menuitem',{name:'Tailor'}));
+  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+ });
+ it.each([['Version history','Version history'],['Rename','Rename']])('opens %s from the menu',async(label,heading)=>{
+  render(<ResumeVault resumes={resumes} guest={false} reload={async()=>{}}/>);
+  fireEvent.click(screen.getByRole('button',{name:'More actions for First.pdf'}));
+  fireEvent.click(screen.getByRole('menuitem',{name:label}));
+  expect(await screen.findByRole('heading',{name:heading})).toBeTruthy();
+  expect(api.get).toHaveBeenCalledWith('/resumes/first/versions');
+ });
+ it.each([['Preview','Preview'],['Edit','Edit'],['Download','Download']])('opens %s for the selected resume',async(label,heading)=>{
+  render(<ResumeVault resumes={resumes} guest={false} reload={async()=>{}}/>);
+  const row=within(screen.getByText('Second.pdf').closest('article')!);
+  fireEvent.click(row.getByRole('button',{name:label}));
+  expect(await screen.findByRole('heading',{name:heading})).toBeTruthy();
+  expect(api.get).toHaveBeenCalledWith('/resumes/second/versions');
  });
 });

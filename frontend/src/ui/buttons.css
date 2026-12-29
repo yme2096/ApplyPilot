@@ -1,0 +1,111 @@
+:root {
+  --action-text:#303238;
+  --action-muted:#555962;
+  --action-hover:#ececee;
+  --action-active:#dedee1;
+  --action-primary:#232429;
+  --action-on-primary:#fff;
+  --action-surface:#fff;
+  --action-divider:#e3e3e6;
+  --action-danger:#b42318;
+  --action-focus:#5269d8;
+}
+:root[data-applypilot-theme=dark] {
+  --action-text:#ededee;
+  --action-muted:#c4c4c9;
+  --action-hover:#363638;
+  --action-active:#444447;
+  --action-primary:#eeeef0;
+  --action-on-primary:#202124;
+  --action-surface:#29292b;
+  --action-divider:#414145;
+  --action-danger:#ffaaa2;
+  --action-focus:#a6b2ff;
+}
+
+/* Shared controls, including links styled as buttons. */
+.button,.product-shell .button,.chat-focused .button {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:34px;height:auto;padding:7px 12px;border:0;border-radius:999px;
+  font-family:inherit;font-size:13px;font-weight:500;line-height:1.3;
+  box-shadow:none;transition:background-color .15s,color .15s;
+  text-decoration:none;vertical-align:middle;white-space:nowrap;
+}
+.button.dark,.product-shell .button.dark,.chat-focused .button.dark,
+.authcard .button.dark,.neutral-landing .button.dark {
+  background:var(--action-primary);color:var(--action-on-primary);border:0;box-shadow:none;
+}
+.button.dark:hover,.product-shell .button.dark:hover,.chat-focused .button.dark:hover,
+.authcard .button.dark:hover,.neutral-landing .button.dark:hover {
+  background:var(--action-primary);color:var(--action-on-primary);opacity:.88;transform:none;
+}
+.button.outline,.product-shell .button.outline,.chat-focused .button.outline,.neutral-landing .button.outline,
+:root[data-applypilot-theme=dark] .chat-focused .button.outline,
+.product-shell .vault-actions .button {
+  background:transparent;color:var(--action-muted);border:0;box-shadow:none;
+}
+.button.outline:hover,.product-shell .button.outline:hover,.chat-focused .button.outline:hover,
+.neutral-landing .button.outline:hover,.product-shell .vault-actions .button:hover {
+  background:var(--action-hover);color:var(--action-text);border:0;
+}
+.button:active,.textbutton:active,.chat-icon-button:active,.iconbutton:active {
+  background:var(--action-active);transform:none;
+}
+.button:disabled,.button[aria-disabled=true] {opacity:.48;cursor:not-allowed}
+.button svg,.textbutton svg,.vault-menu svg {flex:none}
+.button.icon-only {width:34px;min-width:34px;height:34px;padding:0}
+.textbutton,.product-shell .textbutton,.iconbutton,.chat-icon-button,.chat-mini-action {
+  border:0;background:transparent;color:var(--action-muted);border-radius:999px;
+  font-family:inherit;font-size:13px;font-weight:500;
+}
+.textbutton,.product-shell .textbutton {display:inline-flex;align-items:center;gap:6px;padding:7px 11px;min-height:32px}
+.textbutton:hover,.product-shell .textbutton:hover,.iconbutton:hover,.chat-icon-button:hover,.chat-mini-action:hover {
+  background:var(--action-hover);color:var(--action-text);
+}
+.job-pagination button,.authswitch button,.authlink {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border:0;border-radius:999px;background:transparent;color:var(--action-muted);
+  padding:7px 11px;font:500 13px/1.3 sans-serif;cursor:pointer;
+}
+.job-pagination button:hover,.authswitch button:hover,.authlink:hover {
+  background:var(--action-hover);color:var(--action-text);
+}
+.job-pagination button:disabled {opacity:.48;cursor:not-allowed}
+button:focus-visible,a:focus-visible,summary:focus-visible,.vault-upload:focus-within {
+  outline:2px solid var(--action-focus)!important;outline-offset:3px;
+}
+.product-shell :focus-visible {outline-color:var(--action-focus)}
+
+/* Resume rows use dividers and keep the most frequent actions visible. */
+.product-shell .vault-list {gap:0}
+.product-shell .vault-row {
+  border:0;border-bottom:1px solid var(--action-divider);border-radius:0;
+  background:transparent;padding:16px 0;gap:10px;
+}
+.product-shell .vault-row:first-child {border-top:1px solid var(--action-divider)}
+.vault-actions {align-items:center;gap:3px}
+.vault-more {position:relative;display:inline-flex}
+.vault-menu {
+  position:absolute;top:calc(100% + 5px);right:0;z-index:20;min-width:175px;
+  padding:5px;background:var(--action-surface);border:1px solid var(--action-divider);
+  border-radius:12px;box-shadow:0 6px 20px #0002;
+}
+.vault-menu button {
+  display:flex;align-items:center;gap:9px;width:100%;padding:9px 11px;border:0;
+  border-radius:7px;background:transparent;color:var(--action-text);text-align:left;
+  font-family:inherit;font-size:13px;font-weight:500;
+}
+.vault-menu button:hover,.vault-menu button:focus-visible {background:var(--action-hover)}
+.vault-menu button.danger-action {color:var(--action-danger)}
+.product-shell .recommendation-grid {gap:0}
+.product-shell .recommendation-card {
+  background:transparent;border:0;border-bottom:1px solid var(--action-divider);
+  border-radius:0;box-shadow:none;padding:16px 0;
+}
+@media(max-width:600px) {
+  .product-shell .vault-row {align-items:flex-start;flex-direction:column}
+  .vault-actions {flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce) {
+  .button,.product-shell .button,.chat-focused .button {transition:none}
+}

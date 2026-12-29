@@ -1,5 +1,7 @@
 import {useState,type ReactNode} from 'react';
 import {api} from '../api';
+import ActionIcon from './ActionIcon';
+import VaultMoreActions from './VaultMoreActions';
 type Resume={id:string;filename:string;createdAt:string};
 type Version={version:number;extractedText:string;structuredData:Record<string,any>;evidence:unknown[];fileAvailable:boolean};
 type Certification={id:string;name:string;issuer:string|null};
@@ -45,8 +47,11 @@ export default function ResumeVault({resumes,guest,reload,targetJob,uploadContro
   {!resumes.length&&<p>No resumes yet. Upload a resume to get started.</p>}
   <div className="vault-list">{resumes.map(r=><article className="vault-row" key={r.id}>
    <div><strong>{r.filename}</strong><small>Uploaded {new Date(r.createdAt).toLocaleDateString()}</small></div>
-   <div className="vault-actions">{(['preview','edit','download','history','tailor','rename','delete'] as const).map(m=>
-    <button className="button outline" key={m} onClick={()=>open(r,m as NonNullable<typeof mode>)} disabled={busy}>{m[0].toUpperCase()+m.slice(1)}</button>)}</div>
+   <div className="vault-actions">
+    {(['Preview','Edit','Download'] as const).map(label=><button type="button" className="button outline" key={label}
+     onClick={()=>open(r,label.toLowerCase() as NonNullable<typeof mode>)} disabled={busy}><ActionIcon name={label}/>{label}</button>)}
+    <VaultMoreActions filename={r.filename} disabled={busy} onAction={action=>open(r,action)}/>
+   </div>
   </article>)}</div>
   {mode&&selected&&<section className="vault-editor" aria-label="Resume workspace">
    <header><h2>{mode==='history'?'Version history':mode==='delete'?'Remove resume?':mode[0].toUpperCase()+mode.slice(1)}</h2><button className="button outline" onClick={close}>Close</button></header>

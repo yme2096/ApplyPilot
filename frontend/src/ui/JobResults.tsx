@@ -1,3 +1,4 @@
+import ActionIcon from './ActionIcon';
 import { ArrowUpRight, ChevronDown, MapPin, FileText } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { compareJobMatches } from './jobRanking';
@@ -43,7 +44,7 @@ export default function JobResults({jobs,matches,source,onAnalyze,onTailor,onBun
         </div>
       </article>;
     })}
-    {rows.length>5 && <div className="job-pagination"><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
-      <span>{page+1} / {Math.ceil(rows.length/5)}</span><button disabled={(page+1)*5>=rows.length} onClick={()=>setPage(page+1)}>Next</button></div>}
+    {rows.length>5 && <div className="job-pagination"><button disabled={!page} onClick={()=>setPage(page-1)}><ActionIcon name="Previous"/>Previous</button>
+      <span>{page+1} / {Math.ceil(rows.length/5)}</span><button disabled={(page+1)*5>=rows.length} onClick={()=>setPage(page+1)}><ActionIcon name="Next"/>Next</button></div>}
   </section>;
 }

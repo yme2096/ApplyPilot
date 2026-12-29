@@ -1,3 +1,4 @@
+import ActionIcon from './ActionIcon';
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../api';
 import {Check,LoaderCircle,Save,ShieldCheck,Download,Sparkles,Eye,Edit3,Wand2} from 'lucide-react';
@@ -210,7 +211,7 @@ export default function ResumeVersions({resumes,targetJob}:{resumes:Resume[];tar
             <button className="button dark" type="submit" disabled={busy || !targetRole.trim() || !jobDescription.trim()}>
               {busy ? <LoaderCircle size={15} className="spin"/> : <Sparkles size={15}/>} Generate Tailored Version
             </button>
-            <button type="button" className="button outline" onClick={()=>setShowTailor(false)}>Cancel</button>
+            <button type="button" className="button outline" onClick={()=>setShowTailor(false)}><ActionIcon name="Cancel"/>Cancel</button>
           </div>
         </form>
       )}
