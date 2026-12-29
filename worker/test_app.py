@@ -5,7 +5,7 @@ import fitz
 from docx import Document
 from fastapi import HTTPException
 
-from app import MAX_BYTES, parse_bytes, group_skills, resume_sections
+from app import MAX_BYTES, parse_bytes, group_skills, resume_sections, render_resume_pdf
 
 
 def synthetic_pdf(text: str = "Fictional Candidate\nPython engineer") -> bytes:
@@ -18,6 +18,75 @@ def synthetic_pdf(text: str = "Fictional Candidate\nPython engineer") -> bytes:
 
 
 class ResumeParserTests(unittest.TestCase):
+    def test_two_columns_read_in_column_order(self):
+        pdf = fitz.open()
+        page = pdf.new_page()
+        page.insert_text((40, 80), "Skills\nJava\nSpring Boot")
+        page.insert_text((320, 80), "Education\nExample University\n2028")
+        result = parse_bytes(pdf.tobytes(), "columns.pdf").extractedText
+        pdf.close()
+        self.assertLess(result.index("Spring Boot"), result.index("Education"))
+
+    def test_ten_distinct_synthetic_resumes_and_layouts(self):
+        cases = [
+            ("Java backend", ["Java", "Spring Boot", "PostgreSQL"]),
+            ("MERN full stack", ["MongoDB", "React", "Node.js", "JavaScript"]),
+            ("Frontend", ["TypeScript", "React", "CSS"]),
+            ("Python developer", ["Python", "Django", "SQL"]),
+            ("Data analyst", ["SQL", "Python", "Communication"]),
+            ("Machine learning", ["Python", "Linux", "Docker"]),
+            ("Cloud DevOps", ["AWS", "Kubernetes", "Terraform"]),
+            ("Computer science fresher", ["Java", "Git", "SQL"]),
+            ("Student intern", ["Python", "Teamwork", "Git"]),
+            ("Experienced engineer", ["Rust", "Kafka", "Leadership"]),
+        ]
+        for index, (role, skills) in enumerate(cases):
+            with self.subTest(role=role):
+                text = (f"Fictional Person {index}\nSkills\n{', '.join(skills)}\nEducation\n"
+                        "Example University, expected 2028\nProjects\nBuilt a sample service\n"
+                        "Experience\nExample internship\nCertifications\nExample credential")
+                if index % 3 == 0:
+                    doc = Document()
+                    for line in text.splitlines():
+                        doc.add_paragraph(line)
+                    table = doc.add_table(rows=1, cols=1)
+                    table.cell(0, 0).text = "Table evidence"
+                    output = io.BytesIO()
+                    doc.save(output)
+                    result = parse_bytes(output.getvalue(), "fictional.docx")
+                else:
+                    pdf = fitz.open()
+                    page = pdf.new_page()
+                    if index % 3 == 1:
+                        page.insert_text((45, 55), f"Fictional Person {index}")
+                        page.insert_text((45, 110), "Skills\n" + ", ".join(skills))
+                        page.insert_text((315, 110), "Education\nExample University, expected 2028")
+                        pdf.new_page().insert_text((45, 55), "Projects\nBuilt a sample service\nExperience\nExample internship\nCertifications\nExample credential")
+                    else:
+                        page.insert_text((45, 55), text)
+                    result = parse_bytes(pdf.tobytes(), "fictional.pdf")
+                    pdf.close()
+                self.assertTrue(set(skills).issubset(result.structuredData["skills"]))
+                self.assertEqual(result.structuredData["possibleGraduationYear"], 2028)
+                for section in ("education", "projects", "experience", "certifications"):
+                    self.assertIn(section, result.structuredData["sections"])
+                exported = render_resume_pdf(result.extractedText)
+                self.assertIn(f"Fictional Person {index}", parse_bytes(exported, "export.pdf").extractedText)
+
+    def test_encrypted_scanned_and_invalid_docx_are_controlled(self):
+        pdf = fitz.open()
+        page = pdf.new_page()
+        page.insert_text((50, 50), "Fictional scanned resume")
+        image = page.get_pixmap()
+        scan = fitz.open()
+        scan.new_page().insert_image(fitz.Rect(0, 0, 595, 842), pixmap=image)
+        encrypted = pdf.tobytes(encryption=fitz.PDF_ENCRYPT_AES_256, owner_pw="fictional", user_pw="fictional")
+        for data, filename in ((scan.tobytes(), "scan.pdf"), (encrypted, "locked.pdf"), (b"PKinvalid", "invalid.docx")):
+            with self.subTest(filename=filename), self.assertRaises(HTTPException) as raised:
+                parse_bytes(data, filename)
+            self.assertEqual(raised.exception.status_code, 422)
+        pdf.close()
+        scan.close()
     def test_review_sections_and_skill_groups_preserve_explicit_evidence(self):
         sections = resume_sections("Education\nExample University, 2028\nProjects\nBuilt an API")
         self.assertEqual(sections["education"], "Example University, 2028")

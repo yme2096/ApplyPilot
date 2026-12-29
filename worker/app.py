@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import io
 import re
+import zipfile
 from fastapi import FastAPI, File, HTTPException, UploadFile, Body, Query
 from fastapi.responses import Response
 from pydantic import BaseModel
 import fitz
 from docx import Document
+from docx.table import Table
+from docx.text.paragraph import Paragraph
 
 app = FastAPI(title="ApplyPilot document worker", version="0.1.0")
 MAX_BYTES = 8 * 1024 * 1024
@@ -28,19 +31,58 @@ class ExportRequest(BaseModel):
     extractedText: str
 
 
+def page_text(page) -> str:
+    """Read clear two-column layouts column by column; otherwise retain geometric order."""
+    blocks = [b for b in page.get_text("blocks") if b[6] == 0 and b[4].strip()]
+    mid = page.rect.width / 2
+    left = [b for b in blocks if b[2] <= mid + 4]
+    right = [b for b in blocks if b[0] >= mid - 4]
+    overlaps = any(min(a[3], b[3]) - max(a[1], b[1]) > 12 for a in left for b in right)
+    if not left or not right or not overlaps:
+        return "\n".join(b[4].strip() for b in sorted(blocks, key=lambda b: (b[1], b[0])))
+    spanning = sorted((b for b in blocks if b not in left and b not in right), key=lambda b: b[1])
+    remaining = left + right
+    output = []
+    for heading in spanning:
+        band = [b for b in remaining if b[1] < heading[1]]
+        output.extend(sorted(band, key=lambda b: (b in right, b[1], b[0])))
+        output.append(heading)
+        remaining = [b for b in remaining if b not in band]
+    output.extend(sorted(remaining, key=lambda b: (b in right, b[1], b[0])))
+    return "\n".join(b[4].strip() for b in output)
+
+
 def extract_text(data: bytes, filename: str) -> str:
     if filename.lower().endswith(".pdf"):
         try:
             with fitz.open(stream=data, filetype="pdf") as document:
-                return "\n".join(page.get_text("text") for page in document)
+                if document.needs_pass:
+                    raise HTTPException(status_code=422, detail="Password-protected PDFs are not supported")
+                if len(document) > 30:
+                    raise HTTPException(status_code=422, detail="PDFs must contain at most 30 pages")
+                return "\n".join(page_text(page) for page in document)
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(status_code=422, detail="The PDF document could not be read") from exc
     try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = archive.infolist()
+            if (len(entries) > 2048 or sum(item.file_size for item in entries) > 32 * 1024 * 1024
+                    or any(item.file_size > 16 * 1024 * 1024 or item.flag_bits & 1 for item in entries)
+                    or "word/document.xml" not in archive.namelist()
+                    or any("vbaproject" in item.filename.lower() for item in entries)):
+                raise HTTPException(status_code=422, detail="DOCX archive is unsupported or exceeds safe limits")
         document = Document(io.BytesIO(data))
-        parts = [p.text for p in document.paragraphs if p.text.strip()]
-        for table in document.tables:
-            parts.extend(" | ".join(cell.text.strip() for cell in row.cells) for row in table.rows)
+        parts = []
+        for element in document.element.body:
+            if element.tag.endswith("}p"):
+                parts.append(Paragraph(element, document).text)
+            elif element.tag.endswith("}tbl"):
+                parts.extend(" | ".join(cell.text.strip() for cell in row.cells) for row in Table(element, document).rows)
         return "\n".join(parts)
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=422, detail="The DOCX document could not be read") from exc
 
@@ -59,27 +101,33 @@ def parse_bytes(data: bytes, filename: str) -> ParsedResume:
         raise HTTPException(status_code=422, detail="File content is not a PDF")
     if filename.lower().endswith(".docx") and not data.startswith(b"PK"):
         raise HTTPException(status_code=422, detail="File content is not a DOCX archive")
-    text = extract_text(data, filename)[:100_000]
+    text = extract_text(data, filename)
+    if len(text) > 100_000:
+        raise HTTPException(status_code=422, detail="Resume text exceeds the supported length")
     if not text.strip():
         raise HTTPException(status_code=422, detail="No selectable text found; scanned resumes need OCR")
     email = re.search(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", text, re.I)
     phone = re.search(r"(?<!\w)(?:\+?\d[\d ().-]{7,}\d)(?!\w)", text)
     skills = []
-    catalog = ["Java", "Python", "JavaScript", "TypeScript", "C++", "C#", ".NET", "Rust", "React", "Angular", "Vue",
+    catalog = ["Java", "Python", "JavaScript", "TypeScript", "HTML", "CSS", "C++", "C#", ".NET", "Rust", "React", "Angular", "Vue",
                "Spring Boot", "Node.js", "Django", "SQL", "PostgreSQL", "MySQL", "MongoDB", "Redis", "Kafka",
                "AWS", "Azure", "GCP", "Docker", "Kubernetes", "Terraform", "Linux", "Git", "CI/CD",
                "GraphQL", "REST APIs", "Microservices", "Selenium", "Cypress", "Communication", "Teamwork",
                "Leadership", "Problem solving"]
+    aliases = {"PostgreSQL": ["Postgres"], "Spring Boot": ["SpringBoot"], "Node.js": ["NodeJS"], "Kubernetes": ["K8s"]}
+    skill_matches = {}
     for skill in catalog:
-        match = re.search(rf"(?<![\w]){re.escape(skill)}(?![\w])", text, re.I)
+        terms = [skill, *aliases.get(skill, [])]
+        match = re.search(r"(?<![\w])(?:" + "|".join(re.escape(term) for term in terms) + r")(?![\w])", text, re.I)
         if match:
             skills.append(skill)
+            skill_matches[skill] = match
     evidence = []
     for field, match in (("email", email), ("phone", phone)):
         if match:
             evidence.append(Evidence(field=field, value=match.group(0), excerpt=text[max(0, match.start()-40):match.end()+40].replace("\n", " ")))
     for skill in skills:
-        match = re.search(re.escape(skill), text, re.I)
+        match = skill_matches[skill]
         evidence.append(Evidence(field="skill", value=skill, excerpt=text[max(0, match.start()-40):match.end()+40].replace("\n", " ")))
     sections = resume_sections(text)
     education = sections.get("education", "")
@@ -92,7 +140,7 @@ def parse_bytes(data: bytes, filename: str) -> ParsedResume:
 
 
 def group_skills(skills: list[str]) -> dict[str, list[str]]:
-    groups = {"Languages": {"Java", "Python", "JavaScript", "TypeScript", "C++", "C#", ".NET", "Rust"},
+    groups = {"Languages": {"Java", "Python", "JavaScript", "TypeScript", "HTML", "CSS", "C++", "C#", ".NET", "Rust"},
               "Frameworks": {"React", "Angular", "Vue", "Spring Boot", "Node.js", "Django"},
               "Databases": {"SQL", "PostgreSQL", "MySQL", "MongoDB", "Redis", "Kafka"},
               "Cloud and tools": {"AWS", "Azure", "GCP", "Docker", "Kubernetes", "Terraform", "Linux", "Git", "CI/CD", "Selenium", "Cypress"},

@@ -17,7 +17,7 @@ export default function ResumeAnalyzer({vault=false,guest=false,targetJob}:{vaul
     setBusy(true);setError('');setMessage('Uploading and analyzing privately…');
     try{const form=new FormData();form.append('file',file);const {data}=await api.post('/resumes',form);
       await load();await open(data.id);setMessage('Original saved. Recommendations are being refreshed. Review extracted information before confirming it.');
-    }catch{setError('Upload could not be completed. Check the vault before retrying.');}finally{setBusy(false);}};
+    }catch(e:any){setMessage('');setError(e.response?.data?.message??'Upload could not be completed. Check the vault before retrying.');}finally{setBusy(false);}};
   const confirmSkill=async(skill:string)=>{if(!review)return;setError('');try{
     const {data}=await api.get('/profile/records/skills');const existing=data.find((s:any)=>s.name.toLowerCase()===skill.toLowerCase());
     if(existing&&!existing.verified){await api.put(`/profile/records/skills/${existing.id}`,{name:skill,verified:true,evidence:`Candidate reviewed resume ${review.id} v${review.version}`});}

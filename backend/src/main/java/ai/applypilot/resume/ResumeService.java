@@ -15,16 +15,24 @@ import java.nio.file.Paths; import java.time.Duration; import java.net.http.Http
   String name=Paths.get(Objects.requireNonNullElse(file.getOriginalFilename(),"resume")).getFileName().toString();String lower=name.toLowerCase(Locale.ROOT);
   if(file.isEmpty()||file.getSize()>8L*1024*1024||!(lower.endsWith(".pdf")||lower.endsWith(".docx")))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Upload a PDF or DOCX file up to 8 MB");
   try{byte[] data=file.getBytes();boolean valid=lower.endsWith(".pdf")?data.length>4&&new String(data,0,5,java.nio.charset.StandardCharsets.US_ASCII).startsWith("%PDF-"):data.length>4&&data[0]=='P'&&data[1]=='K';if(!valid)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"File content does not match its extension");
+   var parsed=parse(data,name);
    String key=owner+"/"+UUID.randomUUID()+"/original"+(lower.endsWith(".pdf")?".pdf":".docx");
    String hash=documents.create(owner,key,data);
-   var saved=resumes.save(new ResumeEntity(owner,name,key,hash,lower.endsWith(".pdf")?"application/pdf":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",data.length));var version=new ResumeVersionEntity(saved.getId(),1,key,hash);versions.save(version);parseInto(version,data,name);return saved;
+   var saved=resumes.save(new ResumeEntity(owner,name,key,hash,lower.endsWith(".pdf")?"application/pdf":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",data.length));var version=new ResumeVersionEntity(saved.getId(),1,key,hash);version.applyParsed(parsed.extractedText(),parsed.structuredData(),new ArrayList<>(parsed.evidence()));versions.save(version);return saved;
   }catch(ResponseStatusException e){throw e;}catch(Exception e){throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Could not store resume");}
  }
- private void parseInto(ResumeVersionEntity version,byte[] data,String filename){
-  try{String safeName=java.net.URLEncoder.encode(filename,java.nio.charset.StandardCharsets.UTF_8);var uri=java.net.URI.create(workerUrl+"/v1/resumes/parse-raw?filename="+safeName);var request=java.net.http.HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(workerRequestTimeoutSeconds)).version(java.net.http.HttpClient.Version.HTTP_1_1).header("Content-Type","application/octet-stream").POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(data)).build();var response=workerClient.send(request,java.net.http.HttpResponse.BodyHandlers.ofString());if(response.statusCode()<200||response.statusCode()>=300)throw new IllegalStateException("Document worker returned HTTP "+response.statusCode());var parsed=mapper.readValue(response.body(),ParsedResume.class);
-   if(parsed!=null)version.applyParsed(parsed.extractedText(),parsed.structuredData(),new ArrayList<>(parsed.evidence()));versions.save(version);
-  }catch(org.springframework.web.client.RestClientResponseException e){log.warn("Resume parsing service returned HTTP {}",e.getStatusCode().value());}
-   catch(Exception e){log.warn("Resume parsing did not complete; original remains available");}
+ private ParsedResume parse(byte[] data,String filename){
+  try{String safeName=java.net.URLEncoder.encode(filename,java.nio.charset.StandardCharsets.UTF_8);var uri=java.net.URI.create(workerUrl+"/v1/resumes/parse-raw?filename="+safeName);var request=java.net.http.HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(workerRequestTimeoutSeconds)).version(java.net.http.HttpClient.Version.HTTP_1_1).header("Content-Type","application/octet-stream").POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(data)).build();var response=workerClient.send(request,java.net.http.HttpResponse.BodyHandlers.ofString());
+   if(response.statusCode()==422||response.statusCode()==415||response.statusCode()==413)
+     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"This document cannot be read. Use a valid, text-based PDF or DOCX without a password, up to 8 MB.");
+   if(response.statusCode()!=200)throw new IllegalStateException("Document worker unavailable");
+   var parsed=mapper.readValue(response.body(),ParsedResume.class);
+   if(parsed==null||parsed.extractedText()==null||parsed.extractedText().isBlank()||parsed.structuredData()==null||parsed.evidence()==null)
+     throw new IllegalStateException("Invalid document worker response");
+   return parsed;
+  }catch(ResponseStatusException e){throw e;}
+   catch(InterruptedException e){Thread.currentThread().interrupt();throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Document processing was interrupted. Please retry.");}
+   catch(Exception e){log.warn("Resume processing is temporarily unavailable");throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Document processing is temporarily unavailable. Please retry.");}
  }
  public record ParsedResume(String extractedText,Map<String,Object> structuredData,List<Object> evidence){}
  @Transactional public VersionDto saveReview(UUID owner,UUID id,int sourceNumber,ResumeReview review){resumes.findByIdAndUserId(id,owner).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));var source=versions.findByResumeIdAndVersionNumber(id,sourceNumber).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));int number=versions.findFirstByResumeIdOrderByVersionNumberDesc(id).map(v->v.getVersionNumber()+1).orElse(1);var version=new ResumeVersionEntity(id,number,source.getStorageKey(),source.getSha256());version.applyParsed(review.extractedText(),review.structuredData(),new ArrayList<>(review.evidence()));versions.save(version);return VersionDto.from(version);}
