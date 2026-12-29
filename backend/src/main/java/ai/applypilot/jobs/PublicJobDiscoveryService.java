@@ -436,8 +436,9 @@ public class PublicJobDiscoveryService {
             }
             long createdAt = item.path("createdAt").asLong(0);
             String posted = createdAt > 0 ? Instant.ofEpochMilli(createdAt).toString() : "";
-            jobs.add(new PublicJob(bounded(text(item,"text"),255), boardIdentifier(source), bounded(leverLocation(item),255),
-                    bounded(leverDescription(item),12000), posted, List.copyOf(tags), url, source.sourceUrl,deadline(item)));
+            String description=leverDescription(item);
+            jobs.add(new PublicJob(bounded(text(item,"text"),255), leverCompany(description,boardIdentifier(source)), bounded(leverLocation(item),255),
+                    bounded(description,12000), posted, List.copyOf(tags), url, source.sourceUrl,deadline(item)));
             if (jobs.size() >= 500) break;
         }
         return jobs;
@@ -542,7 +543,7 @@ public class PublicJobDiscoveryService {
         } catch(IllegalArgumentException ex) { return false; }
     }
     private String text(JsonNode node, String key) { JsonNode value=node.path(key); return value.isTextual() ? value.asText() : ""; }
-    private String bounded(String value,int max) { String normalized=value==null?"":value.trim(); return normalized.length()<=max?normalized:normalized.substring(0,max); }
+    private static String bounded(String value,int max) { String normalized=value==null?"":value.trim(); return normalized.length()<=max?normalized:normalized.substring(0,max); }
     private String plainText(String value) { return bounded(structuredText(value),12000); }
 
     /** Preserve section and bullet boundaries for the local requirements parser. */
@@ -557,6 +558,14 @@ public class PublicJobDiscoveryService {
         String city=item.path("categories").path("location").asText("");
         return "remote".equalsIgnoreCase(item.path("workplaceType").asText()) && !city.toLowerCase(Locale.ROOT).contains("remote")
             ? (city.isBlank() ? "Remote" : city + " · Remote") : city;
+    }
+    // Agencies may publish for clients. Only use a company explicitly named in the posting.
+    static String leverCompany(String description,String board) {
+        var match=java.util.regex.Pattern.compile("(?im)\\bCompany Name:\\s*([^\\r\\n]{1,100}?)(?=\\s+(?:Industry|Seniority level|Min Experience|Location|JobType):|[\\r\\n]|$)")
+            .matcher(Objects.toString(description,""));
+        if(!match.find()) return board;
+        String name=match.group(1).strip();
+        return name.isBlank() || name.contains(":") ? board : bounded(name+" (via "+board+")",255);
     }
     static String leverDescription(JsonNode item) {
         // Lever keeps eligibility and qualifications in independent HTML lists.

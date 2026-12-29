@@ -14,6 +14,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PublicJobDiscoveryServiceTest {
+    @Test void distinguishesExplicitClientFromTheLeverBoard() {
+        assertEquals("Covlant (via weekdayworks)",PublicJobDiscoveryService.leverCompany(
+            "This role is for one of our clients Company Name: Covlant Industry: Software Development", "weekdayworks"));
+        assertEquals("acme",PublicJobDiscoveryService.leverCompany("Build Java services", "acme"));
+        assertEquals("Example Labs (via board)",PublicJobDiscoveryService.leverCompany(
+            "Company Name: Example Labs\nLocation: India", "board"));
+    }
     @Test void deduplicatesTrackingLinksWithoutDroppingPostingIdentifiers() {
         assertEquals("https://jobs.example.org/apply?job=42",PublicJobDiscoveryService.canonicalJobUrl(
             "https://JOBS.example.org/apply/?job=42&utm_source=feed#section"));

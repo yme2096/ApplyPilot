@@ -71,6 +71,27 @@ def probe(board):
         return {'board': board, 'status': f'HTTP_{exc.code}' if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__}
 
 
+def check_link(url):
+    allowed = ('greenhouse.io', 'lever.co', 'ashbyhq.com', 'smartrecruiters.com')
+    def permitted(target):
+        parsed = urllib.parse.urlsplit(target)
+        return parsed.scheme == 'https' and not parsed.username and any(
+            (parsed.hostname or '') == suffix or (parsed.hostname or '').endswith('.' + suffix) for suffix in allowed)
+    class RestrictedRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not permitted(newurl):
+                raise urllib.error.HTTPError(newurl, code, 'Redirect outside approved ATS hosts', headers, fp)
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+    host = urllib.parse.urlsplit(url).hostname or ''
+    if not any(host == suffix or host.endswith('.' + suffix) for suffix in allowed):
+        return {'host': host, 'status': 'NOT_CHECKED'}
+    try:
+        with urllib.request.build_opener(RestrictedRedirect).open(urllib.request.Request(url, method='HEAD'), timeout=10) as response:
+            return {'host': host, 'status': response.status, 'finalHost': urllib.parse.urlsplit(response.url).hostname}
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        return {'host': host, 'status': f'HTTP_{exc.code}' if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__}
+
+
 if __name__ == '__main__':
     config = Path('backend/src/main/resources/application-realcloud.yml').read_text(encoding='utf-8')
     value = re.search(r'^    boards: (.+)$', config, re.M).group(1).strip()
@@ -87,9 +108,17 @@ if __name__ == '__main__':
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(probe, configured if '--configured-only' in sys.argv else configured + candidates))
         unique = {}
+        samples = {}
         for result in results:
-            unique.update(result.pop('_urls', {}))
+            urls = result.pop('_urls', {})
+            unique.update(urls)
+            if urls:
+                provider = urllib.parse.urlsplit(result['board']).hostname
+                samples.setdefault(provider, next(iter(urls)))
             print(json.dumps(result), flush=True)
         print(json.dumps({'summary': {'boards': len(results), 'successful': sum(r['status'] == 'OK' for r in results),
             'uniqueListedHttpsUrlsWithoutKnownExpiredDeadline': len(unique), 'indiaListedUrls': sum(unique.values()),
             'note': 'Bounded first-page samples; no individual application URL reachability guarantee.'}}))
+        if '--check-links' in sys.argv:
+            for result in pool.map(check_link, list(samples.values())[:6]):
+                print(json.dumps({'linkCheck': result}))
