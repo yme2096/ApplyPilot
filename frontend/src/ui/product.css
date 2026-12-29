@@ -74,3 +74,92 @@
   .product-filters label {width:100%;}
   .product-heading .button {width:100%;}
 }
+
+/* Neutral workspace presentation */
+.product-shell, :root[data-applypilot-theme=light] .product-shell {
+  --p-bg:#fff; --p-surface:#fff; --p-text:#202123; --p-muted:#62646a;
+  --p-line:#e4e4e7; --p-accent:#29292d; --p-soft:#f0f0f1;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+:root[data-applypilot-theme=dark] .product-shell {
+  --p-bg:#212121; --p-surface:#272727; --p-text:#ececec; --p-muted:#b4b4b7;
+  --p-line:#424242; --p-accent:#ececec; --p-soft:#363636;
+}
+.product-sidebar {width:240px;background:var(--p-soft);padding:18px 12px;gap:20px}
+.product-brand {font-size:19px;letter-spacing:-.045em;padding:0 8px}
+.product-brand span {background:#202123;border-radius:9px;width:30px;height:30px}
+.product-sidebar nav button,.product-sidebar-bottom button {padding:10px 11px;border-radius:8px;font-size:14px;color:var(--p-muted)}
+.product-sidebar nav button.active,.product-sidebar nav button:hover,.product-sidebar-bottom button:hover {background:var(--p-line);color:var(--p-text)}
+.product-sidebar-bottom {border:0}
+.product-topbar {background:var(--p-bg);height:56px;padding:0 24px;border-bottom:1px solid var(--p-line)}
+.sidebar-toggle {border:0;background:transparent;color:var(--p-muted);display:grid;place-items:center;width:34px;height:34px;border-radius:7px}
+.sidebar-toggle:hover {background:var(--p-soft)}
+.product-content {max-width:1280px;padding:24px clamp(18px,3vw,40px)}
+.product-content h1 {font-size:26px;letter-spacing:-.045em;margin:0 0 12px;font-weight:650}
+.product-heading {margin-bottom:12px}
+.product-stats {gap:10px;margin-bottom:18px}
+.product-stats button,.recommendation-card,.recommendation-status,.product-empty,.review-panel {border-radius:10px;box-shadow:none}
+.product-stats button {padding:12px 16px}
+.product-stats strong {font-size:22px}
+.recommendation-grid {display:grid;grid-template-columns:1fr;gap:8px}
+.recommendation-card {padding:14px 16px;gap:4px}
+.recommendation-card h2 {font-size:17px;letter-spacing:-.025em}
+.recommendation-card .product-actions {margin-top:6px}
+.recommendation-status {padding:0;margin:0 0 10px;background:transparent;border:0;color:var(--p-muted);font-size:12px}
+.product-shell .button.dark {background:var(--p-text);color:var(--p-bg);border-color:var(--p-text)}
+.product-shell .button.outline {background:transparent;color:var(--p-text);border-color:var(--p-line)}
+.product-shell :focus-visible {outline:2px solid var(--p-text);outline-offset:3px}
+.product-shell .match-pill {background:var(--p-soft);color:var(--p-text)}
+.product-shell .product-filters {gap:8px;margin:10px 0 16px}
+.product-shell .product-filters label {font-size:12px;font-weight:500}
+.product-shell .product-filters input,.product-shell .product-filters select {padding:7px 9px;border-radius:7px;font-size:14px}
+.settings-diagnostics {border:1px solid var(--p-line);border-radius:10px;padding:14px;margin:14px 0}
+.settings-diagnostics details p {overflow-wrap:anywhere}
+@media(min-width:851px) {
+ .sidebar-collapsed .product-sidebar {width:64px;align-items:center;padding:18px 8px}
+ .sidebar-collapsed .product-brand b,.sidebar-collapsed .product-sidebar-bottom span,.sidebar-collapsed .product-sidebar nav button {font-size:0}
+ .sidebar-collapsed .product-brand {padding:0}
+ .sidebar-collapsed .product-sidebar nav button,.sidebar-collapsed .product-sidebar-bottom button {justify-content:center;padding:11px}
+ .sidebar-collapsed .product-sidebar-bottom {width:100%}
+}
+@media(max-width:850px) {
+ .sidebar-toggle {display:none}
+ .product-topbar {padding:0 14px}
+}
+@media(max-width:520px) {
+ .product-stats {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .product-stats button {padding:10px 7px}
+ .product-stats span {font-size:11px}
+ .product-content {padding:16px 12px}
+}
+
+.neutral-landing {background:#fff;color:#202123;min-height:100dvh}
+.neutral-landing .landing-nav {background:#fff;border-color:#e4e4e7}
+.neutral-landing .brandmark,.neutral-landing .button.dark {background:#202123;color:#fff;border-color:#202123}
+.neutral-landing .landing-hero {padding:clamp(48px,10vh,110px) 20px;text-align:center}
+.neutral-landing .landing-hero h1 {font-size:clamp(36px,6vw,64px);letter-spacing:-.06em;color:#202123}
+.neutral-landing .landing-hero p {color:#62646a;margin:12px auto 24px}
+.neutral-landing .landing-actions {justify-content:center}
+.neutral-landing .button.outline {background:#fff;color:#202123;border-color:#d4d4d8}
+
+/* Shared form and assistant surfaces */
+.authbg {background:#f7f7f8}
+.authcard {border:1px solid #e1e1e3;box-shadow:none;border-radius:14px}
+.authcard .eyebrow,.authcard .integrity,.authbg footer {display:none}
+.authcard input {font-size:14px;border-radius:8px}
+.authcard label,.authswitch,.authswitch button {font-size:13px}
+.authcard .button.dark {background:#202123;color:#fff}
+.product-chat .chat-workspace {border:0;border-radius:0;box-shadow:none;background:var(--p-bg)}
+.product-chat .chat-history {background:var(--p-soft);border-color:var(--p-line)}
+.product-chat .chat-heading,.product-chat .chat-composer {border-color:var(--p-line)}
+.product-chat .chat-heading h2,.product-chat .chat-welcome h3,.product-chat .chat-message,
+.product-chat .chat-composer textarea {color:var(--p-text)}
+.product-chat .chat-message,.product-chat .chat-message.user,.product-chat .chat-document-card,
+.product-chat .chat-confirm-card,.product-chat .chat-action-result {background:var(--p-soft);color:var(--p-text);border-color:var(--p-line)}
+.product-chat .chat-composer {background:var(--p-surface);border:1px solid var(--p-line)}
+.product-chat .chat-composer textarea {background:transparent;font-size:15px}
+.product-chat .chat-message p {font-size:14px}
+.product-chat .chat-history-select,.product-chat .chat-message-label,.product-chat .chat-welcome p,
+.product-chat .chat-privacy-note,.product-chat .chat-composer small {color:var(--p-muted)}
+.product-chat .chat-welcome-mark {background:var(--p-soft);color:var(--p-text)}
+.product-chat .chat-history-row.selected {background:var(--p-line)}

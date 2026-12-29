@@ -85,18 +85,13 @@ export default function RecommendationDashboard({explore=false,onNavigate}:{expl
     }catch(e:any){setError(e.response?.data?.message??'PDF generation failed. The original resume is unchanged.');}
     finally{setBusy(false);}};
   return <section className="recommendations">
-    <header className="product-heading"><div><div className="product-eyebrow">JOB DISCOVERY</div>
-      <h1>{explore?'Explore jobs':'Your recommendations'}</h1>
-      <p>{explore?'Search public employer boards and review the evidence behind each match.':'Personalized opportunities based on your saved preferences and verified skills.'}</p></div>
+    <header className="product-heading"><div>
+      <h1>{explore?'Explore jobs':'Your recommendations'}</h1></div>
       {!explore&&<button className="button dark" onClick={()=>void refresh()} disabled={busy||view?.status==='RUNNING'||view?.status==='QUEUED'}>Refresh recommendations</button>}</header>
     {!explore&&<div className="recommendation-status" role="status">
-      <b>{view?.status==='RUNNING'||view?.status==='QUEUED'?'Checking public boards':view?.status==='FAILED'?'Refresh needs attention':'Recommendation status'}</b>
-      <span>Last successful check: {date(view?.completedAt)} · Next eligible refresh: {date(view?.nextRunAt)}</span>
-      {!!view?.categories?.length&&<span>Suggested categories · {view.categories.map(label).join(', ')}</span>}
-      {!!view?.sources?.length&&<details><summary>Public source checks · {view.sources.filter(s=>s.status==='CHECKED').length}/{view.sources.length} available</summary>
-        {view.sources.map(s=><p key={s.board}>{s.board} · {label(s.status)} · {s.matchingSampleCount} matching sample listings · {date(s.checkedAt)}</p>)}
-      </details>}
-      {view?.status==='FAILED'&&<span>Refresh did not complete. Previous results, if any, are retained.</span>}
+      {view?.status==='RUNNING'||view?.status==='QUEUED'?'Updating recommendations…':
+        view?.status==='FAILED'?'Refresh failed. Previous results are retained.':
+        view?.completedAt?`Updated ${date(view.completedAt)}`:'Preparing recommendations…'}
     </div>}
     {explore&&<form className="product-filters" onSubmit={search}>
       <label>Role<select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(r=><option key={r} value={r}>{label(r)}</option>)}</select></label>

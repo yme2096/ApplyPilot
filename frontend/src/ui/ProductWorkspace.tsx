@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {LayoutDashboard,Target,Search,FileSearch,Files,Bookmark,BriefcaseBusiness,MessageSquare,Settings,Sun,Moon,LogOut} from 'lucide-react';
+import {LayoutDashboard,Target,Search,FileSearch,Files,Bookmark,BriefcaseBusiness,MessageSquare,Settings,Sun,Moon,LogOut,PanelLeftClose,PanelLeftOpen} from 'lucide-react';
 import {api} from '../api';
 import RecommendationDashboard from './RecommendationDashboard';
 import ResumeAnalyzer from './ResumeAnalyzer';
@@ -10,6 +10,7 @@ import ChatWorkspace from './ChatWorkspace';
 import ProfileRecords from './ProfileRecords';
 import CertificationVault from './CertificationVault';
 import DeleteAccount from './DeleteAccount';
+import DiscoveryDiagnostics from './DiscoveryDiagnostics';
 import './product.css';
 
 const pages=[
@@ -23,6 +24,7 @@ export default function ProductWorkspace({onSignout,guest=false}:{onSignout:()=>
   const [page,setPage]=useState<Page>('Overview');
   const [theme,setTheme]=useState<'light'|'dark'>(()=>localStorage.getItem('applypilot-theme')==='dark'?'dark':'light');
   const [mobile,setMobile]=useState(false); const [tab,setTab]=useState<'tracking'|'bundles'>('tracking');
+  const [collapsed,setCollapsed]=useState(()=>localStorage.getItem('applypilot-sidebar')==='collapsed');
   const [targetJob,setTargetJob]=useState<{title:string;company:string|null;description:string|null}|null>(null);
   const [stats,setStats]=useState<{saved:number;applications:number;resumes:number}|null>(null);
   const [statsError,setStatsError]=useState(false);
@@ -33,22 +35,22 @@ export default function ProductWorkspace({onSignout,guest=false}:{onSignout:()=>
     }).catch(()=>{if(live)setStatsError(true);});return()=>{live=false;};
   },[page]);
   const navigate=(name:string)=>{const found=pages.find(([n])=>n===name);if(found){setTargetJob(null);setPage(found[0]);setMobile(false);}};
-  return <div className="product-shell">
+  return <div className={'product-shell '+(collapsed?'sidebar-collapsed':'')}>
     <aside className={'product-sidebar '+(mobile?'mobile-open':'')}>
-      <div className="product-brand"><span>✦</span> ApplyPilot <small>AI</small></div>
-      <nav aria-label="Main navigation">{pages.filter(([name])=>!guest||name!=='Settings').map(([name,Icon])=><button key={name} className={page===name?'active':''}
+      <div className="product-brand"><span>✦</span><b>ApplyPilot</b></div>
+      <nav aria-label="Main navigation">{pages.filter(([name])=>!guest||name!=='Settings').map(([name,Icon])=><button key={name} title={name} aria-label={name} className={page===name?'active':''}
         aria-current={page===name?'page':undefined} onClick={()=>navigate(name)}><Icon size={18}/>{name}</button>)}</nav>
       <div className="product-sidebar-bottom">{guest&&<span>Fictional demo account</span>}
-        <button onClick={()=>setTheme(t=>t==='light'?'dark':'light')}>{theme==='light'?<Moon size={17}/>:<Sun size={17}/>} {theme==='light'?'Dark':'Light'} theme</button>
-        <button onClick={onSignout}><LogOut size={17}/> Sign out</button></div>
+        <button aria-label={theme==='light'?'Dark theme':'Light theme'} title="Change theme" onClick={()=>setTheme(t=>t==='light'?'dark':'light')}>{theme==='light'?<Moon size={17}/>:<Sun size={17}/>} <span>{theme==='light'?'Dark':'Light'} theme</span></button>
+        <button aria-label="Sign out" title="Sign out" onClick={onSignout}><LogOut size={17}/> <span>Sign out</span></button></div>
     </aside>
     <div className="product-main">
       <header className="product-topbar"><button className="product-menu" aria-expanded={mobile} onClick={()=>setMobile(!mobile)}>Menu</button>
-        <span>Workspace / <b>{page}</b></span>{guest&&<small>Fictional demo</small>}</header>
+        <button className="sidebar-toggle" aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>{setCollapsed(!collapsed);localStorage.setItem('applypilot-sidebar',collapsed?'expanded':'collapsed');}}>{collapsed?<PanelLeftOpen size={19}/>:<PanelLeftClose size={19}/>}</button>
+        <span><b>{page}</b></span>{guest&&<small>Demo</small>}</header>
       <main className={'product-content '+(page==='AI Assistant'?'product-chat':'')} key={page}>
         {page==='Overview'&&<>
-          <header className="product-heading"><div><div className="product-eyebrow">PERSONAL WORKSPACE</div>
-            <h1>Overview</h1><p>Discover opportunities matched to your verified experience.</p></div></header>
+          <header className="product-heading"><div><h1>Overview</h1></div></header>
           {stats&&<div className="product-stats">{[['Saved jobs',stats.saved,'Saved Jobs'],['Applications',stats.applications,'Applications'],['Resumes',stats.resumes,'Resume Vault']].map(([name,count,dest])=>
             <button key={String(name)} onClick={()=>navigate(String(dest))}><strong>{count}</strong><span>{name}</span></button>)}</div>}
           {statsError&&<p role="alert">Workspace counts are temporarily unavailable.</p>}
@@ -64,7 +66,7 @@ export default function ProductWorkspace({onSignout,guest=false}:{onSignout:()=>
           <button className="button outline" onClick={()=>setTab('bundles')}>Preparation bundles</button></div>
           {tab==='tracking'?<ApplicationsDashboard guest={guest}/>:<ApplicationBundles/>}</>}
         {page==='AI Assistant'&&<div className="chat-only-shell chat-embed"><ChatWorkspace/></div>}
-        {page==='Settings'&&<><h1>Settings</h1><ProfileRecords/><CertificationVault/><DeleteAccount onDeleted={onSignout}/></>}
+        {page==='Settings'&&<><h1>Settings</h1><DiscoveryDiagnostics/><ProfileRecords/><CertificationVault/><DeleteAccount onDeleted={onSignout}/></>}
       </main>
     </div>
   </div>;
