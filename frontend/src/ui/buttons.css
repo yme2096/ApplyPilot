@@ -24,6 +24,7 @@
 }
 
 /* Shared controls, including links styled as buttons. */
+.button.outline {outline:none}
 .button,.product-shell .button,.chat-focused .button {
   display:inline-flex;align-items:center;justify-content:center;gap:7px;
   min-height:34px;height:auto;padding:7px 12px;border:0;border-radius:999px;
